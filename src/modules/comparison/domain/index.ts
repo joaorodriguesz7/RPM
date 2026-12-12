@@ -1,0 +1,18 @@
+export {
+  COMPARISON_FORMULA_VERSION,
+  COMPARISON_LIMITS,
+  compareVehicleVersions,
+  type ComparabilityStatus,
+  type ComparableVehicleVersion,
+  type ComparisonDerivedCell,
+  type ComparisonDerivedRow,
+  type ComparisonEquipmentEntry,
+  type ComparisonEquipmentRow,
+  type ComparisonOptions,
+  type ComparisonResult,
+  type ComparisonSpecCell,
+  type ComparisonSpecEntry,
+  type ComparisonSpecRow,
+  type CoreMetricValue,
+  type IncompatibilityReason,
+} from './comparison-engine';

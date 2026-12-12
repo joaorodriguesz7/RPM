@@ -62,3 +62,45 @@
   - Satisfeitos: G0 (diagnóstico), G2 (técnico), G3 (técnico `fipeX` × `Parallelum v2`, 0 discrepâncias), G6 (arquitetura híbrida com >58% de margem no Neon Free), G7 (idempotência/rollback/falha/stale), supply chain 0 vulnerabilidades.
   - Não satisfeitos / Bloqueados por decisão humana: G1 (risco jurídico FIPE subjacente para publicação aberta), G4 (fonte de fichas técnicas completas/equipamentos), G5 completo (specs pendentes de G4), G3 conferência manual primária em `fipe.org.br`, G8 (3D — fase posterior).
 - **Próximo passo proposto (aguardar autorização se mudar de fase):** validar as decisões bloqueantes de G1/G4 (e opcionais de workspace/logo) e autorizar o início da **Fase 2 — Fundação do Monólito Next.js/Drizzle, Design System Base (6 áreas fiéis ao blueprint + logo tratada) e os 7 Motores Puros de Cálculo com cobertura Vitest completa** (que não dependem do desbloqueio de G4 para avançar com máxima qualidade!).
+
+---
+
+## Checkpoint — Fase 2 (Fundação do Monólito, Design System Base & Motores Puros)
+
+- **Data / fase / objetivo:** 2026-12-11 / Fase 2 / Construir o monólito modular Next.js App Router + Drizzle ORM (29 tabelas + migration SQL), os 7 motores determinísticos de cálculo + APIs v1, o Design System autoral com AppShell das 6 áreas fiel ao blueprint (logo oficial transparente sem redesenho), CI GitHub Actions e cobertura de testes unitários/API/UI.
+- **Branch / commit ou diff:** branch `main` (sobre commit base `473b979`; commit e push da Fase 2 autorizados pelo usuário para `origin/main`).
+- **Documentos lidos / decisões aprovadas:** `docs/01`, `docs/02`, `docs/04`, `docs/06`, `docs/07`, `references/RPM-DESIGN-BLUEPRINT.md`, `references/rpm-design-blueprint.html`, `references/rpm-logo-oficial.webp`, `docs/adr/ADR-0001-workspace-runtime-and-sources.md`. Decisões consolidadas em `docs/adr/ADR-0002-monolith-design-system-and-engines.md`.
+- **Especialistas invocados:** `NEXUS` (domínio puro, schema Drizzle, migration SQL, APIs v1, testes domínio/API) e `AURA` (Design System, AppShell das 6 áreas, rotas base sem dados fictícios, `/simuladores` interativo, testes UI), em paralelo com fronteiras disjuntas de arquivos; integração e verificação conduzidas por `PRIME`.
+- **Arquivos criados/alterados e justificativa:**
+  - Configuração e CI: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`, `next.config.ts`, `postcss.config.mjs`, `eslint.config.mjs`, `vitest.config.ts`, `tests/setup.ts`, `.env.example`, `.github/workflows/ci.yml`, `drizzle.config.ts`.
+  - Marca oficial (fiel sem redesenho): `scripts/brand/prepare-logo-assets.ts`, `public/brand/rpm-logo-mark.{webp,png}`, `src/app/icon.png`, `src/app/apple-icon.png`.
+  - Camada compartilhada: `src/shared/{money,units,errors,provenance}.ts`.
+  - Domínio puro (7 motores): `src/modules/simulations/domain/{finance,amortization,consortium,fuel,ownership,depreciation}-engine.ts`, `src/modules/simulations/domain/index.ts`, `src/modules/comparison/domain/{comparison-engine,index}.ts`.
+  - Dados e HTTP v1: `src/infrastructure/db/{schema,client}.ts`, `migrations/0000_cool_professor_monster.sql`, `migrations/meta/*`, `src/app/api/v1/health/route.ts`, `src/app/api/v1/simulations/[type]/route.ts`.
+  - Design System e 6 rotas: `src/app/{globals.css,layout.tsx,page.tsx,loading.tsx,error.tsx,not-found.tsx}`, `src/app/{explorar,comparar,mercado,simuladores,garagem}/page.tsx`, `src/components/{ui,layout,domain,simulators}/*`.
+  - Testes: `tests/domain/*` (7 arquivos), `tests/api/v1-routes.test.ts`, `tests/ui/*` (3 arquivos).
+  - Documentação: `docs/adr/ADR-0002-monolith-design-system-and-engines.md`.
+- **Comandos executados e resultados reais:**
+  - `pnpm peers check`: PASS (`No peer dependency issues found`).
+  - `pnpm audit --audit-level=moderate`: PASS (`No known vulnerabilities found`).
+  - `pnpm run db:generate && pnpm run db:check`: PASS (`29` tabelas na migration `0000_cool_professor_monster.sql`).
+  - `pnpm exec tsx scripts/brand/prepare-logo-assets.ts`: PASS (recorte `587×432` com un-matting; verificado visualmente sobre `#090A0C`).
+  - `pnpm run lint`: PASS (0 erros, 0 warnings).
+  - `pnpm run typecheck`: PASS (0 erros).
+  - `pnpm test`: PASS (**13/13 suítes, 58/58 testes em `2,36 s`** — 11 homologação + 32 domínio/API + 15 UI).
+  - `pnpm run build`: PASS (Next.js `16.5.1` Turbopack — compilado em `3,4 s`, `10/10` páginas estáticas/dinâmicas geradas).
+- **Testes executados / falhos / não executados:**
+  - Executados e aprovados: 58 testes Vitest (todos os casos obrigatórios de `docs/06-SIMULADORES.md`, incluindo Price referência BCB R$ 50.000/48x/1,50% = R$ 1.468,75; contratos HTTP v1; acessibilidade/interação UI) + smoke test de servidor de produção `next start`.
+  - Não executados nesta fase: aplicação real da migration em PostgreSQL/Neon (depende de `DATABASE_URL` na Fase 3), Playwright E2E + `axe-core` + screenshots comparativos em 390/768/1024/1440 px em navegador real (pendentes para auditoria visual dedicada) e Gate G8 3D (Fase 5).
+- **Screenshots e métricas, com ambiente:** Logo transparente verificada visualmente sobre `#090A0C` (sem halo branco, geometria intacta). Screenshots de navegador das 6 rotas pendentes de ambiente Playwright/Chromium (Fase 3/6). Ambiente: macOS `darwin-arm64`, Node `v26.13.0`, pnpm `12.26.0`.
+- **Fontes, licenças, hashes e evidências:** Zero dados fictícios nas telas; todas as dependências em licenças permissivas (MIT/ISC/Apache-2.0); nenhum segredo no repositório.
+- **Cotas e custo verificado:** R$ 0 gasto; nenhum serviço contratado ou cartão habilitado.
+- **Riscos, bloqueios, decisões pendentes:**
+  1. Aprovação visual humana do asset recortado da logo oficial (`public/brand/rpm-logo-mark.webp`) e da estética base.
+  2. **Bloqueio G4 (antes da Fase 4 — Comparador):** definir estratégia em camadas (Inmetro PBEV 2015–2026 + fichas curadas com evidência de montadoras/Latin NCAP) e lote mínimo inicial de versões curadas.
+  3. **Bloqueio G1 (antes de deploy público):** decisão formal sobre exibição pública dos dados FIPE via `fipeX` diante dos Termos de Uso da Fundação FIPE.
+  4. **Para iniciar Fase 3 (Ingestão, `Explorar` e `Mercado`):** disponibilizar `DATABASE_URL` / `DATABASE_URL_UNPOOLED` de um banco gratuito no **Neon Free** (ou Postgres local) para aplicar a migration `0000` e executar o ETL real de catálogo + FIPE + Inmetro PBEV.
+- **Critérios de aceitação satisfeitos e não satisfeitos:**
+  - Satisfeitos: monólito modular strict compilando em produção, 7 motores puros determinísticos testados contra todos os casos extremos de `06-SIMULADORES.md`, schema Drizzle de 29 tabelas + migration SQL, AppShell fiel às 6 áreas + `/simuladores` funcional ponta a ponta, headers de segurança, 0 vulnerabilidades, 0 dados fictícios.
+  - Não satisfeitos / Pendentes de próximas fases: aplicação real da migration em Postgres/Neon (Fase 3), screenshots reais em 390/768/1024/1440 px com Playwright/`axe-core`, e desbloqueio humano de G1/G4.
+- **Próximo passo proposto (aguardar autorização se mudar de fase):** autorizar commit/push da Fase 2, validar decisões de **G1/G4** e prover `DATABASE_URL` (Neon Free) ou Postgres local para iniciar a **Fase 3 — Ingestão Real (FIPE janela quente + Inmetro PBEV), `Explorar` e `Mercado` (ECharts sob demanda)**.

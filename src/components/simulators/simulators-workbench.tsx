@@ -1,0 +1,1485 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import {
+  Calculator,
+  ChevronDown,
+  ChevronUp,
+  FileSpreadsheet,
+  Info,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
+import type { ApiErrorEnvelope } from '@/shared/errors';
+import { formatBrlDisplay } from '@/shared/money';
+import { FINANCIAL_DISCLAIMER } from '@/shared/provenance';
+import type { ConsumptionUnit, FuelType } from '@/shared/units';
+import { Button } from '@/components/ui/button';
+import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
+import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
+import { EmptyState, ErrorState } from '@/components/ui/states';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SimulatorInput, SimulatorSelect } from '@/components/domain/simulator-input';
+import { normalizeSimulationResponse } from './response-normalizer';
+import type {
+  AmortizationPayload,
+  ConsortiumPayload,
+  FinancePayload,
+  FuelPayload,
+  NormalizedSimulationResult,
+  OwnershipPayload,
+  SimulatorType,
+} from './types';
+
+const SIMULATOR_TABS: readonly { id: SimulatorType; label: string; subtitle: string }[] = [
+  {
+    id: 'finance',
+    label: 'Financiamento',
+    subtitle: 'Price ou SAC com taxa efetiva, memória de cálculo e cronograma completo.',
+  },
+  {
+    id: 'amortization',
+    label: 'Amortização',
+    subtitle: 'Impacto de aporte extraordinário para reduzir prazo ou reduzir parcela.',
+  },
+  {
+    id: 'consortium',
+    label: 'Consórcio',
+    subtitle: 'Carta de crédito, taxa de administração, fundo de reserva, seguro e lances.',
+  },
+  {
+    id: 'fuel',
+    label: 'Combustível',
+    subtitle: 'Volume, energia e custo por quilômetro em km/l ou kWh/100km sem misturar ciclos.',
+  },
+  {
+    id: 'ownership',
+    label: 'Custo de propriedade',
+    subtitle: 'Fluxo de caixa ou custo econômico sem dupla contagem entre compra e depreciação.',
+  },
+] as const;
+
+interface FinanceFormState {
+  vehiclePriceBrl: string;
+  downPaymentBrl: string;
+  financedFeesBrl: string;
+  termMonths: string;
+  monthlyInterestRatePercent: string;
+  system: 'price' | 'sac';
+}
+
+interface AmortizationFormState {
+  currentBalanceBrl: string;
+  remainingTermMonths: string;
+  monthlyInterestRatePercent: string;
+  extraPaymentBrl: string;
+  system: 'price' | 'sac';
+  mode: 'reduce_term' | 'reduce_installment';
+  effectiveDate: string;
+}
+
+interface ConsortiumFormState {
+  creditAmountBrl: string;
+  adminFeeTotalPercent: string;
+  reserveFundTotalPercent: string;
+  monthlyInsurancePercent: string;
+  termMonths: string;
+  ownBidBrl: string;
+  embeddedBidBrl: string;
+  bidMode: 'reduce_installment' | 'reduce_term';
+}
+
+interface FuelFormState {
+  distanceKm: string;
+  fuelType: FuelType;
+  consumptionValue: string;
+  consumptionUnit: ConsumptionUnit;
+  energyPriceBrl: string;
+  periodLabel: string;
+}
+
+interface OwnershipFormState {
+  accountingMode: 'cashflow' | 'economic';
+  periodMonths: string;
+  acquisitionOutflowTotalBrl: string;
+  depreciationTotalBrl: string;
+  financingInterestTotalBrl: string;
+  fuelTotalBrl: string;
+  maintenanceTotalBrl: string;
+  insuranceTotalBrl: string;
+  taxesAndIpvaTotalBrl: string;
+  parkingAndTollsTotalBrl: string;
+  otherOperatingTotalBrl: string;
+  totalDistanceKm: string;
+}
+
+interface RequestErrorState {
+  message: string;
+  requestId?: string;
+}
+
+function getTodayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Normalizes Brazilian comma/dot decimal inputs into canonical decimal strings ("1234.56").
+ */
+function normalizeDecimalInput(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) return '';
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    return cleaned.replace(/\./g, '').replace(',', '.');
+  }
+  return cleaned.replace(',', '.');
+}
+
+function isPositiveDecimal(val: string): boolean {
+  const norm = normalizeDecimalInput(val);
+  return /^\d+(?:\.\d+)?$/.test(norm) && Number(norm) > 0;
+}
+
+function isNonNegativeDecimal(val: string): boolean {
+  const norm = normalizeDecimalInput(val);
+  return /^\d+(?:\.\d+)?$/.test(norm) && Number(norm) >= 0;
+}
+
+function isPositiveInt(val: string, max: number): boolean {
+  const n = Number(val.trim());
+  return Number.isInteger(n) && n >= 1 && n <= max;
+}
+
+const INITIAL_FINANCE: FinanceFormState = {
+  vehiclePriceBrl: '',
+  downPaymentBrl: '0',
+  financedFeesBrl: '0',
+  termMonths: '',
+  monthlyInterestRatePercent: '',
+  system: 'price',
+};
+
+const INITIAL_AMORTIZATION: AmortizationFormState = {
+  currentBalanceBrl: '',
+  remainingTermMonths: '',
+  monthlyInterestRatePercent: '',
+  extraPaymentBrl: '',
+  system: 'price',
+  mode: 'reduce_term',
+  effectiveDate: getTodayIsoDate(),
+};
+
+const INITIAL_CONSORTIUM: ConsortiumFormState = {
+  creditAmountBrl: '',
+  adminFeeTotalPercent: '',
+  reserveFundTotalPercent: '0',
+  monthlyInsurancePercent: '0',
+  termMonths: '',
+  ownBidBrl: '0',
+  embeddedBidBrl: '0',
+  bidMode: 'reduce_installment',
+};
+
+const INITIAL_FUEL: FuelFormState = {
+  distanceKm: '',
+  fuelType: 'gasoline',
+  consumptionValue: '',
+  consumptionUnit: 'km/l',
+  energyPriceBrl: '',
+  periodLabel: 'Mensal',
+};
+
+const INITIAL_OWNERSHIP: OwnershipFormState = {
+  accountingMode: 'cashflow',
+  periodMonths: '12',
+  acquisitionOutflowTotalBrl: '',
+  depreciationTotalBrl: '',
+  financingInterestTotalBrl: '',
+  fuelTotalBrl: '',
+  maintenanceTotalBrl: '',
+  insuranceTotalBrl: '',
+  taxesAndIpvaTotalBrl: '',
+  parkingAndTollsTotalBrl: '',
+  otherOperatingTotalBrl: '',
+  totalDistanceKm: '',
+};
+
+function optionalDecimalOrNull(raw: string): string | null {
+  const norm = normalizeDecimalInput(raw);
+  return norm.length > 0 ? norm : null;
+}
+
+export function SimulatorsWorkbench() {
+  const [activeTab, setActiveTab] = useState<SimulatorType>('finance');
+  const [finance, setFinance] = useState<FinanceFormState>(INITIAL_FINANCE);
+  const [amortization, setAmortization] = useState<AmortizationFormState>(INITIAL_AMORTIZATION);
+  const [consortium, setConsortium] = useState<ConsortiumFormState>(INITIAL_CONSORTIUM);
+  const [fuel, setFuel] = useState<FuelFormState>(INITIAL_FUEL);
+  const [ownership, setOwnership] = useState<OwnershipFormState>(INITIAL_OWNERSHIP);
+
+  const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [requestError, setRequestError] = useState<RequestErrorState | null>(null);
+  const [resultsByTab, setResultsByTab] = useState<
+    Partial<Record<SimulatorType, NormalizedSimulationResult>>
+  >({});
+  const [showFullSchedule, setShowFullSchedule] = useState(false);
+
+  const activeResult = resultsByTab[activeTab] ?? null;
+
+  function resetCurrentTab() {
+    setFieldErrors({});
+    setRequestError(null);
+    setShowFullSchedule(false);
+    setResultsByTab((prev) => ({ ...prev, [activeTab]: undefined }));
+    if (activeTab === 'finance') setFinance(INITIAL_FINANCE);
+    if (activeTab === 'amortization') setAmortization(INITIAL_AMORTIZATION);
+    if (activeTab === 'consortium') setConsortium(INITIAL_CONSORTIUM);
+    if (activeTab === 'fuel') setFuel(INITIAL_FUEL);
+    if (activeTab === 'ownership') setOwnership(INITIAL_OWNERSHIP);
+  }
+
+  function fillHypotheticalExample() {
+    setFieldErrors({});
+    setRequestError(null);
+    if (activeTab === 'finance') {
+      setFinance({
+        vehiclePriceBrl: '80000.00',
+        downPaymentBrl: '20000.00',
+        financedFeesBrl: '0.00',
+        termMonths: '48',
+        monthlyInterestRatePercent: '1.49',
+        system: 'price',
+      });
+    } else if (activeTab === 'amortization') {
+      setAmortization({
+        currentBalanceBrl: '45000.00',
+        remainingTermMonths: '36',
+        monthlyInterestRatePercent: '1.49',
+        extraPaymentBrl: '10000.00',
+        system: 'price',
+        mode: 'reduce_term',
+        effectiveDate: getTodayIsoDate(),
+      });
+    } else if (activeTab === 'consortium') {
+      setConsortium({
+        creditAmountBrl: '80000.00',
+        adminFeeTotalPercent: '15.00',
+        reserveFundTotalPercent: '2.00',
+        monthlyInsurancePercent: '0.05',
+        termMonths: '72',
+        ownBidBrl: '15000.00',
+        embeddedBidBrl: '0.00',
+        bidMode: 'reduce_installment',
+      });
+    } else if (activeTab === 'fuel') {
+      setFuel({
+        distanceKm: '1200',
+        fuelType: 'gasoline',
+        consumptionValue: '12.5',
+        consumptionUnit: 'km/l',
+        energyPriceBrl: '6.19',
+        periodLabel: 'Mensal',
+      });
+    } else {
+      setOwnership({
+        accountingMode: 'cashflow',
+        periodMonths: '12',
+        acquisitionOutflowTotalBrl: '21000.00',
+        depreciationTotalBrl: '',
+        financingInterestTotalBrl: '',
+        fuelTotalBrl: '6600.00',
+        maintenanceTotalBrl: '1800.00',
+        insuranceTotalBrl: '3200.00',
+        taxesAndIpvaTotalBrl: '2400.00',
+        parkingAndTollsTotalBrl: '1200.00',
+        otherOperatingTotalBrl: '0.00',
+        totalDistanceKm: '15000',
+      });
+    }
+  }
+
+  function validateAndBuildPayload(type: SimulatorType): {
+    payload?:
+      | FinancePayload
+      | AmortizationPayload
+      | ConsortiumPayload
+      | FuelPayload
+      | OwnershipPayload;
+    errors: Record<string, string>;
+  } {
+    const errors: Record<string, string> = {};
+
+    if (type === 'finance') {
+      if (!isPositiveDecimal(finance.vehiclePriceBrl)) {
+        errors.vehiclePriceBrl = 'Informe um valor positivo para o veículo.';
+      }
+      if (!isNonNegativeDecimal(finance.downPaymentBrl || '0')) {
+        errors.downPaymentBrl = 'A entrada deve ser maior ou igual a zero.';
+      }
+      if (!isNonNegativeDecimal(finance.financedFeesBrl || '0')) {
+        errors.financedFeesBrl = 'Os encargos financiados devem ser maiores ou iguais a zero.';
+      }
+      if (!isPositiveInt(finance.termMonths, 360)) {
+        errors.termMonths = 'Informe um prazo inteiro entre 1 e 360 meses.';
+      }
+      if (!isNonNegativeDecimal(finance.monthlyInterestRatePercent)) {
+        errors.monthlyInterestRatePercent = 'Informe uma taxa mensal válida (0% a 30%).';
+      }
+      if (
+        !errors.vehiclePriceBrl &&
+        !errors.downPaymentBrl &&
+        Number(normalizeDecimalInput(finance.downPaymentBrl || '0')) >
+          Number(normalizeDecimalInput(finance.vehiclePriceBrl))
+      ) {
+        errors.downPaymentBrl = 'A entrada não pode ser maior que o valor do veículo.';
+      }
+      if (Object.keys(errors).length > 0) return { errors };
+      return {
+        errors,
+        payload: {
+          vehiclePriceBrl: normalizeDecimalInput(finance.vehiclePriceBrl),
+          downPaymentBrl: normalizeDecimalInput(finance.downPaymentBrl || '0'),
+          financedFeesBrl: normalizeDecimalInput(finance.financedFeesBrl || '0'),
+          termMonths: Number(finance.termMonths.trim()),
+          monthlyInterestRatePercent: normalizeDecimalInput(finance.monthlyInterestRatePercent),
+          system: finance.system,
+        },
+      };
+    }
+
+    if (type === 'amortization') {
+      if (!isPositiveDecimal(amortization.currentBalanceBrl)) {
+        errors.currentBalanceBrl = 'Informe o saldo devedor atual (> 0).';
+      }
+      if (!isPositiveInt(amortization.remainingTermMonths, 360)) {
+        errors.remainingTermMonths = 'Informe as parcelas restantes (1 a 360).';
+      }
+      if (!isNonNegativeDecimal(amortization.monthlyInterestRatePercent)) {
+        errors.monthlyInterestRatePercent = 'Informe a taxa mensal efetiva (%).';
+      }
+      if (!isPositiveDecimal(amortization.extraPaymentBrl)) {
+        errors.extraPaymentBrl = 'Informe um aporte extraordinário positivo.';
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(amortization.effectiveDate.trim())) {
+        errors.effectiveDate = 'Informe uma data válida (AAAA-MM-DD).';
+      }
+      if (
+        !errors.currentBalanceBrl &&
+        !errors.extraPaymentBrl &&
+        Number(normalizeDecimalInput(amortization.extraPaymentBrl)) >
+          Number(normalizeDecimalInput(amortization.currentBalanceBrl))
+      ) {
+        errors.extraPaymentBrl = 'O aporte não pode exceder o saldo devedor atual.';
+      }
+      if (Object.keys(errors).length > 0) return { errors };
+      return {
+        errors,
+        payload: {
+          currentBalanceBrl: normalizeDecimalInput(amortization.currentBalanceBrl),
+          remainingTermMonths: Number(amortization.remainingTermMonths.trim()),
+          monthlyInterestRatePercent: normalizeDecimalInput(
+            amortization.monthlyInterestRatePercent,
+          ),
+          extraPaymentBrl: normalizeDecimalInput(amortization.extraPaymentBrl),
+          system: amortization.system,
+          mode: amortization.mode,
+          effectiveDate: amortization.effectiveDate.trim(),
+        },
+      };
+    }
+
+    if (type === 'consortium') {
+      if (!isPositiveDecimal(consortium.creditAmountBrl)) {
+        errors.creditAmountBrl = 'Informe um valor positivo para a carta de crédito.';
+      }
+      if (!isNonNegativeDecimal(consortium.adminFeeTotalPercent)) {
+        errors.adminFeeTotalPercent = 'Informe a taxa de administração total (%).';
+      }
+      if (!isNonNegativeDecimal(consortium.reserveFundTotalPercent || '0')) {
+        errors.reserveFundTotalPercent = 'Fundo de reserva deve ser >= 0%.';
+      }
+      if (!isNonNegativeDecimal(consortium.monthlyInsurancePercent || '0')) {
+        errors.monthlyInsurancePercent = 'Seguro mensal deve ser >= 0%.';
+      }
+      if (!isPositiveInt(consortium.termMonths, 240)) {
+        errors.termMonths = 'Informe um prazo inteiro entre 1 e 240 meses.';
+      }
+      if (!isNonNegativeDecimal(consortium.ownBidBrl || '0')) {
+        errors.ownBidBrl = 'Lance próprio deve ser >= 0.';
+      }
+      if (!isNonNegativeDecimal(consortium.embeddedBidBrl || '0')) {
+        errors.embeddedBidBrl = 'Lance embutido deve ser >= 0.';
+      }
+      if (Object.keys(errors).length > 0) return { errors };
+      return {
+        errors,
+        payload: {
+          creditAmountBrl: normalizeDecimalInput(consortium.creditAmountBrl),
+          termMonths: Number(consortium.termMonths.trim()),
+          adminFeeTotalPercent: normalizeDecimalInput(consortium.adminFeeTotalPercent),
+          reserveFundTotalPercent: normalizeDecimalInput(consortium.reserveFundTotalPercent || '0'),
+          monthlyInsurancePercent: normalizeDecimalInput(consortium.monthlyInsurancePercent || '0'),
+          ownBidBrl: normalizeDecimalInput(consortium.ownBidBrl || '0'),
+          embeddedBidBrl: normalizeDecimalInput(consortium.embeddedBidBrl || '0'),
+          bidMode: consortium.bidMode,
+        },
+      };
+    }
+
+    if (type === 'fuel') {
+      if (!isPositiveDecimal(fuel.distanceKm)) {
+        errors.distanceKm = 'Informe uma distância positiva em km.';
+      }
+      if (!isPositiveDecimal(fuel.consumptionValue)) {
+        errors.consumptionValue = 'Informe o consumo médio (> 0).';
+      }
+      if (!isPositiveDecimal(fuel.energyPriceBrl)) {
+        errors.energyPriceBrl = 'Informe o preço unitário em R$ (> 0).';
+      }
+      if (fuel.fuelType === 'electric' && fuel.consumptionUnit !== 'kWh/100km') {
+        errors.consumptionUnit = 'Veículos elétricos devem usar kWh/100km.';
+      }
+      if (
+        (fuel.fuelType === 'gasoline' ||
+          fuel.fuelType === 'ethanol' ||
+          fuel.fuelType === 'flex' ||
+          fuel.fuelType === 'diesel') &&
+        fuel.consumptionUnit !== 'km/l'
+      ) {
+        errors.consumptionUnit = 'Combustíveis líquidos devem usar km/l.';
+      }
+      if (Object.keys(errors).length > 0) return { errors };
+      return {
+        errors,
+        payload: {
+          distanceKm: normalizeDecimalInput(fuel.distanceKm),
+          fuelType: fuel.fuelType,
+          consumptionValue: normalizeDecimalInput(fuel.consumptionValue),
+          consumptionUnit: fuel.consumptionUnit,
+          energyPriceBrl: normalizeDecimalInput(fuel.energyPriceBrl),
+          cycleLabel: 'user_custom',
+          periodLabel: fuel.periodLabel.trim() || 'Período informado',
+        },
+      };
+    }
+
+    // ownership
+    if (!isPositiveInt(ownership.periodMonths, 240)) {
+      errors.periodMonths = 'Informe um período inteiro entre 1 e 240 meses.';
+    }
+    const optionalNumericKeys: Array<
+      keyof Omit<OwnershipFormState, 'accountingMode' | 'periodMonths' | 'totalDistanceKm'>
+    > = [
+      'acquisitionOutflowTotalBrl',
+      'depreciationTotalBrl',
+      'financingInterestTotalBrl',
+      'fuelTotalBrl',
+      'maintenanceTotalBrl',
+      'insuranceTotalBrl',
+      'taxesAndIpvaTotalBrl',
+      'parkingAndTollsTotalBrl',
+      'otherOperatingTotalBrl',
+    ];
+    for (const key of optionalNumericKeys) {
+      if (ownership[key].trim().length > 0 && !isNonNegativeDecimal(ownership[key])) {
+        errors[key] = 'Informe um valor maior ou igual a zero.';
+      }
+    }
+    if (ownership.totalDistanceKm.trim().length > 0 && !isPositiveDecimal(ownership.totalDistanceKm)) {
+      errors.totalDistanceKm = 'A distância total deve ser estritamente positiva.';
+    }
+    if (Object.keys(errors).length > 0) return { errors };
+
+    return {
+      errors,
+      payload: {
+        periodMonths: Number(ownership.periodMonths.trim()),
+        accountingMode: ownership.accountingMode,
+        acquisitionOutflowTotalBrl:
+          ownership.accountingMode === 'cashflow'
+            ? optionalDecimalOrNull(ownership.acquisitionOutflowTotalBrl)
+            : null,
+        depreciationTotalBrl:
+          ownership.accountingMode === 'economic'
+            ? optionalDecimalOrNull(ownership.depreciationTotalBrl)
+            : null,
+        financingInterestTotalBrl:
+          ownership.accountingMode === 'economic'
+            ? optionalDecimalOrNull(ownership.financingInterestTotalBrl)
+            : null,
+        fuelTotalBrl: optionalDecimalOrNull(ownership.fuelTotalBrl),
+        maintenanceTotalBrl: optionalDecimalOrNull(ownership.maintenanceTotalBrl),
+        insuranceTotalBrl: optionalDecimalOrNull(ownership.insuranceTotalBrl),
+        taxesAndIpvaTotalBrl: optionalDecimalOrNull(ownership.taxesAndIpvaTotalBrl),
+        parkingAndTollsTotalBrl: optionalDecimalOrNull(ownership.parkingAndTollsTotalBrl),
+        otherOperatingTotalBrl: optionalDecimalOrNull(ownership.otherOperatingTotalBrl),
+        totalDistanceKm: optionalDecimalOrNull(ownership.totalDistanceKm),
+      },
+    };
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setRequestError(null);
+    setShowFullSchedule(false);
+
+    const { payload, errors } = validateAndBuildPayload(activeTab);
+    setFieldErrors(errors);
+    if (!payload || Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/v1/simulations/${activeTab}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const body: unknown = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const envelope = body as Partial<ApiErrorEnvelope> | null;
+        const apiError = envelope?.error;
+        if (apiError?.fieldErrors && apiError.fieldErrors.length > 0) {
+          const nextFieldErrors: Record<string, string> = {};
+          for (const item of apiError.fieldErrors) {
+            nextFieldErrors[item.field] = item.message;
+          }
+          setFieldErrors(nextFieldErrors);
+        }
+        setRequestError({
+          message:
+            apiError?.message ??
+            'Não foi possível processar a simulação no servidor. Verifique as premissas informadas.',
+          requestId: apiError?.requestId,
+        });
+        return;
+      }
+
+      const normalized = normalizeSimulationResponse(activeTab, body);
+      setResultsByTab((prev) => ({ ...prev, [activeTab]: normalized }));
+    } catch {
+      setRequestError({
+        message:
+          'Falha de conexão ao consultar o motor de simulação. Tente novamente em instantes.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const activeTabInfo = SIMULATOR_TABS.find((t) => t.id === activeTab) ?? SIMULATOR_TABS[0]!;
+
+  const visibleScheduleRows =
+    activeResult && activeResult.schedule.length > 0
+      ? showFullSchedule || activeResult.schedule.length <= 10
+        ? activeResult.schedule
+        : [...activeResult.schedule.slice(0, 6), ...activeResult.schedule.slice(-3)]
+      : [];
+
+  return (
+    <Tabs
+      value={activeTab}
+      onValueChange={(next) => {
+        setActiveTab(next as SimulatorType);
+        setFieldErrors({});
+        setRequestError(null);
+        setShowFullSchedule(false);
+      }}
+      className="space-y-5"
+    >
+      <div className="rounded-[15px] border border-white/[0.08] bg-[#111316] p-2">
+        <TabsList aria-label="Tipos de simuladores automotivos">
+          {SIMULATOR_TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+
+      {SIMULATOR_TABS.map((tab) => (
+        <TabsContent key={tab.id} value={tab.id} className="mt-0">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Solid Input Form Panel */}
+            <Card className="lg:col-span-5 bg-[#111316] p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <SectionEyebrow>Premissas do cenário</SectionEyebrow>
+                  <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-[#F2F1F0]">
+                    {activeTabInfo.label}
+                  </h2>
+                  <p className="mt-1 text-xs text-[#A5A9B1] leading-relaxed">
+                    {activeTabInfo.subtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={fillHypotheticalExample}
+                  disabled={loading}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                  Preencher exemplo hipotético
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={resetCurrentTab}
+                  disabled={loading}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Limpar
+                </Button>
+              </div>
+
+              <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-3.5">
+                {tab.id === 'finance' ? (
+                  <>
+                    <SimulatorInput
+                      label="Valor do veículo"
+                      prefix="R$"
+                      inputMode="decimal"
+                      placeholder="Ex.: 80000.00"
+                      value={finance.vehiclePriceBrl}
+                      onChange={(e) =>
+                        setFinance((s) => ({ ...s, vehiclePriceBrl: e.target.value }))
+                      }
+                      error={fieldErrors.vehiclePriceBrl}
+                    />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Entrada"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={finance.downPaymentBrl}
+                        onChange={(e) =>
+                          setFinance((s) => ({ ...s, downPaymentBrl: e.target.value }))
+                        }
+                        error={fieldErrors.downPaymentBrl}
+                      />
+                      <SimulatorInput
+                        label="Encargos financiados"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={finance.financedFeesBrl}
+                        onChange={(e) =>
+                          setFinance((s) => ({ ...s, financedFeesBrl: e.target.value }))
+                        }
+                        error={fieldErrors.financedFeesBrl}
+                        hint="Tarifas explicitamente financiadas"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Prazo"
+                        suffix="meses"
+                        inputMode="numeric"
+                        placeholder="Ex.: 48"
+                        value={finance.termMonths}
+                        onChange={(e) => setFinance((s) => ({ ...s, termMonths: e.target.value }))}
+                        error={fieldErrors.termMonths}
+                      />
+                      <SimulatorInput
+                        label="Taxa mensal efetiva"
+                        suffix="% a.m."
+                        inputMode="decimal"
+                        placeholder="Ex.: 1.49"
+                        value={finance.monthlyInterestRatePercent}
+                        onChange={(e) =>
+                          setFinance((s) => ({ ...s, monthlyInterestRatePercent: e.target.value }))
+                        }
+                        error={fieldErrors.monthlyInterestRatePercent}
+                      />
+                    </div>
+                    <SimulatorSelect
+                      label="Sistema de amortização"
+                      value={finance.system}
+                      onChange={(e) =>
+                        setFinance((s) => ({ ...s, system: e.target.value as 'price' | 'sac' }))
+                      }
+                      options={[
+                        { value: 'price', label: 'Tabela Price (parcelas fixas)' },
+                        { value: 'sac', label: 'SAC (amortização constante)' },
+                      ]}
+                      error={fieldErrors.system}
+                    />
+                  </>
+                ) : null}
+
+                {tab.id === 'amortization' ? (
+                  <>
+                    <SimulatorInput
+                      label="Saldo devedor atual"
+                      prefix="R$"
+                      inputMode="decimal"
+                      placeholder="Ex.: 45000.00"
+                      value={amortization.currentBalanceBrl}
+                      onChange={(e) =>
+                        setAmortization((s) => ({ ...s, currentBalanceBrl: e.target.value }))
+                      }
+                      error={fieldErrors.currentBalanceBrl}
+                    />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Parcelas restantes"
+                        suffix="meses"
+                        inputMode="numeric"
+                        placeholder="Ex.: 36"
+                        value={amortization.remainingTermMonths}
+                        onChange={(e) =>
+                          setAmortization((s) => ({ ...s, remainingTermMonths: e.target.value }))
+                        }
+                        error={fieldErrors.remainingTermMonths}
+                      />
+                      <SimulatorInput
+                        label="Taxa mensal efetiva"
+                        suffix="% a.m."
+                        inputMode="decimal"
+                        placeholder="Ex.: 1.49"
+                        value={amortization.monthlyInterestRatePercent}
+                        onChange={(e) =>
+                          setAmortization((s) => ({
+                            ...s,
+                            monthlyInterestRatePercent: e.target.value,
+                          }))
+                        }
+                        error={fieldErrors.monthlyInterestRatePercent}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Aporte extraordinário"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Ex.: 10000.00"
+                        value={amortization.extraPaymentBrl}
+                        onChange={(e) =>
+                          setAmortization((s) => ({ ...s, extraPaymentBrl: e.target.value }))
+                        }
+                        error={fieldErrors.extraPaymentBrl}
+                      />
+                      <SimulatorInput
+                        label="Data efetiva do aporte"
+                        type="date"
+                        value={amortization.effectiveDate}
+                        onChange={(e) =>
+                          setAmortization((s) => ({ ...s, effectiveDate: e.target.value }))
+                        }
+                        error={fieldErrors.effectiveDate}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorSelect
+                        label="Sistema do contrato"
+                        value={amortization.system}
+                        onChange={(e) =>
+                          setAmortization((s) => ({
+                            ...s,
+                            system: e.target.value as 'price' | 'sac',
+                          }))
+                        }
+                        options={[
+                          { value: 'price', label: 'Tabela Price' },
+                          { value: 'sac', label: 'SAC' },
+                        ]}
+                      />
+                      <SimulatorSelect
+                        label="Objetivo da amortização"
+                        value={amortization.mode}
+                        onChange={(e) =>
+                          setAmortization((s) => ({
+                            ...s,
+                            mode: e.target.value as 'reduce_term' | 'reduce_installment',
+                          }))
+                        }
+                        options={[
+                          { value: 'reduce_term', label: 'Reduzir prazo' },
+                          { value: 'reduce_installment', label: 'Reduzir parcela' },
+                        ]}
+                      />
+                    </div>
+                  </>
+                ) : null}
+
+                {tab.id === 'consortium' ? (
+                  <>
+                    <SimulatorInput
+                      label="Carta de crédito"
+                      prefix="R$"
+                      inputMode="decimal"
+                      placeholder="Ex.: 80000.00"
+                      value={consortium.creditAmountBrl}
+                      onChange={(e) =>
+                        setConsortium((s) => ({ ...s, creditAmountBrl: e.target.value }))
+                      }
+                      error={fieldErrors.creditAmountBrl}
+                    />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Prazo total"
+                        suffix="meses"
+                        inputMode="numeric"
+                        placeholder="Ex.: 72"
+                        value={consortium.termMonths}
+                        onChange={(e) =>
+                          setConsortium((s) => ({ ...s, termMonths: e.target.value }))
+                        }
+                        error={fieldErrors.termMonths}
+                      />
+                      <SimulatorInput
+                        label="Taxa de administração total"
+                        suffix="%"
+                        inputMode="decimal"
+                        placeholder="Ex.: 15.00"
+                        value={consortium.adminFeeTotalPercent}
+                        onChange={(e) =>
+                          setConsortium((s) => ({ ...s, adminFeeTotalPercent: e.target.value }))
+                        }
+                        error={fieldErrors.adminFeeTotalPercent}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Fundo de reserva total"
+                        suffix="%"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={consortium.reserveFundTotalPercent}
+                        onChange={(e) =>
+                          setConsortium((s) => ({ ...s, reserveFundTotalPercent: e.target.value }))
+                        }
+                        error={fieldErrors.reserveFundTotalPercent}
+                      />
+                      <SimulatorInput
+                        label="Seguro mensal"
+                        suffix="% a.m."
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={consortium.monthlyInsurancePercent}
+                        onChange={(e) =>
+                          setConsortium((s) => ({ ...s, monthlyInsurancePercent: e.target.value }))
+                        }
+                        error={fieldErrors.monthlyInsurancePercent}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Lance próprio"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={consortium.ownBidBrl}
+                        onChange={(e) =>
+                          setConsortium((s) => ({ ...s, ownBidBrl: e.target.value }))
+                        }
+                        error={fieldErrors.ownBidBrl}
+                      />
+                      <SimulatorInput
+                        label="Lance embutido"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={consortium.embeddedBidBrl}
+                        onChange={(e) =>
+                          setConsortium((s) => ({ ...s, embeddedBidBrl: e.target.value }))
+                        }
+                        error={fieldErrors.embeddedBidBrl}
+                        hint="Descontado da carta líquida"
+                      />
+                    </div>
+                    <SimulatorSelect
+                      label="Aplicação do lance"
+                      value={consortium.bidMode}
+                      onChange={(e) =>
+                        setConsortium((s) => ({
+                          ...s,
+                          bidMode: e.target.value as 'reduce_installment' | 'reduce_term',
+                        }))
+                      }
+                      options={[
+                        { value: 'reduce_installment', label: 'Abater valor da parcela' },
+                        { value: 'reduce_term', label: 'Abater prazo restante' },
+                      ]}
+                    />
+                  </>
+                ) : null}
+
+                {tab.id === 'fuel' ? (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Distância no período"
+                        suffix="km"
+                        inputMode="decimal"
+                        placeholder="Ex.: 1200"
+                        value={fuel.distanceKm}
+                        onChange={(e) => setFuel((s) => ({ ...s, distanceKm: e.target.value }))}
+                        error={fieldErrors.distanceKm}
+                      />
+                      <SimulatorInput
+                        label="Rótulo do período"
+                        placeholder="Ex.: Mensal, Viagem"
+                        value={fuel.periodLabel}
+                        onChange={(e) => setFuel((s) => ({ ...s, periodLabel: e.target.value }))}
+                        error={fieldErrors.periodLabel}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorSelect
+                        label="Combustível / propulsão"
+                        value={fuel.fuelType}
+                        onChange={(e) => {
+                          const nextFuel = e.target.value as FuelType;
+                          const forcedUnit: ConsumptionUnit =
+                            nextFuel === 'electric'
+                              ? 'kWh/100km'
+                              : nextFuel === 'hybrid'
+                                ? fuel.consumptionUnit
+                                : 'km/l';
+                          setFuel((s) => ({
+                            ...s,
+                            fuelType: nextFuel,
+                            consumptionUnit: forcedUnit,
+                          }));
+                        }}
+                        options={[
+                          { value: 'gasoline', label: 'Gasolina' },
+                          { value: 'ethanol', label: 'Etanol' },
+                          { value: 'flex', label: 'Flex (ciclo específico)' },
+                          { value: 'diesel', label: 'Diesel' },
+                          { value: 'hybrid', label: 'Híbrido' },
+                          { value: 'electric', label: 'Elétrico (BEV)' },
+                        ]}
+                      />
+                      <SimulatorSelect
+                        label="Unidade de consumo"
+                        value={fuel.consumptionUnit}
+                        disabled={fuel.fuelType !== 'hybrid'}
+                        onChange={(e) =>
+                          setFuel((s) => ({
+                            ...s,
+                            consumptionUnit: e.target.value as ConsumptionUnit,
+                          }))
+                        }
+                        options={[
+                          { value: 'km/l', label: 'km/l (líquido)' },
+                          { value: 'kWh/100km', label: 'kWh/100km (elétrico)' },
+                        ]}
+                        error={fieldErrors.consumptionUnit}
+                        hint="Unidade alinhada ao combustível"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Consumo declarado"
+                        suffix={fuel.consumptionUnit}
+                        inputMode="decimal"
+                        placeholder={fuel.consumptionUnit === 'km/l' ? 'Ex.: 12.5' : 'Ex.: 15.2'}
+                        value={fuel.consumptionValue}
+                        onChange={(e) =>
+                          setFuel((s) => ({ ...s, consumptionValue: e.target.value }))
+                        }
+                        error={fieldErrors.consumptionValue}
+                      />
+                      <SimulatorInput
+                        label={
+                          fuel.consumptionUnit === 'km/l' ? 'Preço por litro' : 'Preço por kWh'
+                        }
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder={fuel.consumptionUnit === 'km/l' ? 'Ex.: 6.19' : 'Ex.: 0.92'}
+                        value={fuel.energyPriceBrl}
+                        onChange={(e) => setFuel((s) => ({ ...s, energyPriceBrl: e.target.value }))}
+                        error={fieldErrors.energyPriceBrl}
+                      />
+                    </div>
+                  </>
+                ) : null}
+
+                {tab.id === 'ownership' ? (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorSelect
+                        label="Regime contábil"
+                        value={ownership.accountingMode}
+                        onChange={(e) => {
+                          const nextMode = e.target.value as 'cashflow' | 'economic';
+                          setOwnership((s) => ({
+                            ...s,
+                            accountingMode: nextMode,
+                            acquisitionOutflowTotalBrl:
+                              nextMode === 'economic' ? '' : s.acquisitionOutflowTotalBrl,
+                            depreciationTotalBrl:
+                              nextMode === 'cashflow' ? '' : s.depreciationTotalBrl,
+                            financingInterestTotalBrl:
+                              nextMode === 'cashflow' ? '' : s.financingInterestTotalBrl,
+                          }));
+                        }}
+                        options={[
+                          { value: 'cashflow', label: 'Fluxo de caixa (parcelas/compra)' },
+                          { value: 'economic', label: 'Custo econômico (depreciação)' },
+                        ]}
+                        hint="Nunca soma compra integral e depreciação juntas."
+                      />
+                      <SimulatorInput
+                        label="Horizonte de análise"
+                        suffix="meses"
+                        inputMode="numeric"
+                        placeholder="12"
+                        value={ownership.periodMonths}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, periodMonths: e.target.value }))
+                        }
+                        error={fieldErrors.periodMonths}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Aquisição / parcelas no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        disabled={ownership.accountingMode !== 'cashflow'}
+                        value={ownership.acquisitionOutflowTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({
+                            ...s,
+                            acquisitionOutflowTotalBrl: e.target.value,
+                          }))
+                        }
+                        error={fieldErrors.acquisitionOutflowTotalBrl}
+                        hint={
+                          ownership.accountingMode === 'cashflow'
+                            ? 'Ativo no modo Fluxo de caixa'
+                            : 'Excluído no modo Econômico'
+                        }
+                      />
+                      <SimulatorInput
+                        label="Depreciação total no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        disabled={ownership.accountingMode !== 'economic'}
+                        value={ownership.depreciationTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, depreciationTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.depreciationTotalBrl}
+                        hint={
+                          ownership.accountingMode === 'economic'
+                            ? 'Ativo no modo Custo econômico'
+                            : 'Excluído no modo Fluxo de caixa'
+                        }
+                      />
+                    </div>
+
+                    {ownership.accountingMode === 'economic' ? (
+                      <SimulatorInput
+                        label="Juros de financiamento no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional (somente juros)"
+                        value={ownership.financingInterestTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({
+                            ...s,
+                            financingInterestTotalBrl: e.target.value,
+                          }))
+                        }
+                        error={fieldErrors.financingInterestTotalBrl}
+                      />
+                    ) : null}
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Combustível / energia no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        value={ownership.fuelTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, fuelTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.fuelTotalBrl}
+                      />
+                      <SimulatorInput
+                        label="Manutenção no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        value={ownership.maintenanceTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, maintenanceTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.maintenanceTotalBrl}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Seguro no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        value={ownership.insuranceTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, insuranceTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.insuranceTotalBrl}
+                      />
+                      <SimulatorInput
+                        label="IPVA e impostos no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        value={ownership.taxesAndIpvaTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, taxesAndIpvaTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.taxesAndIpvaTotalBrl}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SimulatorInput
+                        label="Estacionamento e pedágios"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        value={ownership.parkingAndTollsTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, parkingAndTollsTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.parkingAndTollsTotalBrl}
+                      />
+                      <SimulatorInput
+                        label="Outras despesas no período"
+                        prefix="R$"
+                        inputMode="decimal"
+                        placeholder="Opcional"
+                        value={ownership.otherOperatingTotalBrl}
+                        onChange={(e) =>
+                          setOwnership((s) => ({ ...s, otherOperatingTotalBrl: e.target.value }))
+                        }
+                        error={fieldErrors.otherOperatingTotalBrl}
+                      />
+                    </div>
+
+                    <SimulatorInput
+                      label="Distância total no período (opcional)"
+                      suffix="km"
+                      inputMode="decimal"
+                      placeholder="Ex.: 15000 (para calcular R$/km)"
+                      value={ownership.totalDistanceKm}
+                      onChange={(e) =>
+                        setOwnership((s) => ({ ...s, totalDistanceKm: e.target.value }))
+                      }
+                      error={fieldErrors.totalDistanceKm}
+                    />
+                  </>
+                ) : null}
+
+                <div className="pt-2">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    loading={loading}
+                    className="w-full"
+                  >
+                    <Calculator className="h-4 w-4" aria-hidden="true" />
+                    {loading ? 'Calculando cenário...' : 'Calcular cenário'}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+
+            {/* Solid Result, Assumptions & Calculation Memory Panel */}
+            <Card className="lg:col-span-7 flex flex-col justify-between gap-5 bg-[#111316] p-5">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <SectionEyebrow>Resultado e memória de cálculo</SectionEyebrow>
+                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-[#F2F1F0]">
+                      {activeResult ? activeResult.headlineLabel : 'Aguardando suas premissas'}
+                    </h2>
+                  </div>
+                  {activeResult ? (
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {activeResult.meta.engine} · {activeResult.meta.formulaVersion}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                {loading ? (
+                  <div className="space-y-4" aria-busy="true" aria-label="Calculando simulação">
+                    <Skeleton className="h-12 w-56" />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <SkeletonCard />
+                      <SkeletonCard />
+                    </div>
+                    <Skeleton className="h-24 w-full" />
+                  </div>
+                ) : requestError ? (
+                  <ErrorState
+                    title="Não foi possível calcular o cenário"
+                    message={requestError.message}
+                    requestId={requestError.requestId}
+                    onRetry={() => setRequestError(null)}
+                    retryLabel="Revisar premissas"
+                  />
+                ) : activeResult ? (
+                  <div className="space-y-5">
+                    {/* Primary KPI */}
+                    <div className="rounded-[14px] border border-[#D45368]/25 bg-[#161920] p-4 sm:p-5">
+                      <div className="font-mono text-3xl sm:text-[38px] font-semibold tracking-[-0.03em] text-[#F2F1F0] tabular-nums">
+                        {activeResult.headlineValue}
+                      </div>
+                      {activeResult.headlineSubtitle ? (
+                        <p className="mt-1 text-xs text-[#A5A9B1]">
+                          {activeResult.headlineSubtitle}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {/* Metrics Grid */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {activeResult.metrics.map((item) => (
+                        <div
+                          key={item.key}
+                          className="rounded-[12px] border border-white/[0.08] bg-[#15181E] p-3.5"
+                        >
+                          <div className="text-[11px] text-[#A5A9B1]">{item.label}</div>
+                          <div
+                            className={
+                              item.highlight
+                                ? 'mt-1 font-mono text-base font-semibold text-[#DC7387] tabular-nums'
+                                : 'mt-1 font-mono text-base font-semibold text-[#F2F1F0] tabular-nums'
+                            }
+                          >
+                            {item.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Ownership Breakdown */}
+                    {activeResult.breakdown.length > 0 ? (
+                      <div className="space-y-2.5">
+                        <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#A5A9B1]">
+                          Detalhamento por categoria
+                        </h3>
+                        <div className="overflow-x-auto rounded-[12px] border border-white/[0.08] bg-[#0E1014]">
+                          <table className="w-full min-w-[420px] border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-white/[0.08] text-[#A5A9B1]">
+                                <th className="px-3 py-2.5 text-left font-medium">Categoria</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Total</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Mensal</th>
+                                <th className="px-3 py-2.5 text-right font-medium">Peso</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {activeResult.breakdown.map((row) => (
+                                <tr
+                                  key={row.category}
+                                  className="border-b border-white/[0.06] last:border-b-0"
+                                >
+                                  <td className="px-3 py-2 text-[#F2F1F0]">{row.label}</td>
+                                  <td className="px-3 py-2 text-right font-mono text-[#F2F1F0]">
+                                    {formatBrlDisplay(row.totalBrl)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono text-[#A5A9B1]">
+                                    {formatBrlDisplay(row.monthlyBrl)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono text-[#DC7387]">
+                                    {row.sharePercent}%
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Ownership Excluded Items */}
+                    {activeResult.excludedItems.length > 0 ? (
+                      <div className="rounded-[12px] border border-white/[0.07] bg-[#0E1014] p-3.5 space-y-2">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#A5A9B1]">
+                          Itens não incluídos no total
+                        </h3>
+                        <ul className="space-y-1 text-xs text-[#A5A9B1]">
+                          {activeResult.excludedItems.map((item) => (
+                            <li
+                              key={item.category}
+                              className="flex flex-wrap justify-between gap-2"
+                            >
+                              <span className="text-[#D0D3DA]">{item.label}</span>
+                              <span className="text-[#969AA3]">{item.reason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {/* Calculation Memory */}
+                    {activeResult.memoryLines.length > 0 ? (
+                      <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1014] p-4 space-y-2.5">
+                        <div className="flex items-center gap-2">
+                          <FileSpreadsheet
+                            className="h-4 w-4 text-[#DC7387]"
+                            aria-hidden="true"
+                          />
+                          <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#F2F1F0]">
+                            Memória de cálculo
+                          </h3>
+                        </div>
+                        <dl className="space-y-2 text-xs">
+                          {activeResult.memoryLines.map((line, index) => (
+                            <div
+                              key={`${line.label}-${index}`}
+                              className="border-b border-white/[0.06] pb-2 last:border-b-0 last:pb-0"
+                            >
+                              <dt className="text-[11px] text-[#A5A9B1]">{line.label}</dt>
+                              <dd className="mt-0.5 font-mono text-[11.5px] text-[#F2F1F0] break-words">
+                                {line.value}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    ) : null}
+
+                    {/* Schedule Preview Table */}
+                    {visibleScheduleRows.length > 0 ? (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#A5A9B1]">
+                            Cronograma ({activeResult.schedule.length} parcelas)
+                          </h3>
+                          {activeResult.schedule.length > 10 ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setShowFullSchedule((prev) => !prev)}
+                            >
+                              {showFullSchedule ? (
+                                <>
+                                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Resumir tabela
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Ver todas ({activeResult.schedule.length})
+                                </>
+                              )}
+                            </Button>
+                          ) : null}
+                        </div>
+
+                        <div className="overflow-x-auto rounded-[12px] border border-white/[0.08] bg-[#0E1014]">
+                          <table className="w-full min-w-[500px] border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-white/[0.08] text-[#A5A9B1]">
+                                <th className="px-3 py-2 text-left font-medium">Mês</th>
+                                <th className="px-3 py-2 text-right font-medium">Parcela</th>
+                                <th className="px-3 py-2 text-right font-medium">Amortização</th>
+                                <th className="px-3 py-2 text-right font-medium">Juros</th>
+                                <th className="px-3 py-2 text-right font-medium">Saldo final</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {visibleScheduleRows.map((row, idx) => {
+                                const showGapMarker =
+                                  !showFullSchedule &&
+                                  activeResult.schedule.length > 10 &&
+                                  idx === 6;
+                                return (
+                                  <tr
+                                    key={row.month}
+                                    className="border-b border-white/[0.06] last:border-b-0"
+                                  >
+                                    <td className="px-3 py-2 font-mono text-[#A5A9B1]">
+                                      {showGapMarker ? `… ${row.month}` : row.month}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono text-[#F2F1F0]">
+                                      {formatBrlDisplay(row.installmentBrl)}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono text-[#D0D3DA]">
+                                      {formatBrlDisplay(row.amortizationBrl)}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono text-[#F27482]">
+                                      {formatBrlDisplay(row.interestBrl)}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono text-[#A5A9B1]">
+                                      {formatBrlDisplay(row.endingBalanceBrl)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Explicit Assumptions */}
+                    {activeResult.assumptions.length > 0 ? (
+                      <div className="rounded-[12px] border border-white/[0.07] bg-[#14171D] p-4 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Info className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />
+                          <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-[#F2F1F0]">
+                            Premissas consideradas
+                          </h3>
+                        </div>
+                        <ul className="list-disc pl-4 space-y-1.5 text-xs text-[#A5A9B1] leading-relaxed">
+                          {activeResult.assumptions.map((line, index) => (
+                            <li key={index}>{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <EmptyState
+                    eyebrow="Motor determinístico conectado"
+                    title="Informe as premissas para gerar a memória de cálculo"
+                    description="Os cálculos são executados pelo motor determinístico em precisão decimal exata (Decimal.js), sem valores presumidos ou ofertas comerciais. Use o botão de exemplo hipotético caso deseje testar o cálculo rapidamente."
+                    icon={<Calculator className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+                  />
+                )}
+              </div>
+
+              {/* Mandatory Non-Commercial Legal Disclaimer */}
+              <div className="rounded-[12px] border border-white/[0.08] bg-[#0D0F13] p-3.5 text-[11px] text-[#A5A9B1] leading-relaxed flex items-start gap-2.5">
+                <ShieldAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#F0B454]"
+                  aria-hidden="true"
+                />
+                <p>{activeResult?.meta.disclaimer ?? FINANCIAL_DISCLAIMER}</p>
+              </div>
+            </Card>
+          </div>
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
