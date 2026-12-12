@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js / Build
+.next/
+out/
+dist/
+build/
+coverage/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Homologation & ETL temporary downloads (never commit large dumps or restricted files)
+tmp/
+.cache/
+data/raw/
+data/staging/
+*.parquet
+*.csv.gz
+*.sqlite
+*.duckdb
+
+# OS & Editor
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.vscode/
+.idea/

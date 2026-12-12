@@ -1,0 +1,647 @@
+{
+  "runId": "homolog-fipe-apis-2026-12-12T01:31:49.317Z",
+  "generatedAt": "2026-12-12T01:32:15.364Z",
+  "parallelum": {
+    "referencesCount": 312,
+    "latestReference": {
+      "code": "340",
+      "month": "dezembro/2026"
+    },
+    "oldestReference": {
+      "code": "62",
+      "month": "janeiro/2001"
+    },
+    "carBrandsCount": 109
+  },
+  "brasilApi": {
+    "tablesEndpointOk": false,
+    "tablesCount": 0,
+    "carBrandsCount": 109
+  },
+  "crossCheckSummary": {
+    "testedCodesCount": 6,
+    "discrepanciesCount": 0,
+    "allCheckedMatchExactly": true
+  },
+  "crossChecks": [
+    {
+      "family": "Uno",
+      "fipeCode": "001054-5",
+      "modelName": "Uno 1.6 mpi 2p e 4p",
+      "makeName": "Fiat",
+      "modelYear": 1994,
+      "fuel": "Gasolina",
+      "pricesBRL": {
+        "fipex": "5522.00",
+        "parallelum": "5522.00",
+        "brasilApi": null
+      },
+      "referenceMonths": {
+        "fipex": {
+          "id": "01a2310d-cc73-7d3e-9486-e2e4aafc0a0a",
+          "month": 12,
+          "month_name": "Dezembro",
+          "year": 2026,
+          "price_count": "0",
+          "added": null,
+          "removed": null,
+          "fipe_id": 0
+        },
+        "parallelum": "dezembro de 2026",
+        "brasilApi": null
+      },
+      "exactMatches": {
+        "fipexVsParallelum": true,
+        "fipexVsBrasilApi": null,
+        "parallelumVsBrasilApi": null
+      },
+      "rawSamples": {
+        "parallelumDetail": {
+          "vehicleType": 1,
+          "price": "R$ 5.522,00",
+          "brand": "Fiat",
+          "model": "Uno 1.6 mpi 2p e 4p",
+          "modelYear": 1994,
+          "fuel": "Gasolina",
+          "codeFipe": "001054-5",
+          "referenceMonth": "dezembro de 2026",
+          "fuelAcronym": "G"
+        },
+        "brasilApiMatch": null
+      }
+    },
+    {
+      "family": "Gol",
+      "fipeCode": "005190-0",
+      "modelName": "Gol 1.6 Mi Power Total Flex 8V 4p",
+      "makeName": "VW - VolksWagen",
+      "modelYear": 2003,
+      "fuel": "Flex",
+      "pricesBRL": {
+        "fipex": "21573.00",
+        "parallelum": "21573.00",
+        "brasilApi": null
+      },
+      "referenceMonths": {
+        "fipex": {
+          "id": "01a2310d-cc73-7d3e-9486-e2e4aafc0a0a",
+          "month": 12,
+          "month_name": "Dezembro",
+          "year": 2026,
+          "price_count": "0",
+          "added": null,
+          "removed": null,
+          "fipe_id": 0
+        },
+        "parallelum": "dezembro de 2026",
+        "brasilApi": null
+      },
+      "exactMatches": {
+        "fipexVsParallelum": true,
+        "fipexVsBrasilApi": null,
+        "parallelumVsBrasilApi": null
+      },
+      "rawSamples": {
+        "parallelumDetail": {
+          "vehicleType": 1,
+          "price": "R$ 21.573,00",
+          "brand": "VW - VolksWagen",
+          "model": "Gol 1.6 Mi Power Total Flex 8V 4p",
+          "modelYear": 2003,
+          "fuel": "Flex",
+          "codeFipe": "005190-0",
+          "referenceMonth": "dezembro de 2026",
+          "fuelAcronym": "F"
+        },
+        "brasilApiMatch": null
+      }
+    },
+    {
+      "family": "Celta",
+      "fipeCode": "004227-7",
+      "modelName": "Celta 1.0/ Super 1.0 MPFI VHC 8v 5p",
+      "makeName": "GM - Chevrolet",
+      "modelYear": 2003,
+      "fuel": "Gasolina",
+      "pricesBRL": {
+        "fipex": "13902.00",
+        "parallelum": "13902.00",
+        "brasilApi": null
+      },
+      "referenceMonths": {
+        "fipex": {
+          "id": "01a2310d-cc73-7d3e-9486-e2e4aafc0a0a",
+          "month": 12,
+          "month_name": "Dezembro",
+          "year": 2026,
+          "price_count": "0",
+          "added": null,
+          "removed": null,
+          "fipe_id": 0
+        },
+        "parallelum": "dezembro de 2026",
+        "brasilApi": null
+      },
+      "exactMatches": {
+        "fipexVsParallelum": true,
+        "fipexVsBrasilApi": null,
+        "parallelumVsBrasilApi": null
+      },
+      "rawSamples": {
+        "parallelumDetail": {
+          "vehicleType": 1,
+          "price": "R$ 13.902,00",
+          "brand": "GM - Chevrolet",
+          "model": "Celta 1.0/ Super 1.0 MPFI VHC 8v 5p",
+          "modelYear": 2003,
+          "fuel": "Gasolina",
+          "codeFipe": "004227-7",
+          "referenceMonth": "dezembro de 2026",
+          "fuelAcronym": "G"
+        },
+        "brasilApiMatch": null
+      }
+    },
+    {
+      "family": "Prisma",
+      "fipeCode": "004452-0",
+      "modelName": "PRISMA Sed. ADVANT. 1.0 8V FlexPower 4p",
+      "makeName": "GM - Chevrolet",
+      "modelYear": 2015,
+      "fuel": "Flex",
+      "pricesBRL": {
+        "fipex": "42924.00",
+        "parallelum": "42924.00",
+        "brasilApi": null
+      },
+      "referenceMonths": {
+        "fipex": {
+          "id": "01a2310d-cc73-7d3e-9486-e2e4aafc0a0a",
+          "month": 12,
+          "month_name": "Dezembro",
+          "year": 2026,
+          "price_count": "0",
+          "added": null,
+          "removed": null,
+          "fipe_id": 0
+        },
+        "parallelum": "dezembro de 2026",
+        "brasilApi": null
+      },
+      "exactMatches": {
+        "fipexVsParallelum": true,
+        "fipexVsBrasilApi": null,
+        "parallelumVsBrasilApi": null
+      },
+      "rawSamples": {
+        "parallelumDetail": {
+          "vehicleType": 1,
+          "price": "R$ 42.924,00",
+          "brand": "GM - Chevrolet",
+          "model": "PRISMA Sed. ADVANT. 1.0 8V FlexPower 4p",
+          "modelYear": 2015,
+          "fuel": "Flex",
+          "codeFipe": "004452-0",
+          "referenceMonth": "dezembro de 2026",
+          "fuelAcronym": "F"
+        },
+        "brasilApiMatch": null
+      }
+    },
+    {
+      "family": "Civic",
+      "fipeCode": "014019-8",
+      "modelName": "Civic Coupe EX/ EXS 1.6 16V 2p",
+      "makeName": "Honda",
+      "modelYear": 1991,
+      "fuel": "Gasolina",
+      "pricesBRL": {
+        "fipex": "11335.00",
+        "parallelum": "11335.00",
+        "brasilApi": null
+      },
+      "referenceMonths": {
+        "fipex": {
+          "id": "01a2310d-cc73-7d3e-9486-e2e4aafc0a0a",
+          "month": 12,
+          "month_name": "Dezembro",
+          "year": 2026,
+          "price_count": "0",
+          "added": null,
+          "removed": null,
+          "fipe_id": 0
+        },
+        "parallelum": "dezembro de 2026",
+        "brasilApi": null
+      },
+      "exactMatches": {
+        "fipexVsParallelum": true,
+        "fipexVsBrasilApi": null,
+        "parallelumVsBrasilApi": null
+      },
+      "rawSamples": {
+        "parallelumDetail": {
+          "vehicleType": 1,
+          "price": "R$ 11.335,00",
+          "brand": "Honda",
+          "model": "Civic Coupe EX/ EXS 1.6 16V 2p",
+          "modelYear": 1991,
+          "fuel": "Gasolina",
+          "codeFipe": "014019-8",
+          "referenceMonth": "dezembro de 2026",
+          "fuelAcronym": "G"
+        },
+        "brasilApiMatch": null
+      }
+    },
+    {
+      "family": "Corolla",
+      "fipeCode": "002182-2",
+      "modelName": "Corolla Altis 1.8 16V Aut. (Híbrido)",
+      "makeName": "Toyota",
+      "modelYear": 2020,
+      "fuel": "Híbrido",
+      "pricesBRL": {
+        "fipex": "116336.00",
+        "parallelum": "116336.00",
+        "brasilApi": null
+      },
+      "referenceMonths": {
+        "fipex": {
+          "id": "01a2310d-cc73-7d3e-9486-e2e4aafc0a0a",
+          "month": 12,
+          "month_name": "Dezembro",
+          "year": 2026,
+          "price_count": "0",
+          "added": null,
+          "removed": null,
+          "fipe_id": 0
+        },
+        "parallelum": "dezembro de 2026",
+        "brasilApi": null
+      },
+      "exactMatches": {
+        "fipexVsParallelum": true,
+        "fipexVsBrasilApi": null,
+        "parallelumVsBrasilApi": null
+      },
+      "rawSamples": {
+        "parallelumDetail": {
+          "vehicleType": 1,
+          "price": "R$ 116.336,00",
+          "brand": "Toyota",
+          "model": "Corolla Altis 1.8 16V Aut. (Híbrido)",
+          "modelYear": 2020,
+          "fuel": "Híbrido",
+          "codeFipe": "002182-2",
+          "referenceMonth": "dezembro de 2026",
+          "fuelAcronym": "H"
+        },
+        "brasilApiMatch": null
+      }
+    }
+  ],
+  "attemptsSummary": {
+    "totalRequests": 22,
+    "succeeded": 15,
+    "failed": 7,
+    "attempts": [
+      {
+        "source": "parallelum:references",
+        "url": "https://fipe.parallelum.com.br/api/v2/references",
+        "status": 200,
+        "ok": true,
+        "durationMs": 121,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Fri, 11 Dec 2026 12:59:34 GMT",
+          "x-ratelimit-limit": "1000",
+          "x-ratelimit-remaining": "999",
+          "x-ratelimit-reset": "86400",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:cars:brands",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/brands",
+        "status": 200,
+        "ok": true,
+        "durationMs": 588,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:03:18 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "484",
+          "x-ratelimit-reset": "85026",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:tabelas",
+        "url": "https://brasilapi.com.br/api/fipe/tabelas/v1",
+        "status": 500,
+        "ok": false,
+        "durationMs": 309,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "131",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"l1sx7jufvg3m\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:marcas:carros",
+        "url": "https://brasilapi.com.br/api/fipe/marcas/v1/carros",
+        "status": 200,
+        "ok": true,
+        "durationMs": 418,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=0, public",
+          "etag": "W/\"7gknisbunz2om\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:preco:001054-5",
+        "url": "https://brasilapi.com.br/api/fipe/preco/v1/001054-5",
+        "status": 500,
+        "ok": false,
+        "durationMs": 386,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "133",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"1goijvqlen3o\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:years:001054-5",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/001054-5/years",
+        "status": 200,
+        "ok": true,
+        "durationMs": 170,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:31:56 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "498",
+          "x-ratelimit-reset": "72718",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:price:001054-5:1994-1",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/001054-5/years/1994-1",
+        "status": 200,
+        "ok": true,
+        "durationMs": 649,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:31:57 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "497",
+          "x-ratelimit-reset": "72716",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:preco:005190-0",
+        "url": "https://brasilapi.com.br/api/fipe/preco/v1/005190-0",
+        "status": 500,
+        "ok": false,
+        "durationMs": 395,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "133",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"1goijvqlen3o\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:years:005190-0",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/005190-0/years",
+        "status": 200,
+        "ok": true,
+        "durationMs": 198,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:00 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "496",
+          "x-ratelimit-reset": "72714",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:price:005190-0:2003-5",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/005190-0/years/2003-5",
+        "status": 200,
+        "ok": true,
+        "durationMs": 627,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:01 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "495",
+          "x-ratelimit-reset": "72713",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:preco:004227-7",
+        "url": "https://brasilapi.com.br/api/fipe/preco/v1/004227-7",
+        "status": 500,
+        "ok": false,
+        "durationMs": 337,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "133",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"1goijvqlen3o\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:years:004227-7",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/004227-7/years",
+        "status": 200,
+        "ok": true,
+        "durationMs": 107,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:03 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "494",
+          "x-ratelimit-reset": "72710",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:price:004227-7:2003-1",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/004227-7/years/2003-1",
+        "status": 200,
+        "ok": true,
+        "durationMs": 816,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:04 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "493",
+          "x-ratelimit-reset": "72710",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:preco:004452-0",
+        "url": "https://brasilapi.com.br/api/fipe/preco/v1/004452-0",
+        "status": 500,
+        "ok": false,
+        "durationMs": 334,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "133",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"1goijvqlen3o\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:years:004452-0",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/004452-0/years",
+        "status": 200,
+        "ok": true,
+        "durationMs": 77,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "38",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:07 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "492",
+          "x-ratelimit-reset": "72707",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:price:004452-0:2015-5",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/004452-0/years/2015-5",
+        "status": 200,
+        "ok": true,
+        "durationMs": 646,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:08 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "491",
+          "x-ratelimit-reset": "72706",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:preco:014019-8",
+        "url": "https://brasilapi.com.br/api/fipe/preco/v1/014019-8",
+        "status": 500,
+        "ok": false,
+        "durationMs": 387,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "133",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"1goijvqlen3o\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:years:014019-8",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/014019-8/years",
+        "status": 200,
+        "ok": true,
+        "durationMs": 53,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:11 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "490",
+          "x-ratelimit-reset": "72703",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:price:014019-8:1991-1",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/014019-8/years/1991-1",
+        "status": 200,
+        "ok": true,
+        "durationMs": 671,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:11 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "489",
+          "x-ratelimit-reset": "72703",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "brasilapi:preco:002182-2",
+        "url": "https://brasilapi.com.br/api/fipe/preco/v1/002182-2",
+        "status": 500,
+        "ok": false,
+        "durationMs": 418,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "133",
+          "cache-control": "max-age=0, s-maxage=86400, stale-while-revalidate, public",
+          "etag": "\"1goijvqlen3o\"",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:years:002182-2",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/002182-2/years",
+        "status": 200,
+        "ok": true,
+        "durationMs": 155,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:14 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "488",
+          "x-ratelimit-reset": "72699",
+          "access-control-allow-origin": "*"
+        }
+      },
+      {
+        "source": "parallelum:price:002182-2:2020-6",
+        "url": "https://fipe.parallelum.com.br/api/v2/cars/002182-2/years/2020-6",
+        "status": 200,
+        "ok": true,
+        "durationMs": 576,
+        "headers": {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "max-age=2073600",
+          "last-modified": "Sat, 12 Dec 2026 01:32:15 GMT",
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "487",
+          "x-ratelimit-reset": "72699",
+          "access-control-allow-origin": "*"
+        }
+      }
+    ]
+  }
+}

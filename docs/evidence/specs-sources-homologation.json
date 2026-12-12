@@ -1,0 +1,532 @@
+{
+  "runId": "homolog-specs-2026-12-11T21:49:17.306Z",
+  "generatedAt": "2026-12-11T21:50:27.753Z",
+  "automoveisBrasil": {
+    "robotsOk": true,
+    "metodologiaOk": true,
+    "declaredLicense": "CC BY 4.0 (per /metodologia)",
+    "subSitemapStats": [
+      {
+        "url": "https://automoveisbrasil.com.br/sitemap/0.xml",
+        "count": 10,
+        "sample": [
+          "https://automoveisbrasil.com.br/acompanhar",
+          "https://automoveisbrasil.com.br/calculadora",
+          "https://automoveisbrasil.com.br/calculadora/consorcio",
+          "https://automoveisbrasil.com.br/calculadora/ipva",
+          "https://automoveisbrasil.com.br/carros",
+          "https://automoveisbrasil.com.br/eletricos"
+        ]
+      },
+      {
+        "url": "https://automoveisbrasil.com.br/sitemap/1.xml",
+        "count": 79,
+        "sample": [
+          "https://automoveisbrasil.com.br/carros/volkswagen/polo",
+          "https://automoveisbrasil.com.br/carros/volkswagen/tera",
+          "https://automoveisbrasil.com.br/carros/fiat/argo",
+          "https://automoveisbrasil.com.br/carros/byd/dolphin-mini",
+          "https://automoveisbrasil.com.br/carros/chevrolet/onix",
+          "https://automoveisbrasil.com.br/carros/hyundai/creta"
+        ]
+      },
+      {
+        "url": "https://automoveisbrasil.com.br/sitemap/2.xml",
+        "count": 0,
+        "sample": []
+      },
+      {
+        "url": "https://automoveisbrasil.com.br/sitemap/3.xml",
+        "count": 136,
+        "sample": [
+          "https://automoveisbrasil.com.br/comparar/byd-dolphin-mini-vs-chevrolet-onix",
+          "https://automoveisbrasil.com.br/comparar/byd-dolphin-mini-vs-fiat-argo",
+          "https://automoveisbrasil.com.br/comparar/byd-dolphin-mini-vs-hyundai-creta",
+          "https://automoveisbrasil.com.br/comparar/byd-dolphin-mini-vs-volkswagen-polo",
+          "https://automoveisbrasil.com.br/comparar/byd-dolphin-mini-vs-volkswagen-tera",
+          "https://automoveisbrasil.com.br/comparar/byd-dolphin-vs-byd-song"
+        ]
+      }
+    ],
+    "totalModelsInSitemap": 79,
+    "familyCoverageInSitemap": {
+      "uno": {
+        "inCatalogSitemap": false,
+        "matchedUrls": []
+      },
+      "gol": {
+        "inCatalogSitemap": false,
+        "matchedUrls": []
+      },
+      "celta": {
+        "inCatalogSitemap": false,
+        "matchedUrls": []
+      },
+      "prisma": {
+        "inCatalogSitemap": false,
+        "matchedUrls": []
+      },
+      "civic": {
+        "inCatalogSitemap": false,
+        "matchedUrls": []
+      },
+      "corolla": {
+        "inCatalogSitemap": true,
+        "matchedUrls": [
+          "https://automoveisbrasil.com.br/carros/toyota/corolla-cross"
+        ]
+      },
+      "onix": {
+        "inCatalogSitemap": true,
+        "matchedUrls": [
+          "https://automoveisbrasil.com.br/carros/chevrolet/onix",
+          "https://automoveisbrasil.com.br/carros/chevrolet/onix-plus"
+        ]
+      },
+      "hb20": {
+        "inCatalogSitemap": true,
+        "matchedUrls": [
+          "https://automoveisbrasil.com.br/carros/hyundai/hb20"
+        ]
+      },
+      "strada": {
+        "inCatalogSitemap": true,
+        "matchedUrls": [
+          "https://automoveisbrasil.com.br/carros/fiat/strada"
+        ]
+      },
+      "dolphin": {
+        "inCatalogSitemap": true,
+        "matchedUrls": [
+          "https://automoveisbrasil.com.br/carros/byd/dolphin-mini",
+          "https://automoveisbrasil.com.br/carros/byd/dolphin"
+        ]
+      }
+    },
+    "coveredFamiliesCount": 5,
+    "totalFamiliesInMatrix": 10,
+    "apiAndSsrTests": [
+      {
+        "label": "ab-api-subdomain-onix",
+        "url": "https://api.automoveisbrasil.com.br/v1/public/specs/chevrolet/onix/hatch-1-0-12v-tb-flex-5p-aut-2026",
+        "status": 502,
+        "ok": false,
+        "contentType": "text/html",
+        "hasSpecKeywords": false,
+        "hasJsonLd": false,
+        "bodySnippet": "<!doctype html><meta name=viewport content=\"width=device-width,initial-scale=1\"><meta charset=utf-8><title>502 Bad Gateway</title><style media=screen> :root { --bg: hsl(250, 24%, 9%); --fg: hsl(0, 0%, 100%); --pink: hsl(270, 60%, 52%); --pink-600: hsl(270, 70%, 65%); --green-600: hsl(152, 38%, 60%); "
+      },
+      {
+        "label": "ab-main-domain-onix",
+        "url": "https://automoveisbrasil.com.br/v1/public/specs/chevrolet/onix/hatch-1-0-12v-tb-flex-5p-aut-2026",
+        "status": 404,
+        "ok": false,
+        "contentType": "text/html; charset=utf-8",
+        "hasSpecKeywords": false,
+        "hasJsonLd": false,
+        "bodySnippet": "<!DOCTYPE html><html lang=\"pt-BR\" class=\"nunito_5d34b488-module__TZhE4q__variable h-full antialiased\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/><link rel=\"stylesheet\" href=\"/_next/static/chunks/3n3efpx82tegw.css\" data-precedence=\"next\"/><link rel=\"preload\" as=\"script\" fetch"
+      },
+      {
+        "label": "ab-ssr-onix-version",
+        "url": "https://automoveisbrasil.com.br/carros/chevrolet/onix/hatch-1-0-12v-tb-flex-5p-aut-2026",
+        "status": 200,
+        "ok": true,
+        "contentType": "text/html; charset=utf-8",
+        "hasSpecKeywords": true,
+        "hasJsonLd": true,
+        "bodySnippet": "<!DOCTYPE html><html lang=\"pt-BR\" class=\"nunito_5d34b488-module__TZhE4q__variable h-full antialiased\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/><link rel=\"preload\" href=\"/_next/static/media/nunito_sans_latin_wght_normal-s.p.43tw5taujkj4o.woff2\" as=\"font\" crossorigin=\"\" type"
+      },
+      {
+        "label": "ab-ssr-hb20-model",
+        "url": "https://automoveisbrasil.com.br/carros/hyundai/hb20",
+        "status": 200,
+        "ok": true,
+        "contentType": "text/html; charset=utf-8",
+        "hasSpecKeywords": true,
+        "hasJsonLd": true,
+        "bodySnippet": "<!DOCTYPE html><html lang=\"pt-BR\" class=\"nunito_5d34b488-module__TZhE4q__variable h-full antialiased\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/><link rel=\"preload\" href=\"/_next/static/media/nunito_sans_latin_wght_normal-s.p.43tw5taujkj4o.woff2\" as=\"font\" crossorigin=\"\" type"
+      },
+      {
+        "label": "ab-ssr-dolphin-model",
+        "url": "https://automoveisbrasil.com.br/carros/byd/dolphin",
+        "status": 200,
+        "ok": true,
+        "contentType": "text/html; charset=utf-8",
+        "hasSpecKeywords": true,
+        "hasJsonLd": true,
+        "bodySnippet": "<!DOCTYPE html><html lang=\"pt-BR\" class=\"nunito_5d34b488-module__TZhE4q__variable h-full antialiased\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"/><link rel=\"preload\" href=\"/_next/static/media/nunito_sans_latin_wght_normal-s.p.43tw5taujkj4o.woff2\" as=\"font\" crossorigin=\"\" type"
+      },
+      {
+        "label": "ab-ssr-uno-legacy-check",
+        "url": "https://automoveisbrasil.com.br/carros/fiat/uno",
+        "status": 500,
+        "ok": false,
+        "contentType": "text/html; charset=utf-8",
+        "hasSpecKeywords": false,
+        "hasJsonLd": false,
+        "bodySnippet": "<!DOCTYPE html><html id=\"__next_error__\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><link rel=\"preload\" as=\"script\" fetchPriority=\"low\" href=\"/_next/static/chunks/0xpn5zkt6hb-y.js\"/><script src=\"/_next/static/chunks/4458p4o60jspi.js\" async=\"\"></script><script src=\"/_next/static/chunks/2rptppgr8"
+      }
+    ]
+  },
+  "inmetroPbev": {
+    "indexOk": true,
+    "indexStatus": 200,
+    "discoveredLinks": [
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular&amp;title=Ve%C3%ADculos%20Automotivos%20%28PBE%20veicular%29",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/avaliacao-de-manutencao-da-conformidade-do-produto-acp-1",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/avaliacao-de-manutencao-da-conformidade-do-produto-acp-1&amp;title=Avalia%C3%A7%C3%A3o%20de%20Manuten%C3%A7%C3%A3o%20da%20Conformidade%20do%20Produto%20%28AcP%29",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/avaliacao-de-manutencao-da-conformidade-do-produto-acp",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2026_19_jan-rev01.pdf/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2026_19_jan-rev01.pdf/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2025-mar-11.pdf/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2025-mar-11.pdf/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/pbe-veicular-2024-1.pdf/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/pbe-veicular-2024-1.pdf/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/pbe-veicular-2023.pdf/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/pbe-veicular-2023.pdf/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/pbe-veicular-2022.pdf/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/pbe-veicular-2022.pdf/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2021/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2021/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2020/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2020/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2019/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2019/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2018/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2018/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2017/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2017/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2016/view",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2016/@@download/file",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/veiculos-leves-2015/view"
+    ],
+    "latestCyclePageUrl": "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2026_19_jan-rev01.pdf/view",
+    "latestCycleFiles": [
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2026_19_jan-rev01.pdf",
+      "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2026_19_jan-rev01.pdf/@@download/file"
+    ]
+  },
+  "anp": {
+    "ok": true,
+    "datasetLinksSample": [
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2026-01.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2025-02.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2025-01.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2024-02.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2024-01.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2023-02.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2023-01.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2022-02.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/precos-semestrais-ca.zip",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2021-02.csv",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2021-01.csv",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2020-02.csv",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2020-01.csv",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2019-02.csv",
+      "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/shpc/dsas/ca/ca-2019-01.csv"
+    ]
+  },
+  "bcbSgs": {
+    "selic432Ok": true,
+    "selic432Latest": [
+      {
+        "data": "25/01/2027",
+        "valor": "13.75"
+      },
+      {
+        "data": "26/01/2027",
+        "valor": "13.75"
+      },
+      {
+        "data": "27/01/2027",
+        "valor": "13.75"
+      }
+    ],
+    "autoFinancing25471Ok": true,
+    "autoFinancing25471Latest": [
+      {
+        "data": "01/10/2026",
+        "valor": "1.97"
+      },
+      {
+        "data": "01/09/2026",
+        "valor": "1.96"
+      },
+      {
+        "data": "01/08/2026",
+        "valor": "1.97"
+      },
+      {
+        "data": "01/07/2026",
+        "valor": "1.98"
+      },
+      {
+        "data": "01/06/2026",
+        "valor": "1.97"
+      },
+      {
+        "data": "01/05/2026",
+        "valor": "1.97"
+      }
+    ]
+  },
+  "ibgeSidra": {
+    "ipca1737Ok": true,
+    "ipca1737Latest": [
+      {
+        "id": "63",
+        "variavel": "IPCA - Variação mensal",
+        "unidade": "%",
+        "resultados": [
+          {
+            "classificacoes": [],
+            "series": [
+              {
+                "localidade": {
+                  "id": "1",
+                  "nivel": {
+                    "id": "N1",
+                    "nome": "Brasil"
+                  },
+                  "nome": "Brasil"
+                },
+                "serie": {
+                  "202606": "0.16",
+                  "202607": "0.07",
+                  "202608": "-0.32",
+                  "202609": "0.82",
+                  "202610": "0.14",
+                  "202611": "0.36"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "latinNcap": {
+    "robotsOk": true,
+    "resultsPageOk": true
+  },
+  "attemptsSummary": {
+    "totalRequests": 21,
+    "succeeded": 18,
+    "failed": 3,
+    "attempts": [
+      {
+        "source": "automoveisbrasil:robots",
+        "url": "https://automoveisbrasil.com.br/robots.txt",
+        "status": 200,
+        "ok": true,
+        "durationMs": 215,
+        "bytes": 830,
+        "contentType": "text/plain",
+        "sha256": "a2ed8b92306f9ce04d88f95d874baef0b268c506a4571108556cada7d702a2ac"
+      },
+      {
+        "source": "automoveisbrasil:metodologia",
+        "url": "https://automoveisbrasil.com.br/metodologia",
+        "status": 200,
+        "ok": true,
+        "durationMs": 274,
+        "bytes": 104973,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "23435b1c356068e5c7774167b8c69599703741761420acb71498f41206f1258f"
+      },
+      {
+        "source": "automoveisbrasil:sitemap",
+        "url": "https://automoveisbrasil.com.br/sitemap.xml",
+        "status": 200,
+        "ok": true,
+        "durationMs": 520,
+        "bytes": 466,
+        "contentType": "application/xml; charset=utf-8",
+        "sha256": "42278d3441895587df3cca53d0331d9c811c91628e9dc88f46980b99ecd7769e"
+      },
+      {
+        "source": "automoveisbrasil:0.xml",
+        "url": "https://automoveisbrasil.com.br/sitemap/0.xml",
+        "status": 200,
+        "ok": true,
+        "durationMs": 418,
+        "bytes": 861,
+        "contentType": "application/xml",
+        "sha256": "219126cabf696c6731a2c260894d939ada660517c5b98b679eab88711bdc744c"
+      },
+      {
+        "source": "automoveisbrasil:1.xml",
+        "url": "https://automoveisbrasil.com.br/sitemap/1.xml",
+        "status": 200,
+        "ok": true,
+        "durationMs": 428,
+        "bytes": 9644,
+        "contentType": "application/xml",
+        "sha256": "50f06ed2a92d4ac784871fb9cb5a8946d0fe830e869945826749f9a4bea60b2e"
+      },
+      {
+        "source": "automoveisbrasil:2.xml",
+        "url": "https://automoveisbrasil.com.br/sitemap/2.xml",
+        "status": 200,
+        "ok": true,
+        "durationMs": 355,
+        "bytes": 110,
+        "contentType": "application/xml",
+        "sha256": "1214c52cace28c40b45da48b46ef96fe9ad1bb0584cde1ba6f66c9a70a5ed5df"
+      },
+      {
+        "source": "automoveisbrasil:3.xml",
+        "url": "https://automoveisbrasil.com.br/sitemap/3.xml",
+        "status": 200,
+        "ok": true,
+        "durationMs": 410,
+        "bytes": 19089,
+        "contentType": "application/xml",
+        "sha256": "fa9d4cc5f3b98198d8ed45abfc78dbfdfcd32ea23aeaeb3793da0837824a15f7"
+      },
+      {
+        "source": "ab-api-subdomain-onix",
+        "url": "https://api.automoveisbrasil.com.br/v1/public/specs/chevrolet/onix/hatch-1-0-12v-tb-flex-5p-aut-2026",
+        "status": 502,
+        "ok": false,
+        "durationMs": 15177,
+        "bytes": 4682,
+        "contentType": "text/html",
+        "sha256": "3cd8df3003b7e386c08603aaf050f83e80c529ed7286c524f92d3bd2c1946232"
+      },
+      {
+        "source": "ab-main-domain-onix",
+        "url": "https://automoveisbrasil.com.br/v1/public/specs/chevrolet/onix/hatch-1-0-12v-tb-flex-5p-aut-2026",
+        "status": 404,
+        "ok": false,
+        "durationMs": 217,
+        "bytes": 16563,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "6f170173140970c1c7096b38e46961769523a83e842bb199bfcc3353260c1a04"
+      },
+      {
+        "source": "ab-ssr-onix-version",
+        "url": "https://automoveisbrasil.com.br/carros/chevrolet/onix/hatch-1-0-12v-tb-flex-5p-aut-2026",
+        "status": 200,
+        "ok": true,
+        "durationMs": 3564,
+        "bytes": 157370,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "bfd8fa59e4af9a17e3380a36ed71a0f00dbbbea76c37c3e405f9573253876e71"
+      },
+      {
+        "source": "ab-ssr-hb20-model",
+        "url": "https://automoveisbrasil.com.br/carros/hyundai/hb20",
+        "status": 200,
+        "ok": true,
+        "durationMs": 3275,
+        "bytes": 250000,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "dde92fa6895f817e09c0b4d69960b0d3306279152bed0423bea0ff021e6be4dd"
+      },
+      {
+        "source": "ab-ssr-dolphin-model",
+        "url": "https://automoveisbrasil.com.br/carros/byd/dolphin",
+        "status": 200,
+        "ok": true,
+        "durationMs": 3277,
+        "bytes": 162136,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "12128b30f88746711b662ad1e90e3c32798a864b1931fd29a47c557199828f8f"
+      },
+      {
+        "source": "ab-ssr-uno-legacy-check",
+        "url": "https://automoveisbrasil.com.br/carros/fiat/uno",
+        "status": 500,
+        "ok": false,
+        "durationMs": 11475,
+        "bytes": 8866,
+        "contentType": "text/html; charset=utf-8",
+        "sha256": "ff31c2fa987afe656d3f03b7451083ffb9144b2abc75bdc8f897d09ceb297df1"
+      },
+      {
+        "source": "inmetro:pbev-index",
+        "url": "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular",
+        "status": 200,
+        "ok": true,
+        "durationMs": 78,
+        "bytes": 159176,
+        "contentType": "text/html;charset=utf-8",
+        "sha256": "52dbdfec6d0d010613f4748b9b4030235bee74f879fce3e5cc0cd55aeb0773e1"
+      },
+      {
+        "source": "inmetro:pbev-latest-cycle",
+        "url": "https://www.gov.br/inmetro/pt-br/assuntos/regulamentacao/avaliacao-da-conformidade/programa-brasileiro-de-etiquetagem/tabelas-de-eficiencia-energetica/veiculos-automotivos-pbe-veicular/mascara-pbev-2026_19_jan-rev01.pdf/view",
+        "status": 200,
+        "ok": true,
+        "durationMs": 348,
+        "bytes": 117307,
+        "contentType": "text/html;charset=utf-8",
+        "sha256": "4bc42728977051a72ac2ad9c3b1d0176472a291566f5d64a577a368a709a56db"
+      },
+      {
+        "source": "anp:fuel-prices",
+        "url": "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis",
+        "status": 200,
+        "ok": true,
+        "durationMs": 410,
+        "bytes": 250000,
+        "contentType": "text/html;charset=utf-8",
+        "sha256": "f896c70edbb3bfabfacb23c1a6cd6cfe1ea5fbaf6145c390c94dab6ac4c467ef"
+      },
+      {
+        "source": "bcb:sgs-432-selic",
+        "url": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/3?formato=json",
+        "status": 200,
+        "ok": true,
+        "durationMs": 162,
+        "bytes": 115,
+        "contentType": "application/json; charset=utf-8",
+        "sha256": "5e72def706f356b3cb83954650212ab4488748ea643807940cb7678d9d0e793f"
+      },
+      {
+        "source": "bcb:sgs-25471-veiculos-pf",
+        "url": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.25471/dados/ultimos/6?formato=json",
+        "status": 200,
+        "ok": true,
+        "durationMs": 314,
+        "bytes": 223,
+        "contentType": "application/json; charset=utf-8",
+        "sha256": "b878bc5c0e2ec14be40a5756a597d089fad5ac24bd03eff64afed28b97b2f79b"
+      },
+      {
+        "source": "ibge:sidra-1737-ipca",
+        "url": "https://servicodados.ibge.gov.br/api/v3/agregados/1737/periodos/-6/variaveis/63?localidades=N1%5Ball%5D",
+        "status": 200,
+        "ok": true,
+        "durationMs": 179,
+        "bytes": 298,
+        "contentType": "application/json; charset=utf-8",
+        "sha256": "4b7349d03e9afcaf0e3fc29b6b5dde7e5bd791f32566ce5f1ee20491b30f080d"
+      },
+      {
+        "source": "latinncap:robots",
+        "url": "https://www.latinncap.com/robots.txt",
+        "status": 200,
+        "ok": true,
+        "durationMs": 101,
+        "bytes": 1684,
+        "contentType": "text/plain",
+        "sha256": "caef7e5442c8e2381d100d62b2e38d70a6216d61807002d73c46e32b6c73f822"
+      },
+      {
+        "source": "latinncap:po-resultados",
+        "url": "https://www.latinncap.com/po/resultados",
+        "status": 200,
+        "ok": true,
+        "durationMs": 1211,
+        "bytes": 150000,
+        "contentType": "text/html",
+        "sha256": "79adf4b2f94134e4a943780b5469759529e51e86a01230867efbedc9b7c6474b"
+      }
+    ]
+  }
+}

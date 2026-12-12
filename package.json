@@ -1,0 +1,28 @@
+{
+  "name": "rpm-automotive-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RPM — Inteligência sobre rodas. Plataforma brasileira de inteligência automotiva.",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "homologate:fipex": "tsx scripts/homologation/check-fipex.ts",
+    "homologate:apis": "tsx scripts/homologation/check-fipe-apis.ts",
+    "homologate:specs": "tsx scripts/homologation/check-specs-sources.ts",
+    "homologate:benchmark": "tsx scripts/homologation/benchmark-storage.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,284 @@
+{
+  "runId": "homolog-benchmark-2026-12-12T01:32:48.408Z",
+  "generatedAt": "2026-12-12T01:32:48.419Z",
+  "nodeVersion": "v26.13.0",
+  "measuredDatasetScale": {
+    "latestReleaseTag": "v2026.12.0",
+    "latestCsvMB": 933.35,
+    "latestParquetMB": 124.19,
+    "referencePeriodsCount": 312,
+    "earliestMonth": "2001-01",
+    "latestMonth": "2026-12",
+    "exactTotalPriceRowsAllPeriods": 9683317,
+    "last60MonthsRows": 2829960,
+    "last36MonthsRows": 1755549,
+    "last12MonthsRows": 606761,
+    "crossCheckSummary": {
+      "testedCodesCount": 6,
+      "discrepanciesCount": 0,
+      "allCheckedMatchExactly": true
+    }
+  },
+  "gateG6StorageScenarios": {
+    "neonFreeLimits": {
+      "storageMB": 1024,
+      "safeBudgetWith25PctMarginMB": 768,
+      "computeCuHoursPerMonth": 100,
+      "egressGBPerMonth": 5
+    },
+    "vercelHobbyLimits": {
+      "fastDataTransferGBPerMonth": 100,
+      "fastOriginTransferGBPerMonth": 10,
+      "functionInvocationsPerMonth": 1000000
+    },
+    "scenarios": [
+      {
+        "name": "A — Full 312-month FIPE history (2001–2026) in Neon Postgres (2 indexes)",
+        "rowCount": 9683317,
+        "bytesPerRowAssumed": 200,
+        "estimatedPricesTableAndIndexesMB": 1846.95,
+        "catalogAndAppOverheadMB": 65,
+        "estimatedTotalPostgresMB": 1911.95,
+        "neonFreeLimitMB": 1024,
+        "safeBudgetWith25PctMarginMB": 768,
+        "remainingHeadroomPct": -86.7,
+        "passesG6Margin": false,
+        "notes": "Exceeds 1 GB Neon Free cap even before app/spec tables grow."
+      },
+      {
+        "name": "A2 — Full 312-month FIPE history in Neon Postgres (1 clustered PK only)",
+        "rowCount": 9683317,
+        "bytesPerRowAssumed": 135,
+        "estimatedPricesTableAndIndexesMB": 1246.69,
+        "catalogAndAppOverheadMB": 65,
+        "estimatedTotalPostgresMB": 1311.69,
+        "neonFreeLimitMB": 1024,
+        "safeBudgetWith25PctMarginMB": 768,
+        "remainingHeadroomPct": -28.1,
+        "passesG6Margin": false,
+        "notes": "Still exceeds 1 GB Neon Free cap."
+      },
+      {
+        "name": "B — Rolling 60-month (5y) hot window in Postgres + full history via compact artifacts/API cache",
+        "rowCount": 2829960,
+        "bytesPerRowAssumed": 200,
+        "estimatedPricesTableAndIndexesMB": 539.77,
+        "catalogAndAppOverheadMB": 65,
+        "estimatedTotalPostgresMB": 604.77,
+        "neonFreeLimitMB": 1024,
+        "safeBudgetWith25PctMarginMB": 768,
+        "remainingHeadroomPct": 40.9,
+        "passesG6Margin": true,
+        "notes": "Check if 5y window fits 768 MB safe budget with 2 indexes."
+      },
+      {
+        "name": "B2 — Rolling 60-month (5y) hot window in Postgres (1 compact composite PK)",
+        "rowCount": 2829960,
+        "bytesPerRowAssumed": 135,
+        "estimatedPricesTableAndIndexesMB": 364.35,
+        "catalogAndAppOverheadMB": 65,
+        "estimatedTotalPostgresMB": 429.35,
+        "neonFreeLimitMB": 1024,
+        "safeBudgetWith25PctMarginMB": 768,
+        "remainingHeadroomPct": 58.1,
+        "passesG6Margin": true,
+        "notes": "Compact PK on (fipe_code_id, year, fuel_id, month_ym) + current-month snapshot table for rankings."
+      },
+      {
+        "name": "C — Rolling 36-month (3y) hot window in Postgres (2 indexes) + older periods on-demand",
+        "rowCount": 1755549,
+        "bytesPerRowAssumed": 200,
+        "estimatedPricesTableAndIndexesMB": 334.84,
+        "catalogAndAppOverheadMB": 65,
+        "estimatedTotalPostgresMB": 399.84,
+        "neonFreeLimitMB": 1024,
+        "safeBudgetWith25PctMarginMB": 768,
+        "remainingHeadroomPct": 61,
+        "passesG6Margin": true,
+        "notes": "Comfortably inside 768 MB budget with room for specs, evidence, and user garage."
+      },
+      {
+        "name": "D — Rolling 12-month (1y) + current-month rankings in Postgres + compact JSON/Parquet archive for 2001–2026",
+        "rowCount": 606761,
+        "bytesPerRowAssumed": 200,
+        "estimatedPricesTableAndIndexesMB": 115.73,
+        "catalogAndAppOverheadMB": 65,
+        "estimatedTotalPostgresMB": 180.73,
+        "neonFreeLimitMB": 1024,
+        "safeBudgetWith25PctMarginMB": 768,
+        "remainingHeadroomPct": 82.4,
+        "passesG6Margin": true,
+        "notes": "Minimal Postgres storage (<250 MB) leaving >75% Neon headroom; supports full 26y history via on-demand cached series."
+      }
+    ],
+    "compactHistoryArtifactBenchmark": {
+      "samplePointsPerVehicle": 240,
+      "rawJsonBytes": 4081,
+      "gzipBytes": 1165,
+      "gzipBytesPerPoint": 4.85,
+      "projectedFull26yAllVehiclesGzipMB": 44.79,
+      "fipexFullParquetMB": 124.19
+    }
+  },
+  "gateG7OperationsBenchmark": {
+    "realValidatedPointsInputCount": 30,
+    "executionDurationMs": 5.09,
+    "heapDeltaKB": 1029.4,
+    "runs": {
+      "run1Initial": {
+        "runId": "g7-run-1-initial",
+        "contentHash": "fe579520d00399f8ebfd5ac7b6620387363ea14be65ab42e49458fb76a9ff8e6",
+        "validCount": 30,
+        "invalidCount": 0,
+        "errors": [],
+        "published": true,
+        "insertedCount": 30,
+        "updatedCount": 0,
+        "unchangedCount": 0,
+        "staleFlag": false
+      },
+      "run2Idempotent": {
+        "runId": "g7-run-2-repeat",
+        "contentHash": "fe579520d00399f8ebfd5ac7b6620387363ea14be65ab42e49458fb76a9ff8e6",
+        "validCount": 30,
+        "invalidCount": 0,
+        "errors": [],
+        "published": true,
+        "insertedCount": 0,
+        "updatedCount": 0,
+        "unchangedCount": 30,
+        "staleFlag": false
+      },
+      "run3InvalidRollback": {
+        "runId": "g7-run-3-invalid",
+        "contentHash": "a63a88b4b83d51af2d369b196913999a8da5f3a1ab77a6534b657fadb00a7c2f",
+        "validCount": 2,
+        "invalidCount": 1,
+        "errors": [
+          {
+            "index": 2,
+            "message": "FIPE price must be strictly positive; missing months must be omitted/null, never zero"
+          }
+        ],
+        "published": false,
+        "insertedCount": 0,
+        "updatedCount": 0,
+        "unchangedCount": 0,
+        "staleFlag": true,
+        "reason": "Invalid or conflicting rows in staging; transaction rolled back"
+      },
+      "run4SourceFailure": {
+        "runId": "g7-run-4-source-429",
+        "contentHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "validCount": 0,
+        "invalidCount": 0,
+        "errors": [
+          {
+            "index": -1,
+            "message": "Simulated HTTP 429 rate-limit / upstream outage"
+          }
+        ],
+        "published": false,
+        "insertedCount": 0,
+        "updatedCount": 0,
+        "unchangedCount": 0,
+        "staleFlag": true,
+        "reason": "Source failure preserved previous published batch (g7-run-2-repeat)"
+      },
+      "run5MonthlyRecovery": {
+        "runId": "g7-run-5-monthly-update",
+        "contentHash": "25d8284341684fe3b2f88995cb9af51a08c96d0ae4ee2757f246840f74088989",
+        "validCount": 5,
+        "invalidCount": 0,
+        "errors": [],
+        "published": true,
+        "insertedCount": 5,
+        "updatedCount": 0,
+        "unchangedCount": 0,
+        "staleFlag": false
+      }
+    },
+    "assertions": {
+      "idempotencyVerified": true,
+      "invalidBatchRolledBack": true,
+      "sourceFailurePreservedPreviousAndFlaggedStale": true,
+      "monthlyUpdateRecoveredAndClearedStale": true
+    }
+  },
+  "gateG5RealComparisonChecks": [
+    {
+      "label": "Cross-era real comparison (oldest vs newest in sample)",
+      "vehicleA": {
+        "identity": "Honda Civic Coupe EX/ EXS 1.6 16V 2p (1991, Gasolina)",
+        "fipeCode": "014019-8",
+        "fipePriceBRL": "11335.00"
+      },
+      "vehicleB": {
+        "identity": "BYD Dolphin EV GS (Elétrico) (2024, Elétrico)",
+        "fipeCode": "095007-6",
+        "fipePriceBRL": "115077.00"
+      },
+      "verifiedMetrics": {
+        "fipeAbsoluteDiffBRL": "103742.00",
+        "fipeRelativeDiffPct": "+915.23%",
+        "modelYearGapYears": 33,
+        "sameFuelType": false
+      },
+      "explicitGaps": {
+        "powerCv": {
+          "status": "unknown",
+          "reason": "Pending homologated specs source (Gate G4)"
+        },
+        "torqueNm": {
+          "status": "unknown",
+          "reason": "Pending homologated specs source (Gate G4)"
+        },
+        "fuelConsumptionKmL": {
+          "status": "unknown",
+          "reason": "Pending Inmetro PBEV PDF extraction & canonical version matching (Gate G4)"
+        },
+        "equipmentList": {
+          "status": "unknown",
+          "reason": "Never inferred from FIPE code alone"
+        }
+      }
+    },
+    {
+      "label": "Contemporary real comparison",
+      "vehicleA": {
+        "identity": "Toyota Corolla Altis 1.8 16V Aut. (Híbrido) (2020, Híbrido)",
+        "fipeCode": "002182-2",
+        "fipePriceBRL": "116336.00"
+      },
+      "vehicleB": {
+        "identity": "GM - Chevrolet ONIX HATCH 1.0 12V Flex 5p Mec. (2020, Flex)",
+        "fipeCode": "004519-5",
+        "fipePriceBRL": "54809.00"
+      },
+      "verifiedMetrics": {
+        "fipeAbsoluteDiffBRL": "-61527.00",
+        "fipeRelativeDiffPct": "-52.88%",
+        "modelYearGapYears": 0,
+        "sameFuelType": false
+      },
+      "explicitGaps": {
+        "powerCv": {
+          "status": "unknown",
+          "reason": "Pending homologated specs source (Gate G4)"
+        },
+        "torqueNm": {
+          "status": "unknown",
+          "reason": "Pending homologated specs source (Gate G4)"
+        },
+        "fuelConsumptionKmL": {
+          "status": "unknown",
+          "reason": "Pending Inmetro PBEV PDF extraction & canonical version matching (Gate G4)"
+        },
+        "equipmentList": {
+          "status": "unknown",
+          "reason": "Never inferred from FIPE code alone"
+        }
+      }
+    }
+  ]
+}
