@@ -16,6 +16,7 @@ export interface ConnectionVerificationReport {
   isRemote: boolean;
   sslModeConfigured: string | null;
   sslActive: string | null;
+  transportSecurity: 'neon-https-tls' | 'postgres-ssl' | 'local';
   serverVersion: string;
   postgresMajorVersion: number | null;
   publicTablesCount: number;
@@ -58,11 +59,20 @@ export async function verifyNeonConnection(options?: {
     );
   }
 
-  if (connection.isRemote && sslActive && sslActive.toLowerCase() !== 'on') {
+  // `@neondatabase/serverless` connects to *.neon.tech exclusively over HTTPS/TLS 1.3;
+  // behind Neon's TLS-terminating edge proxy, the internal Postgres GUC `ssl` reports `off`.
+  // Non-Neon remote Postgres servers must still report `ssl=on`.
+  if (connection.isRemote && !connection.isNeon && sslActive && sslActive.toLowerCase() !== 'on') {
     throw new Error(
       `Conexão remota sem TLS ativo no servidor (ssl=${sslActive}) para ${connection.redactedUrl}.`,
     );
   }
+
+  const transportSecurity: ConnectionVerificationReport['transportSecurity'] = connection.isNeon
+    ? 'neon-https-tls'
+    : connection.isRemote
+      ? 'postgres-ssl'
+      : 'local';
 
   const tableRows = await sqlClient`
     SELECT table_name
@@ -82,6 +92,7 @@ export async function verifyNeonConnection(options?: {
     isRemote: connection.isRemote,
     sslModeConfigured: connection.sslMode,
     sslActive,
+    transportSecurity,
     serverVersion,
     postgresMajorVersion,
     publicTablesCount: publicTables.length,

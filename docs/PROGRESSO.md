@@ -152,3 +152,33 @@
 - **Próximo passo proposto (aguardar autorização):**
   1. Autorizar commit/push da Fase 3 no repositório Git (se desejado).
   2. Adicionar `.env.local` com as URLs do Neon Free e executar o roteiro de ativação/validação real do banco + ETL (`db:verify`, `db:migrate`, `etl:run`, `db:storage-audit`, `test:integration`) para comprovar G4/G6 em ambiente real antes de iniciar a **Fase 4 — Comparador Automotivo completo e auditoria visual/a11y**.
+
+
+---
+
+## Checkpoint — Fase 3 (Ativação Real no Neon Free `sa-east-1` & Validação Ponta a Ponta)
+
+- **Data / fase / objetivo:** 2026-12-13 / Fase 3 (Ativação Operacional) / Validar conectividade TLS, aplicar migration `0000` (29 tabelas), executar pipeline ETL real de 3 camadas (`fipeX` + `Inmetro PBEV 2026` + `29` versões curadas), auditar cota real do Neon Free e executar testes de integração e smoke test das APIs contra PostgreSQL real.
+- **Branch / commit ou diff:** branch `main` (sobre `77e76a7`; correções reais descobertas durante a ativação em banco vivo ainda locais aguardando autorização para commit/push). `.env.local` permanece estritamente fora do Git (`.gitignore:16`).
+- **Correções técnicas aplicadas durante a ativação real:**
+  - `scripts/db/verify-connection.ts` e `tests/integration/neon-db.integration.test.ts`: reconhecido o transporte HTTPS/TLS 1.3 nativo do `@neondatabase/serverless` (`transportSecurity: 'neon-https-tls'`), mantendo exigência de `sslmode=require|verify-ca|verify-full` em hosts remotos e `ssl=on` em PostgreSQL remoto não-Neon.
+  - `src/modules/ingestion/infrastructure/fipex-provider.ts`: ajustado schema Zod para aceitar `model_year` omitido (`undefined`) em registros zero-km (`is_zero_km: true`) conforme contrato real da API `fipeX v1`.
+  - `src/modules/ingestion/application/run-etl-pipeline.ts`: pares homônimos ambíguos do PDF oficial Inmetro PBEV 2026 (`23` chaves) passam a ser isolados em quarentena (sem sobrescrita silenciosa) sem abortar a carga FIPE/PBEV/Curado; conflitos FIPE e erros de validação continuam abortando o lote (fail-closed).
+  - `src/modules/ingestion/infrastructure/drizzle-ingestion-repository.ts`: auto-registro transacional de `data_sources` para fontes primárias das fichas curadas (montadoras/Latin NCAP) garantindo integridade referencial de `source_evidence`, + inserção em lotes de `250` linhas em `fipe_prices` (reduzindo a duração total do ETL de >3 min para `1m10s`).
+- **Comandos executados e resultados reais no Neon Free (`sa-east-1`, PostgreSQL `18.7`):**
+  - `pnpm run db:verify`: **PASS** (`ok: true`, `postgresMajorVersion: 18`, `sslModeConfigured: "require"`, `transportSecurity: "neon-https-tls"`).
+  - `pnpm run db:migrate` (2 execuções consecutivas): **PASS** (`29/29` tabelas criadas, `missingTables: []`, `missingConstraints: []`, idempotência confirmada em `1,0 s`).
+  - `pnpm run etl:run -- --source=all --window-months=36`: **PASS** em `1m10s` (`status: "succeeded"`, `published: true`, `stale: false`, `latestReferenceMonth: "2026-12"`, `fipeRaw: 1332`, `fipeConflicts: 0`, `pbevRaw: 1080`, `pbevNormalized: 1016`, `pbevMatchedExact: 3`, `pbevReviewedCandidates: 24`, `curatedLoaded: 29`, `inserted: 1432`, `snapshotsRefreshed: 45`).
+  - `pnpm run db:storage-audit`: **PASS** (`totalDatabaseMb: 10.77 MB` — **`1,05%` do limite Neon Free de `1.024 MB`** e `1,40%` do orçamento seguro de `768 MB`, com `1.013,23 MB` livres).
+  - `pnpm run test:integration`: **PASS (`3/3` testes ao vivo no Neon em `1,77 s`)** — valida TLS/PG18/29 tabelas, `CHECK (price_cents > 0)`, `UNIQUE NULLS NOT DISTINCT` para zero-km com rollback limpo e cota `<= 768 MB`.
+  - `pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build`: **PASS** — `0` erros/warnings, **`23/23` suítes e `103/103` testes aprovados (`0` skipped)**, build Next.js `16.5.1` em `638 ms`.
+  - Smoke test de produção (`next start`) contra Neon real: `/api/v1/health` (`databaseConfigured: true`), `/api/v1/catalog` (`databaseState: "ready"`, `74` veículos ativos em `9` montadoras com preços FIPE reais), `/api/v1/vehicles/[id]` (`200 OK`), `/api/v1/market/[id]/history?period=3y` (`200 OK`, série mensal real `2024-01`→`2026-12` para `BYD Dolphin EV GS 0 km`), `/api/v1/market/rankings?metric=top_depreciation&period=1y` (`38/74` avaliados com variações FIPE reais).
+- **Status honesto dos gates:**
+  - **G6 (armazenamento Neon Free):** **COMPROVADO EM PRODUÇÃO PARA O LOTE ATUAL** (`10,77 MB / 768 MB` seguros).
+  - **G7 (idempotência, transações e integridade referencial):** **COMPROVADO NO NEON REAL** (`db:migrate` 2x, `test:integration` 3/3 com `SAVEPOINT`/`ROLLBACK`, rollback real verificado antes da correção de `data_sources`).
+  - **G1 (jurídico FIPE):** **PERMANECE BLOQUEADO PARA PUBLICAÇÃO PÚBLICA ABERTA** — manter **Deployment Protection / Vercel Authentication** ativo no projeto da Vercel (uso privado/pessoal) conforme `ADR-0003`.
+  - **G4 (cobertura de fichas técnicas):** **EM HOMOLOGAÇÃO PROGRESSIVA** — carga real das 10 famílias ativa (`74` versões no catálogo), porém a taxa de matching automático PBEV (`pbevMatchedExact: 3`, `pbevReviewedCandidates: 24`) e a expansão de catálogo para milhares de versões + fichas técnicas continuam em evolução para a Fase 4 (Comparador).
+- **Próximo passo proposto:**
+  1. Autorizar commit e push dos 5 ajustes reais de ETL/Neon para `origin/main` (e confirmar `DATABASE_URL` nas Environment Variables da Vercel + Redeploy, com Deployment Protection ligado).
+  2. Recarregar `/explorar` e `/mercado` no deploy da Vercel para conferir os **74 veículos reais** e gráficos FIPE ativos.
+  3. Autorizar o início da **Fase 4 — Comparador Automotivo (lado a lado, exportação, expansão de matching PBEV/FIPE e auditoria visual/a11y)**.

@@ -20,7 +20,11 @@ describe.skipIf(!hasDatabaseUrl)('Neon Free PostgreSQL Live Integration', () => 
     expect(report.postgresMajorVersion).toBeGreaterThanOrEqual(15);
     if (report.isRemote) {
       expect(report.sslModeConfigured).toMatch(/require|verify-ca|verify-full/);
-      expect(report.sslActive?.toLowerCase()).toBe('on');
+      if (report.isNeon) {
+        expect(report.transportSecurity).toBe('neon-https-tls');
+      } else {
+        expect(report.sslActive?.toLowerCase()).toBe('on');
+      }
     }
 
     const presentSet = new Set(report.publicTables);

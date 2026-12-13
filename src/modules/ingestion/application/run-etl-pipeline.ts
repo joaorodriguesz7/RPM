@@ -328,6 +328,8 @@ export async function runEtlPipeline(
       counts.pbevNormalized = dedupedPbev.length;
       for (const c of pbevDedup.conflicts) {
         conflictsReport.push({ layer: 'pbev', key: c.key, reason: c.reason });
+        counts.pbevAmbiguousBlocked += 1;
+        warnings.push(`PBEV quarentena (homônimo ambíguo no PDF): ${c.reason}`);
       }
     }
 
@@ -351,13 +353,16 @@ export async function runEtlPipeline(
     counts.validationErrors = validationErrors.length;
 
     // ------------------------------------------------------------------
-    // Atomic Validation Gate: abort on corrupted or conflicting batch
+    // Atomic Validation Gate: abort on corrupted batch or FIPE price conflict.
+    // PBEV homonymous PDF lines (e.g. MY26/MY27 calibrations sharing identical
+    // printed columns) are quarantined above and never silently overwritten.
     // ------------------------------------------------------------------
-    if (strictBatchValidation && (validationErrors.length > 0 || conflictsReport.length > 0)) {
+    const fatalConflicts = conflictsReport.filter((c) => c.layer === 'fipe');
+    if (strictBatchValidation && (validationErrors.length > 0 || fatalConflicts.length > 0)) {
       const reason =
         validationErrors.length > 0
           ? `Lote rejeitado na validação (${validationErrors.length} erro(s)): ${validationErrors[0]}`
-          : `Lote rejeitado por conflito de deduplicação (${conflictsReport.length} conflito(s)): ${conflictsReport[0]?.reason}`;
+          : `Lote rejeitado por conflito de deduplicação FIPE (${fatalConflicts.length} conflito(s)): ${fatalConflicts[0]?.reason}`;
       return await buildFailedResult(reason);
     }
 

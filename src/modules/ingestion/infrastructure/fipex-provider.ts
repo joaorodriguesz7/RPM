@@ -49,7 +49,7 @@ const FipeXModelDetailSchema = z.object({
     type: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
     year_fuels: z.array(
       z.object({
-        model_year: z.number().int().nullable(),
+        model_year: z.number().int().nullable().optional(),
         is_zero_km: z.boolean().optional(),
         fuels: z.array(
           z.object({
@@ -64,11 +64,11 @@ const FipeXModelDetailSchema = z.object({
 });
 
 const FipeXLatestPriceItemSchema = z.object({
-  price_cents: z.number().int().positive().optional(),
-  market_price_cents: z.number().int().positive().optional(),
+  price_cents: z.number().int().positive().nullable().optional(),
+  market_price_cents: z.number().int().positive().nullable().optional(),
   model_year: z.number().int().nullable().optional(),
   is_zero_km: z.boolean().optional(),
-  fipe_code: z.string().optional(),
+  fipe_code: z.string().nullable().optional(),
   body_type_name: z.string().nullable().optional(),
   model: z
     .object({
@@ -276,8 +276,8 @@ export class FipeXProvider implements FipeDataProvider {
         const sortedYearFuels = [...detail.year_fuels]
           .filter((yf) => yf.fuels.length > 0)
           .sort((a, b) => {
-            const ay = a.is_zero_km || a.model_year === null || a.model_year === 32000 ? 9999 : a.model_year;
-            const by = b.is_zero_km || b.model_year === null || b.model_year === 32000 ? 9999 : b.model_year;
+            const ay = a.is_zero_km || a.model_year == null || a.model_year === 32000 ? 9999 : a.model_year;
+            const by = b.is_zero_km || b.model_year == null || b.model_year === 32000 ? 9999 : b.model_year;
             return by - ay;
           })
           .slice(0, 2);
@@ -286,7 +286,7 @@ export class FipeXProvider implements FipeDataProvider {
           const fuel = yf.fuels[0];
           if (!fuel) continue;
 
-          const isZeroKm = Boolean(yf.is_zero_km) || yf.model_year === null || yf.model_year === 32000;
+          const isZeroKm = Boolean(yf.is_zero_km) || yf.model_year == null || yf.model_year === 32000;
           const yearParam = isZeroKm ? 'zero' : String(yf.model_year);
 
           const priceUrl = `${this.baseUrl}/prices?model_id=${encodeURIComponent(detail.id)}&fuel_id=${encodeURIComponent(fuel.id)}&year=${encodeURIComponent(yearParam)}`;
@@ -338,7 +338,7 @@ export class FipeXProvider implements FipeDataProvider {
               manufacturer: detail.make.name,
               model: deriveModelFamilyName(detail.name, family),
               versionName: detail.name,
-              modelYear: isZeroKm ? null : yf.model_year,
+              modelYear: isZeroKm ? null : (yf.model_year ?? null),
               isZeroKm,
               fuel: fuel.name,
               bodyType,

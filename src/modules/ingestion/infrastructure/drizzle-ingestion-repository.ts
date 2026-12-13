@@ -172,11 +172,48 @@ export class DrizzleIngestionRepository implements IngestionRepository {
     evidence: Evidence,
     importRunId: string,
     cache: Map<string, string>,
+    knownSourceIds: Set<string>,
   ): Promise<string> {
     const hash = computeEvidenceHash(evidence);
     const cacheKey = `${evidence.sourceId}|${evidence.url}|${hash}`;
     const cached = cache.get(cacheKey);
     if (cached) return cached;
+
+    if (!knownSourceIds.has(evidence.sourceId)) {
+      let baseUrl = evidence.url;
+      try {
+        baseUrl = new URL(evidence.url).origin;
+      } catch {
+        // Keep provided URL string as fallback
+      }
+      await tx
+        .insert(dataSources)
+        .values({
+          id: evidence.sourceId,
+          name: evidence.sourceName || evidence.sourceId,
+          sourceTier: evidence.sourceTier,
+          baseUrl,
+          licenseId: evidence.licenseId,
+          isActive: true,
+        })
+        .onConflictDoNothing({ target: dataSources.id });
+      knownSourceIds.add(evidence.sourceId);
+    }
+
+    if (evidence.originalSourceId && !knownSourceIds.has(evidence.originalSourceId)) {
+      await tx
+        .insert(dataSources)
+        .values({
+          id: evidence.originalSourceId,
+          name: evidence.originalSourceId,
+          sourceTier: 'primary',
+          baseUrl: evidence.url,
+          licenseId: evidence.licenseId,
+          isActive: true,
+        })
+        .onConflictDoNothing({ target: dataSources.id });
+      knownSourceIds.add(evidence.originalSourceId);
+    }
 
     const inserted = await tx
       .insert(sourceEvidence)
@@ -225,9 +262,12 @@ export class DrizzleIngestionRepository implements IngestionRepository {
     return await this.withDb(async (db) => {
       return await db.transaction(async (tx) => {
         const evidenceCache = new Map<string, string>();
+        const knownSourceIds = new Set<string>();
         const manufacturerCache = new Map<string, string>();
         const modelCache = new Map<string, string>();
         const generationCache = new Map<string, string>();
+        const fipeCodeCache = new Set<string>();
+        const fipeLinkCache = new Set<string>();
         const versionIdByCanonicalKey = new Map<string, string>();
 
         let insertedCount = 0;
@@ -249,6 +289,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               isActive: true,
             })
             .onConflictDoNothing({ target: dataSources.id });
+          knownSourceIds.add(source.id);
         }
 
         const ensureManufacturer = async (
@@ -335,7 +376,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
           return id;
         };
 
-        // 2. Persist Layer 1 FIPE catalog & monthly prices
+        // 2. Persist Layer 1 FIPE catalog & monthly prices (deduped catalog + batched prices)
         let maxReferenceMonth: string | null = null;
         for (const rec of input.fipeRecords) {
           if (!maxReferenceMonth || rec.referenceMonth > maxReferenceMonth) {
@@ -347,25 +388,27 @@ export class DrizzleIngestionRepository implements IngestionRepository {
             rec.evidence,
             input.importRunId,
             evidenceCache,
-          );
-          const mfgId = await ensureManufacturer(
-            rec.manufacturer,
-            rec.manufacturerSlug,
-            rec.countryCode,
-          );
-          const modelId = await ensureModel(mfgId, rec.model, rec.modelSlug);
-          const versionYear = deriveYearForVersion(rec.modelYear, rec.referenceMonth);
-          const generationCode = `FIPE-${rec.fipeCode}`;
-          const genId = await ensureGeneration(
-            modelId,
-            generationCode,
-            versionYear,
-            null,
-            rec.bodyType,
+            knownSourceIds,
           );
 
           let versionId = versionIdByCanonicalKey.get(rec.canonicalKey);
           if (!versionId) {
+            const mfgId = await ensureManufacturer(
+              rec.manufacturer,
+              rec.manufacturerSlug,
+              rec.countryCode,
+            );
+            const modelId = await ensureModel(mfgId, rec.model, rec.modelSlug);
+            const versionYear = deriveYearForVersion(rec.modelYear, rec.referenceMonth);
+            const generationCode = `FIPE-${rec.fipeCode}`;
+            const genId = await ensureGeneration(
+              modelId,
+              generationCode,
+              versionYear,
+              null,
+              rec.bodyType,
+            );
+
             const verRes = await tx
               .insert(vehicleVersions)
               .values({
@@ -389,50 +432,57 @@ export class DrizzleIngestionRepository implements IngestionRepository {
             versionIdByCanonicalKey.set(rec.canonicalKey, versionId);
           }
 
-          await tx
-            .insert(fipeCodes)
-            .values({
-              fipeCode: rec.fipeCode,
-              vehicleCategory: rec.vehicleCategory,
-              manufacturerName: rec.manufacturer,
-              modelName: rec.versionName,
-            })
-            .onConflictDoUpdate({
-              target: fipeCodes.fipeCode,
-              set: {
+          if (!fipeCodeCache.has(rec.fipeCode)) {
+            await tx
+              .insert(fipeCodes)
+              .values({
+                fipeCode: rec.fipeCode,
+                vehicleCategory: rec.vehicleCategory,
                 manufacturerName: rec.manufacturer,
                 modelName: rec.versionName,
-                updatedAt: new Date(),
-              },
-            });
+              })
+              .onConflictDoUpdate({
+                target: fipeCodes.fipeCode,
+                set: {
+                  manufacturerName: rec.manufacturer,
+                  modelName: rec.versionName,
+                  updatedAt: new Date(),
+                },
+              });
+            fipeCodeCache.add(rec.fipeCode);
+          }
 
-          await tx
-            .insert(fipeVersionLinks)
-            .values({
-              fipeCode: rec.fipeCode,
-              isZeroKm: rec.isZeroKm,
-              modelYear: rec.isZeroKm ? null : rec.modelYear,
-              fuelCode: rec.fuelType,
-              versionId,
-              confidence: '1.000',
-              matchStatus: 'verified',
-              evidenceId,
-            })
-            .onConflictDoNothing();
+          const linkKey = `${rec.fipeCode}|${rec.isZeroKm}|${rec.isZeroKm ? 'null' : String(rec.modelYear)}|${rec.fuelType}`;
+          if (!fipeLinkCache.has(linkKey)) {
+            await tx
+              .insert(fipeVersionLinks)
+              .values({
+                fipeCode: rec.fipeCode,
+                isZeroKm: rec.isZeroKm,
+                modelYear: rec.isZeroKm ? null : rec.modelYear,
+                fuelCode: rec.fuelType,
+                versionId,
+                confidence: '1.000',
+                matchStatus: 'verified',
+                evidenceId,
+              })
+              .onConflictDoNothing();
+            fipeLinkCache.add(linkKey);
+          }
+        }
 
-          const upsertPrice = await tx.execute(sql`
+        const PRICE_BATCH_SIZE = 250;
+        for (let offset = 0; offset < input.fipeRecords.length; offset += PRICE_BATCH_SIZE) {
+          const chunk = input.fipeRecords.slice(offset, offset + PRICE_BATCH_SIZE);
+          const valueTuples = chunk.map(
+            (rec) =>
+              sql`(${rec.fipeCode}, ${rec.isZeroKm}, ${rec.isZeroKm ? null : rec.modelYear}, ${rec.fuelType}, ${rec.referenceMonth}, 'BRL', ${rec.priceCents}, ${input.importRunId}::uuid)`,
+          );
+
+          const upsertPrices = await tx.execute(sql`
             INSERT INTO fipe_prices (
               fipe_code, is_zero_km, model_year, fuel_code, reference_month, currency, price_cents, import_run_id
-            ) VALUES (
-              ${rec.fipeCode},
-              ${rec.isZeroKm},
-              ${rec.isZeroKm ? null : rec.modelYear},
-              ${rec.fuelType},
-              ${rec.referenceMonth},
-              'BRL',
-              ${rec.priceCents},
-              ${input.importRunId}::uuid
-            )
+            ) VALUES ${sql.join(valueTuples, sql`, `)}
             ON CONFLICT (fipe_code, is_zero_km, model_year, fuel_code, reference_month)
             DO UPDATE SET
               price_cents = EXCLUDED.price_cents,
@@ -441,14 +491,16 @@ export class DrizzleIngestionRepository implements IngestionRepository {
             RETURNING (xmax = 0) AS inserted
           `);
 
-          const row = upsertPrice.rows[0] as { inserted?: boolean } | undefined;
-          if (!row) {
-            unchangedCount++;
-          } else if (row.inserted) {
-            insertedCount++;
-          } else {
-            updatedCount++;
+          const changedRows = upsertPrices.rows as Array<{ inserted?: boolean }>;
+          let chunkInserted = 0;
+          let chunkUpdated = 0;
+          for (const row of changedRows) {
+            if (row.inserted) chunkInserted++;
+            else chunkUpdated++;
           }
+          insertedCount += chunkInserted;
+          updatedCount += chunkUpdated;
+          unchangedCount += chunk.length - changedRows.length;
         }
 
         // 3. Persist Layer 2 exact PBEV matches
@@ -471,6 +523,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
             pbev.evidence,
             input.importRunId,
             evidenceCache,
+            knownSourceIds,
           );
           const methodology = `inmetro_pbev_${pbev.cycleYear}`;
 
@@ -656,6 +709,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               cur.engine.evidence,
               input.importRunId,
               evidenceCache,
+              knownSourceIds,
             );
             const engRes = await tx
               .insert(engines)
@@ -695,6 +749,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               cur.transmission.evidence,
               input.importRunId,
               evidenceCache,
+              knownSourceIds,
             );
             const transRes = await tx
               .insert(transmissions)
@@ -765,6 +820,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               spec.evidence,
               input.importRunId,
               evidenceCache,
+              knownSourceIds,
             );
             await tx
               .insert(vehicleSpecs)
@@ -805,6 +861,7 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               eqItem.evidence,
               input.importRunId,
               evidenceCache,
+              knownSourceIds,
             );
             await tx
               .insert(vehicleEquipment)
