@@ -1,7 +1,18 @@
 'use client';
 
 import Image from 'next/image';
-import { CameraOff, Heart, Scale } from 'lucide-react';
+import Link from 'next/link';
+import {
+  CameraOff,
+  CheckCircle2,
+  Fuel,
+  Gauge,
+  Heart,
+  LineChart,
+  Scale,
+  Tag,
+} from 'lucide-react';
+import type { CatalogVehicleSummary, CoverageTier } from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
 import type { DataStatus, Evidence } from '@/shared/provenance';
 import { Badge, Card } from '@/components/ui/card';
@@ -15,19 +26,69 @@ export interface VehicleCardData {
   manufacturer: string;
   model: string;
   versionLabel: string;
-  modelYear: number;
-  bodyType: string;
+  modelYear: number | null;
+  isZeroKm?: boolean;
+  bodyType?: string | null;
+  fuelType?: string;
+  fipeCode?: string | null;
   fipePriceBrl?: string | null;
   fipeReferenceMonth?: string | null;
+  fipeStatus?: DataStatus;
+  pbevUrbanKmL?: string | null;
+  pbevHighwayKmL?: string | null;
+  pbevFuelLabel?: string | null;
+  coverageTier?: CoverageTier;
+  verifiedSpecsCount?: number;
   imageUrl?: string | null;
   imageAlt?: string;
-  imageAttribution?: string;
+  imageAttribution?: string | null;
   specCoverageStatus?: DataStatus;
   evidence?: Evidence | null;
 }
 
+export function mapCatalogSummaryToCardData(item: CatalogVehicleSummary): VehicleCardData {
+  return {
+    id: item.id,
+    manufacturer: item.manufacturer,
+    model: item.model,
+    versionLabel: item.versionName,
+    modelYear: item.modelYear,
+    isZeroKm: item.isZeroKm,
+    bodyType: item.bodyType,
+    fuelType: item.fuelType,
+    fipeCode: item.fipeCode,
+    fipePriceBrl: item.latestFipePriceBrl,
+    fipeReferenceMonth: item.latestFipeReferenceMonth,
+    fipeStatus: item.fipeStatus,
+    pbevUrbanKmL: item.pbevUrbanKmL,
+    pbevHighwayKmL: item.pbevHighwayKmL,
+    pbevFuelLabel: item.pbevFuelLabel,
+    coverageTier: item.coverageTier,
+    verifiedSpecsCount: item.verifiedSpecsCount,
+    imageUrl: item.photoUrl,
+    imageAlt: `${item.manufacturer} ${item.model} ${item.versionName}`,
+    imageAttribution: item.photoAttribution,
+  };
+}
+
+const COVERAGE_BADGE_META: Record<
+  CoverageTier,
+  { label: string; variant: 'verified' | 'ruby' | 'outline'; icon: typeof CheckCircle2 }
+> = {
+  curated_complete: { label: 'Ficha verificada', variant: 'verified', icon: CheckCircle2 },
+  fipe_pbev: { label: 'FIPE + PBEV', variant: 'ruby', icon: Gauge },
+  fipe_only: { label: 'FIPE', variant: 'outline', icon: Tag },
+};
+
+function formatKmL(value: string): string {
+  return value.replace('.', ',');
+}
+
 export interface VehicleCardProps {
   vehicle: VehicleCardData;
+  detailHref?: string;
+  marketHref?: string;
+  compareHref?: string;
   isFavorite?: boolean;
   onToggleFavorite?: (vehicleId: string) => void;
   onSelectDetail?: (vehicleId: string) => void;
@@ -37,6 +98,9 @@ export interface VehicleCardProps {
 
 export function VehicleCard({
   vehicle,
+  detailHref,
+  marketHref,
+  compareHref,
   isFavorite = false,
   onToggleFavorite,
   onSelectDetail,
@@ -44,18 +108,40 @@ export function VehicleCard({
   className,
 }: VehicleCardProps) {
   const formattedPrice = vehicle.fipePriceBrl ? formatBrlDisplay(vehicle.fipePriceBrl) : null;
+  const resolvedDetailHref = detailHref ?? `/explorar/${encodeURIComponent(vehicle.id)}`;
+  const resolvedMarketHref = marketHref ?? `/mercado?v=${encodeURIComponent(vehicle.id)}`;
+  const resolvedCompareHref = compareHref ?? `/comparar?v=${encodeURIComponent(vehicle.id)}`;
+
+  const yearBadgeText = vehicle.isZeroKm
+    ? vehicle.modelYear
+      ? `0 km · ${vehicle.modelYear}`
+      : '0 km'
+    : vehicle.modelYear
+      ? String(vehicle.modelYear)
+      : null;
+
+  const coverageMeta = vehicle.coverageTier ? COVERAGE_BADGE_META[vehicle.coverageTier] : null;
+  const CoverageIcon = coverageMeta?.icon;
+  const hasPbev = Boolean(vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL);
 
   return (
-    <Card interactive className={cn('flex flex-col gap-3.5 p-4', className)}>
-      {/* Media frame: authorized photo or honest pending frame — NEVER a fake schematic SVG */}
-      <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#16191F]">
+    <Card
+      interactive
+      className={cn(
+        'group flex flex-col gap-3.5 p-4 transition-[border-color,background-color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+        className,
+      )}
+    >
+      {/* Media frame: authorized photo or honest unavailable frame — NEVER a fake schematic SVG */}
+      <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#14171D]">
         {vehicle.imageUrl ? (
           <Image
             src={vehicle.imageUrl}
             alt={vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionLabel}`}
             fill
+            unoptimized={!vehicle.imageUrl.startsWith('/')}
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className="object-cover"
+            className="object-cover transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
           />
         ) : (
           <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-center">
@@ -66,14 +152,30 @@ export function VehicleCard({
           </div>
         )}
 
-        <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
-          <Badge variant="neutral" className="bg-[#090A0C]/80 backdrop-blur-sm">
-            {vehicle.bodyType}
-          </Badge>
-          <Badge variant="outline" className="bg-[#090A0C]/80 font-mono text-[10px]">
-            {vehicle.modelYear}
-          </Badge>
+        <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+          {vehicle.bodyType ? (
+            <Badge variant="neutral" className="bg-[#090A0C]/85 backdrop-blur-sm">
+              {vehicle.bodyType}
+            </Badge>
+          ) : null}
+          {yearBadgeText ? (
+            <Badge
+              variant={vehicle.isZeroKm ? 'ruby' : 'outline'}
+              className="bg-[#090A0C]/85 font-mono text-[10px]"
+            >
+              {yearBadgeText}
+            </Badge>
+          ) : null}
         </div>
+
+        {coverageMeta && CoverageIcon ? (
+          <div className="absolute bottom-2.5 left-2.5">
+            <Badge variant={coverageMeta.variant} className="bg-[#090A0C]/88 backdrop-blur-sm text-[10px]">
+              <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{coverageMeta.label}</span>
+            </Badge>
+          </div>
+        ) : null}
 
         {onToggleFavorite ? (
           <button
@@ -101,62 +203,145 @@ export function VehicleCard({
         ) : null}
       </div>
 
-      {/* Identity */}
+      {/* Canonical Identity */}
       <div className="space-y-1">
-        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#A5A9B1]">
-          {vehicle.manufacturer}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#A5A9B1]">
+          <span>{vehicle.manufacturer}</span>
+          {vehicle.fuelType ? (
+            <>
+              <span aria-hidden="true" className="text-[#4B505A]">
+                ·
+              </span>
+              <span className="normal-case tracking-normal text-[#969AA3]">{vehicle.fuelType}</span>
+            </>
+          ) : null}
         </div>
         <h3 className="font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.02em] text-[#F2F1F0]">
-          {vehicle.model}
+          {onSelectDetail ? (
+            <button
+              type="button"
+              onClick={() => onSelectDetail(vehicle.id)}
+              className="text-left hover:text-[#DC7387] transition-colors duration-[150ms] cursor-pointer"
+            >
+              {vehicle.model}
+            </button>
+          ) : (
+            <Link
+              href={resolvedDetailHref}
+              className="hover:text-[#DC7387] transition-colors duration-[150ms]"
+            >
+              {vehicle.model}
+            </Link>
+          )}
         </h3>
-        <p className="truncate text-xs text-[#A5A9B1]">{vehicle.versionLabel}</p>
+        <p className="truncate text-xs text-[#A5A9B1]" title={vehicle.versionLabel}>
+          {vehicle.versionLabel}
+        </p>
       </div>
 
-      {/* FIPE Reference */}
-      <div className="flex items-end justify-between gap-2 rounded-[11px] border border-white/[0.07] bg-[#0E1014] px-3 py-2.5">
-        <div>
-          <div className="text-[11px] text-[#969AA3]">
-            Referência FIPE{vehicle.fipeReferenceMonth ? ` · ${vehicle.fipeReferenceMonth}` : ''}
+      {/* Solid Telemetry & FIPE Reference Strip */}
+      <div className="rounded-[11px] border border-white/[0.07] bg-[#0E1014] px-3 py-2.5 space-y-2">
+        <div className="flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[11px] text-[#969AA3]">
+              Referência FIPE
+              {vehicle.fipeReferenceMonth ? ` · ${vehicle.fipeReferenceMonth}` : ''}
+            </div>
+            <div
+              className={cn(
+                'mt-0.5 font-mono text-[15px] font-semibold tabular-nums',
+                formattedPrice ? 'text-[#F2F1F0]' : 'text-[#969AA3]',
+              )}
+              aria-label={formattedPrice ? `FIPE ${formattedPrice}` : 'Sem cotação FIPE registrada'}
+            >
+              {formattedPrice ?? '—'}
+            </div>
           </div>
-          <div className="mt-0.5 font-mono text-[15px] font-semibold text-[#F2F1F0] tabular-nums">
-            {formattedPrice ?? '—'}
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {vehicle.specCoverageStatus ? (
+              <StatusPill status={vehicle.specCoverageStatus} />
+            ) : null}
+            {vehicle.evidence ? (
+              <ProvenancePopover
+                evidence={vehicle.evidence}
+                status={vehicle.specCoverageStatus ?? vehicle.fipeStatus}
+                triggerLabel={`Origem dos dados de ${vehicle.manufacturer} ${vehicle.model}`}
+              />
+            ) : null}
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          {vehicle.specCoverageStatus ? <StatusPill status={vehicle.specCoverageStatus} /> : null}
-          <ProvenancePopover
-            evidence={vehicle.evidence}
-            status={vehicle.specCoverageStatus}
-            triggerLabel={`Origem dos dados de ${vehicle.manufacturer} ${vehicle.model}`}
-          />
-        </div>
+
+        {hasPbev ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 text-[#A5A9B1]">
+              <Fuel className="h-3 w-3 text-[#DC7387]" aria-hidden="true" />
+              <span>PBEV{vehicle.pbevFuelLabel ? ` · ${vehicle.pbevFuelLabel}` : ''}</span>
+            </span>
+            <span className="font-mono text-[#E5E7EB] tabular-nums">
+              {vehicle.pbevUrbanKmL ? `Urb. ${formatKmL(vehicle.pbevUrbanKmL)}` : ''}
+              {vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL ? ' · ' : ''}
+              {vehicle.pbevHighwayKmL ? `Rod. ${formatKmL(vehicle.pbevHighwayKmL)}` : ''}
+              {' km/l'}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {vehicle.imageAttribution ? (
-        <p className="text-[10px] text-[#969AA3] truncate">{vehicle.imageAttribution}</p>
+        <p className="text-[10px] text-[#969AA3] truncate" title={vehicle.imageAttribution}>
+          {vehicle.imageAttribution}
+        </p>
       ) : null}
 
       {/* Actions */}
       <div className="mt-auto flex items-center gap-2 pt-1">
-        <Button
-          variant="secondary"
-          size="sm"
-          className="flex-1"
-          disabled={!onSelectDetail}
-          onClick={() => onSelectDetail?.(vehicle.id)}
+        {onSelectDetail ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-1"
+            onClick={() => onSelectDetail(vehicle.id)}
+          >
+            Ver ficha técnica
+          </Button>
+        ) : (
+          <Link href={resolvedDetailHref} className="flex-1">
+            <Button variant="secondary" size="sm" className="w-full" tabIndex={-1}>
+              Ver ficha técnica
+            </Button>
+          </Link>
+        )}
+
+        <Link
+          href={resolvedMarketHref}
+          aria-label={`Ver histórico FIPE de ${vehicle.manufacturer} ${vehicle.model}`}
+          title="Histórico FIPE"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#A5A9B1] transition-colors duration-[170ms] hover:border-white/[0.18] hover:bg-white/[0.09] hover:text-[#F2F1F0]"
         >
-          Ver ficha técnica
-        </Button>
+          <LineChart className="h-4 w-4" aria-hidden="true" />
+        </Link>
+
         {onAddCompare ? (
           <Button
             variant="ghost"
             size="icon"
+            className="h-9 w-9"
             aria-label={`Comparar ${vehicle.manufacturer} ${vehicle.model}`}
             onClick={() => onAddCompare(vehicle.id)}
           >
             <Scale className="h-4 w-4" aria-hidden="true" />
           </Button>
-        ) : null}
+        ) : (
+          <Link
+            href={resolvedCompareHref}
+            aria-label={`Comparar ${vehicle.manufacturer} ${vehicle.model}`}
+            title="Abrir no Comparador"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#A5A9B1] transition-colors duration-[170ms] hover:border-white/[0.18] hover:bg-white/[0.09] hover:text-[#F2F1F0]"
+          >
+            <Scale className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        )}
       </div>
     </Card>
   );

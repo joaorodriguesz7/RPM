@@ -104,3 +104,51 @@
   - Satisfeitos: monólito modular strict compilando em produção, 7 motores puros determinísticos testados contra todos os casos extremos de `06-SIMULADORES.md`, schema Drizzle de 29 tabelas + migration SQL, AppShell fiel às 6 áreas + `/simuladores` funcional ponta a ponta, headers de segurança, 0 vulnerabilidades, 0 dados fictícios.
   - Não satisfeitos / Pendentes de próximas fases: aplicação real da migration em Postgres/Neon (Fase 3), screenshots reais em 390/768/1024/1440 px com Playwright/`axe-core`, e desbloqueio humano de G1/G4.
 - **Próximo passo proposto (aguardar autorização se mudar de fase):** autorizar commit/push da Fase 2, validar decisões de **G1/G4** e prover `DATABASE_URL` (Neon Free) ou Postgres local para iniciar a **Fase 3 — Ingestão Real (FIPE janela quente + Inmetro PBEV), `Explorar` e `Mercado` (ECharts sob demanda)**.
+
+
+---
+
+## Checkpoint — Fase 3 (Arquitetura 3 Camadas, Pipeline ETL Neon, Explorar & Mercado com ECharts)
+
+- **Data / fase / objetivo:** 2026-12-13 / Fase 3 / Implementar a infraestrutura Neon PostgreSQL (TLS + migration + auditoria de cota + recuperação de falhas), a arquitetura escalável de ingestão em 3 camadas (fipeX + Inmetro PBEV automatizado + curadoria auditada com lote inicial de 20 versões cobrindo as 10 famílias da matriz), as APIs v1 de catálogo e mercado e os módulos **Explorar** (`/explorar` e `/explorar/[id]`) e **Mercado** (`/mercado`) com **Apache ECharts** carregado sob demanda.
+- **Branch / commit ou diff:** branch `main` (working tree sobre commit `0873356`; **não commitado nem enviado ao remoto** — aguardando autorização explícita do usuário).
+- **Documentos lidos / decisões aprovadas:** Autorização da Fase 3 pelo usuário (G4 em 3 camadas escaláveis; G1 em acesso privado/pessoal com publicação aberta da FIPE bloqueada; Neon Free via `.env.local`). Decisões formalizadas em `docs/adr/ADR-0003-data-governance-g1-g4-and-neon-etl.md`.
+- **Especialistas invocados:**
+  - `NEXUS` (infraestrutura Neon + scripts `db:*`/`etl:run`, ingestão 3 camadas com Ports & Adapters, normalizador/deduplicador/matcher semiautomatizado, parser PBEV `unpdf`, módulos `catalog`/`market`, 4 Route Handlers v1, testes unitários/API/integração).
+  - `AURA` (React Query provider, workspaces reais `/explorar`, `/explorar/[id]` e `/mercado` fiéis ao blueprint, `FipeEchartsChart` modular com lazy load exclusivo em `/mercado` + tabela acessível alternativa, testes UI).
+  - `SENTINEL` (auditoria independente de segurança da Fase 3 — 1ª rodada `BLOCKED` com 1 HIGH, 1 MEDIUM, 3 LOW; após correção dos 5 achados e suíte de regressão `tests/security/phase3-security.test.ts`, revalidação independente retornou **`PASS` / `READY`**).
+  - `PRIME` (contratos compartilhados `src/shared/api-contracts.ts`, `ADR-0003`, lote inicial curado de 20 versões nas 10 famílias, refinamento do parser PBEV contra o PDF oficial 2026 real, correções de segurança, integração, build, smoke test e documentação).
+- **Arquivos criados/alterados e justificativa:**
+  - Governança e contratos: `docs/adr/ADR-0003-data-governance-g1-g4-and-neon-etl.md`, `src/shared/api-contracts.ts`, `next.config.ts` (HSTS em produção), `package.json` (`echarts@6.1.0`, `@tanstack/react-query@5.108.7`, `unpdf@3.0.0` + scripts `test:integration`, `db:verify`, `db:migrate`, `db:storage-audit`, `etl:run`).
+  - Banco de dados Neon e CLIs operacionais: `src/infrastructure/db/{env,client}.ts`, `scripts/db/{verify-connection,migrate,storage-audit,run-etl}.ts`.
+  - Ingestão escalável em 3 camadas (Ports & Adapters): `src/modules/ingestion/domain/{ports,normalizer,deduplicator,matcher}.ts`, `src/modules/ingestion/infrastructure/{http-client,fipex-provider,inmetro-pbev-parser,curated-specs-provider,drizzle-ingestion-repository}.ts`, `src/modules/ingestion/application/run-etl-pipeline.ts`, `src/modules/ingestion/index.ts`.
+  - Lote inicial de validação curada (20 versões / 10 famílias): `data/curated-specs/{schema.ts,README.md,matrix-10-families-seed.json}`.
+  - Catálogo, Mercado e APIs v1: `src/modules/catalog/**`, `src/modules/market/**`, `src/app/api/v1/{catalog/route.ts,vehicles/[id]/route.ts,market/[id]/history/route.ts,market/rankings/route.ts}`.
+  - Interface Explorar, Detalhe e Mercado (ECharts lazy): `src/components/providers/query-provider.tsx`, `src/components/market/{fipe-echarts-chart,market-echarts-lazy}.tsx`, `src/components/domain/{vehicle-card,explore-workspace,vehicle-detail-workspace,market-workspace}.tsx`, `src/app/{layout.tsx,explorar/page.tsx,explorar/[id]/page.tsx,mercado/page.tsx}`.
+  - Evidências e testes: `docs/evidence/G4-pbev-2026-extraction-proof.json`, `tests/ingestion/{normalizer-matcher,inmetro-pbev-parser,etl-pipeline,curated-specs-batch}.test.ts`, `tests/api/catalog-market-routes.test.ts`, `tests/integration/neon-db.integration.test.ts`, `tests/security/phase3-security.test.ts`, `tests/ui/{explore-workspace,vehicle-detail,market-workspace}.test.tsx`.
+- **Comandos executados e resultados reais:**
+  - `pnpm peers check`: PASS (0 conflitos).
+  - `pnpm audit --audit-level=moderate`: PASS (`No known vulnerabilities found`).
+  - Prova ao vivo `InmetroPbevProvider.fetchCycleRecords({ cycleYear: 2026 })`: PASS em `1,50 s` sobre o PDF oficial 2026 (`mascara-pbev-2026_19_jan-rev01.pdf`, SHA-256 `b09b91b0...2da61ff`) — **`1.080` versões extraídas** (`47` marcas, `274` modelos, `0` vazamentos de categoria para marca, `9` registros `EHR`, `32` linhas quebradas/incompletas corretamente isoladas em `rejectedLines` sem fabricação de valores).
+  - `pnpm run lint`: PASS (0 erros, 0 warnings).
+  - `pnpm run typecheck`: PASS (0 erros).
+  - `pnpm test`: PASS (**22/23 arquivos aprovados, 1 pulado; 100/100 testes ativos aprovados, 3 de integração Neon pulados pela ausência de `.env.local`**).
+  - `pnpm run build`: PASS (Next.js `16.5.1` Turbopack em `1,12 s`, 0 erros, **0 warnings Turbopack**).
+  - Auditoria de bundle `.next/static/chunks/`: ECharts + ZRender isolados em chunk único lazy (`0l8vzwvcnwapn.js`, `537 KB` raw), com **zero referências** no HTML inicial de `/`, `/explorar`, `/comparar`, `/mercado`, `/simuladores` e `/garagem`.
+  - Smoke test de produção (`next start -p 3199`): HTTP `200` em todas as 7 rotas web + `/api/v1/health`, `/api/v1/catalog` (`databaseState: "not_configured"`) e `/api/v1/market/rankings`; HTTP `400` para `sort` SQLi, cursor corrompido e `period` inválido; HTTP `503` com mensagem genérica segura (sem vazamento de DB/host) em `/api/v1/vehicles/[id]` e `/api/v1/market/[id]/history`; headers HSTS, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` e ausência de `X-Powered-By` confirmados.
+- **Testes executados / falhos / não executados:**
+  - Executados e aprovados: 100 testes Vitest cobrindo domínio puro, contratos/SSRF, normalização/deduplicação/matching, parser PBEV 2026 (incluindo edge cases reais `Sub Compacto`, `Fora de Estrada Compacto`, `N.A.`, `EHR`, `A - 6`, `DTC - 7`), lote curado de 20 versões nas 10 famílias, pipeline ETL idempotente + recuperação de falhas, APIs v1, regressão de segurança (7/7) e UI (`Explorar`, `Detalhe`, `Mercado`).
+  - **Não executados nesta etapa (bloqueados pela ausência de `.env.local` com Neon `DATABASE_URL`):** `pnpm run db:verify`, `pnpm run db:migrate`, `pnpm run etl:run`, `pnpm run db:storage-audit` e `tests/integration/neon-db.integration.test.ts` (3 testes pulados intencionalmente com `describe.skipIf`). Também pendentes: conferência amostral manual contra o portal oficial `fipe.org.br` e auditoria visual Playwright/`axe-core` em 390/768/1024/1440 px.
+- **Fontes, licenças, hashes e evidências:** SHA-256 do PDF Inmetro PBEV 2026 gravado em `docs/evidence/G4-pbev-2026-extraction-proof.json`. Lote inicial curado (`data/curated-specs/matrix-10-families-seed.json`) contém 20 versões reais com `Evidence` primária (fichas oficiais de montadoras + Latin NCAP), zero campos fabricados (`null`/`unknown` explícitos quando ausentes). Nenhum segredo real no repositório.
+- **Cotas e custo verificado:** R$ 0 gasto; nenhum serviço pago ou cartão habilitado. Guarda de orçamento do Neon Free configurada em `768 MB` (`25%` de margem sobre `1.024 MB`) em `scripts/db/storage-audit.ts` e `src/infrastructure/db/env.ts`.
+- **Status honesto dos gates (NÃO presumidos aprovados):**
+  - **G1 (jurídico FIPE):** **EM ABERTO / BLOQUEADO PARA PUBLICAÇÃO PÚBLICA** — acesso privado/pessoal formalizado em `ADR-0003`; provedores desacoplados via `Ports & Adapters`; publicação aberta dos dados FIPE segue bloqueada até esclarecimento de licenciamento/redistribuição.
+  - **G4 (cobertura de fichas técnicas):** **EM HOMOLOGAÇÃO PROGRESSIVA (NÃO APROVADO DEFINITIVAMENTE)** — camada automatizada Inmetro PBEV 2026 comprovada ao vivo (`1.080` versões) e lote inicial curado validado (`20` versões / `10` famílias), porém ainda pendentes de carga real no Neon Free, medição da taxa de matching FIPE × PBEV × Curado sobre milhares de versões e expansão das fichas para o Comparador.
+  - **Gate de segurança SENTINEL (Fase 3):** **`PASS` (`READY`)** para o escopo de código entregue (com ressalva transparente de executar `test:integration` assim que `.env.local` estiver disponível).
+- **Riscos, bloqueios, decisões pendentes:**
+  1. Fornecer `.env.local` com `DATABASE_URL` e `DATABASE_URL_UNPOOLED` do **Neon Free** para executar a carga real (`db:verify` → `db:migrate` → `etl:run` → `db:storage-audit` → `test:integration`) e medir o consumo real em MB e a taxa real de matching.
+  2. Realizar conferência amostral manual contra `fipe.org.br` (exatidão apenas — não substitui autorização legal de G1).
+  3. Migrar `script-src 'self' 'unsafe-inline'` para CSP com nonce em fase futura (risco residual não bloqueante registrado pelo SENTINEL).
+- **Próximo passo proposto (aguardar autorização):**
+  1. Autorizar commit/push da Fase 3 no repositório Git (se desejado).
+  2. Adicionar `.env.local` com as URLs do Neon Free e executar o roteiro de ativação/validação real do banco + ETL (`db:verify`, `db:migrate`, `etl:run`, `db:storage-audit`, `test:integration`) para comprovar G4/G6 em ambiente real antes de iniciar a **Fase 4 — Comparador Automotivo completo e auditoria visual/a11y**.

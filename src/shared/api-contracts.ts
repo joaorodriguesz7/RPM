@@ -1,0 +1,229 @@
+import type { DataStatus, EquipmentStatus, Evidence } from './provenance';
+
+/**
+ * Shared HTTP v1 contracts for Phase 3 modules:
+ * - Catalog (/api/v1/catalog, /api/v1/vehicles/[id])
+ * - Market  (/api/v1/market/[id]/history, /api/v1/market/rankings)
+ *
+ * Strictly zero fictional data: missing metrics are null with explicit DataStatus.
+ */
+
+export type CatalogSort =
+  | 'name_asc'
+  | 'name_desc'
+  | 'year_desc'
+  | 'year_asc'
+  | 'fipe_desc'
+  | 'fipe_asc';
+
+export type MarketPeriod = '6m' | '1y' | '3y' | '5y' | 'max';
+
+export type MarketRankingMetric =
+  | 'top_appreciation'
+  | 'top_depreciation'
+  | 'highest_price'
+  | 'lowest_price';
+
+export type MarketRankingPeriod = '1m' | '6m' | '1y';
+
+export type CoverageTier = 'fipe_only' | 'fipe_pbev' | 'curated_complete';
+
+export interface CatalogVehicleSummary {
+  id: string;
+  canonicalKey: string;
+  manufacturer: string;
+  manufacturerSlug: string;
+  model: string;
+  versionName: string;
+  modelYear: number | null;
+  isZeroKm: boolean;
+  bodyType: string | null;
+  fuelType: string;
+  fipeCode: string | null;
+  latestFipePriceBrl: string | null;
+  latestFipeReferenceMonth: string | null;
+  fipeStatus: DataStatus;
+  pbevUrbanKmL: string | null;
+  pbevHighwayKmL: string | null;
+  pbevEnergyMjKm: string | null;
+  pbevFuelLabel: string | null;
+  coverageTier: CoverageTier;
+  verifiedSpecsCount: number;
+  photoUrl: string | null;
+  photoAttribution: string | null;
+}
+
+export interface CatalogFacets {
+  manufacturers: Array<{ name: string; slug: string; count: number }>;
+  bodyTypes: Array<{ name: string; count: number }>;
+  fuels: Array<{ name: string; count: number }>;
+  yearRange: { min: number | null; max: number | null };
+}
+
+export interface CatalogListResponse {
+  data: {
+    items: CatalogVehicleSummary[];
+    facets: CatalogFacets;
+    pagination: {
+      limit: number;
+      nextCursor: string | null;
+      totalMatched: number;
+    };
+    databaseState: 'ready' | 'empty' | 'not_configured';
+  };
+  meta: {
+    requestId: string;
+    latestReferenceMonth: string | null;
+    stale: boolean;
+    generatedAt: string;
+  };
+}
+
+export interface VehicleSpecItem {
+  key: string;
+  label: string;
+  group: 'motor' | 'desempenho' | 'consumo' | 'dimensoes' | 'seguranca' | 'custos';
+  value: string | null;
+  unit: string | null;
+  fuel: string | null;
+  methodology: string | null;
+  status: DataStatus;
+  evidence: Evidence[];
+}
+
+export interface VehicleEquipmentItem {
+  code: string;
+  name: string;
+  category: string;
+  status: EquipmentStatus;
+  notes: string | null;
+  evidence: Evidence[];
+}
+
+export interface VehicleConsumptionRecord {
+  fuel: string;
+  cycle: 'urban' | 'highway' | 'combined';
+  value: string;
+  unit: 'km/l' | 'kWh/100km' | 'km/le' | 'MJ/km';
+  methodology: string;
+  referenceYear: number;
+  pbeGradeCategory: string | null;
+  pbeGradeGeneral: string | null;
+  electricRangeKm: string | null;
+  evidence: Evidence[];
+}
+
+export interface VehicleDetailResponse {
+  data: {
+    vehicle: CatalogVehicleSummary & {
+      generationCode: string | null;
+      market: string;
+      engineSummary: string | null;
+      transmissionSummary: string | null;
+    };
+    specs: VehicleSpecItem[];
+    equipment: VehicleEquipmentItem[];
+    consumption: VehicleConsumptionRecord[];
+    coverage: {
+      tier: CoverageTier;
+      verifiedFields: number;
+      unknownFields: number;
+      totalTrackedFields: number;
+      completenessPercent: number;
+    };
+    provenanceSummary: Evidence[];
+  };
+  meta: {
+    requestId: string;
+    latestReferenceMonth: string | null;
+    stale: boolean;
+    generatedAt: string;
+  };
+}
+
+export interface MarketHistoryPoint {
+  referenceMonth: string; // YYYY-MM
+  priceBrl: string | null; // null explicitly marks an observed gap — NEVER 0
+  status: 'observed' | 'gap';
+}
+
+export interface MarketHistorySeries {
+  vehicleId: string;
+  identityLabel: string;
+  fipeCode: string | null;
+  modelYear: number | null;
+  isZeroKm: boolean;
+  fuelType: string;
+  currency: 'BRL';
+  periodRequested: MarketPeriod;
+  points: MarketHistoryPoint[];
+  observedCount: number;
+  gapCount: number;
+  earliestObservedMonth: string | null;
+  latestObservedMonth: string | null;
+  latestPriceBrl: string | null;
+  minObservedPriceBrl: string | null;
+  minObservedMonth: string | null;
+  maxObservedPriceBrl: string | null;
+  maxObservedMonth: string | null;
+  absoluteVariationBrl: string | null;
+  cumulativeVariationPercent: string | null;
+  evidence: Evidence[];
+  disclaimer: string;
+}
+
+export interface MarketHistoryResponse {
+  data: {
+    series: MarketHistorySeries;
+    databaseState: 'ready' | 'empty' | 'not_configured';
+  };
+  meta: {
+    requestId: string;
+    latestReferenceMonth: string | null;
+    stale: boolean;
+    sourceWindowNote: string;
+    generatedAt: string;
+  };
+}
+
+export interface MarketRankingItem {
+  rank: number;
+  vehicleId: string;
+  identityLabel: string;
+  manufacturer: string;
+  model: string;
+  versionName: string;
+  modelYear: number | null;
+  isZeroKm: boolean;
+  fuelType: string;
+  fipeCode: string | null;
+  currentPriceBrl: string;
+  referenceMonth: string;
+  baselinePriceBrl: string | null;
+  baselineMonth: string | null;
+  absoluteChangeBrl: string | null;
+  percentChange: string | null;
+}
+
+export interface MarketRankingsResponse {
+  data: {
+    metric: MarketRankingMetric;
+    period: MarketRankingPeriod;
+    items: MarketRankingItem[];
+    universe: {
+      evaluatedCount: number;
+      totalActiveCatalogCount: number;
+      coveragePercent: number;
+      referenceMonth: string | null;
+      baselineMonth: string | null;
+      methodologyNote: string;
+    };
+    databaseState: 'ready' | 'empty' | 'not_configured';
+  };
+  meta: {
+    requestId: string;
+    stale: boolean;
+    generatedAt: string;
+  };
+}
+

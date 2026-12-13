@@ -1,0 +1,3645 @@
+{
+  "schemaVersion": "1.0",
+  "market": "BR",
+  "batchLabel": "matrix-10-families-initial-validation-v1 (20 versões — marco inicial expansível, ADR-0003)",
+  "entries": [
+    {
+      "manufacturer": "Fiat",
+      "model": "Uno",
+      "generationCode": "146-Mille",
+      "generationYearStart": 1984,
+      "generationYearEnd": 2013,
+      "bodyStyle": "Hatch",
+      "versionName": "Uno Mille Fire Economy 1.0 8V Flex",
+      "trim": "Mille Fire Economy",
+      "modelYear": 2013,
+      "fuelType": "flex",
+      "curbWeightKg": 830,
+      "engine": {
+        "code": "Fire 1.0 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 4,
+        "powerCv": "66",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "90.22",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil — Manual / Ficha Oficial",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Manual do Proprietário Fiat Mille Economy 2013 — Especificações Técnicas (66 cv E / 65 cv G; 9,2 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil — Manual / Ficha Oficial",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Manual do Proprietário Fiat Mille Economy 2013 — Transmissão",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "65 cv (gasolina)",
+          "valueNumeric": "65",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Manual Fiat Mille Fire Economy 2013 — Motor",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "290 L",
+          "valueNumeric": "290",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Manual Fiat Mille Fire Economy 2013 — Capacidades",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "esc",
+          "equipmentGroup": "seguranca",
+          "label": "Controle eletrônico de estabilidade (ESC)",
+          "status": "absent",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Catálogo Fiat Mille Economy 2013 — Lista de equipamentos",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Manual do Proprietário Fiat Mille Economy 2013",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Fiat",
+      "model": "Uno",
+      "generationCode": "327-Novo-Uno",
+      "generationYearStart": 2010,
+      "generationYearEnd": 2021,
+      "bodyStyle": "Hatch",
+      "versionName": "Uno Way 1.0 EVO 8V Flex",
+      "trim": "Way 1.0 EVO",
+      "modelYear": 2015,
+      "fuelType": "flex",
+      "curbWeightKg": 980,
+      "engine": {
+        "code": "Fire EVO 1.0 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 4,
+        "powerCv": "75",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "97.09",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Fiat Novo Uno Way 1.0 EVO 2015 (75 cv E / 73 cv G; 9,9 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Fiat Novo Uno Way 1.0 EVO 2015",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 1,
+        "starsChild": 2,
+        "protocolYear": 2011,
+        "testYear": 2011,
+        "notes": "Avaliação histórica Latin NCAP 2011 (protocolo 2010-2015, versão básica sem airbags). Não comparável diretamente a protocolos 2020-2025.",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Fiat Novo Uno (2011, protocolo 2010-2015)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "73 cv (gasolina)",
+          "valueNumeric": "73",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Novo Uno Way 1.0 EVO 2015",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "280 L",
+          "valueNumeric": "280",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Novo Uno Way 1.0 EVO 2015",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Novo Uno Way 1.0 EVO 2015",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Volkswagen",
+      "model": "Gol",
+      "generationCode": "NF-G7-G8",
+      "generationYearStart": 2016,
+      "generationYearEnd": 2023,
+      "bodyStyle": "Hatch",
+      "versionName": "Gol 1.0 MPI 12V Flex",
+      "trim": "1.0 MPI",
+      "modelYear": 2022,
+      "fuelType": "flex",
+      "curbWeightKg": 1001,
+      "engine": {
+        "code": "EA211 1.0 MPI 12V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "84",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "101.99",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.0 MPI 2022 (84 cv E / 75 cv G; 10,4 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "MQ200 Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.0 MPI 2022",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": 2,
+        "protocolYear": 2010,
+        "testYear": 2010,
+        "notes": "Avaliação histórica Latin NCAP 2010 (protocolo 2010-2015, versão com airbag duplo). Não comparável diretamente a protocolos 2020-2025.",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Volkswagen Gol Trend 2 airbags (2010)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "75 cv (gasolina)",
+          "valueNumeric": "75",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-vw-br",
+            "sourceName": "Volkswagen do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.vw.com.br/",
+            "documentLocator": "Ficha Técnica Volkswagen Gol 1.0 MPI 2022",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "285 L",
+          "valueNumeric": "285",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-vw-br",
+            "sourceName": "Volkswagen do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.vw.com.br/",
+            "documentLocator": "Ficha Técnica Volkswagen Gol 1.0 MPI 2022",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.0 MPI 2022",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Volkswagen",
+      "model": "Gol",
+      "generationCode": "NF-G7-G8",
+      "generationYearStart": 2016,
+      "generationYearEnd": 2022,
+      "bodyStyle": "Hatch",
+      "versionName": "Gol 1.6 MSI 16V Flex Aut.",
+      "trim": "1.6 MSI Aut.",
+      "modelYear": 2021,
+      "fuelType": "flex",
+      "curbWeightKg": 1031,
+      "engine": {
+        "code": "EA211 1.6 MSI 16V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1598,
+        "cylinders": 4,
+        "powerCv": "120",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "164.75",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 16V 2021 (120 cv E / 110 cv G; 16,8 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "AQ160-6F Automática 6 marchas",
+        "type": "automatic",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 16V 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "110 cv (gasolina)",
+          "valueNumeric": "110",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-vw-br",
+            "sourceName": "Volkswagen do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.vw.com.br/",
+            "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 16V 2021",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "285 L",
+          "valueNumeric": "285",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-vw-br",
+            "sourceName": "Volkswagen do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.vw.com.br/",
+            "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 16V 2021",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 16V 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Celta",
+      "generationCode": "Celta-G2",
+      "generationYearStart": 2006,
+      "generationYearEnd": 2015,
+      "bodyStyle": "Hatch",
+      "versionName": "Celta LT 1.0 VHC-E 8V Flex",
+      "trim": "LT 1.0 VHC-E",
+      "modelYear": 2015,
+      "fuelType": "flex",
+      "curbWeightKg": 890,
+      "engine": {
+        "code": "Família I 1.0 VHC-E 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 4,
+        "powerCv": "78",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "95.12",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Manual do Proprietário Chevrolet Celta 2015 (78 cv E / 77 cv G; 9,7 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "F17 Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Manual do Proprietário Chevrolet Celta 2015 — Transmissão F17",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 1,
+        "starsChild": 2,
+        "protocolYear": 2011,
+        "testYear": 2011,
+        "notes": "Avaliação histórica Latin NCAP 2011 (protocolo 2010-2015, unidade sem airbags). Não comparável diretamente a protocolos recentes.",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Celta sem airbags (2011)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "77 cv (gasolina)",
+          "valueNumeric": "77",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Manual Chevrolet Celta 2015",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "260 L",
+          "valueNumeric": "260",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Manual Chevrolet Celta 2015 — Capacidades",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Manual Chevrolet Celta 2015",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Prisma",
+      "generationCode": "Prisma-G2",
+      "generationYearStart": 2013,
+      "generationYearEnd": 2019,
+      "bodyStyle": "Sedã",
+      "versionName": "Prisma Joy 1.0 SPE/4 8V Flex",
+      "trim": "Joy 1.0",
+      "modelYear": 2019,
+      "fuelType": "flex",
+      "curbWeightKg": 1028,
+      "engine": {
+        "code": "SPE/4 1.0 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 4,
+        "powerCv": "80",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "96.11",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma Joy 1.0 2019 (80 cv E / 78 cv G; 9,8 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 6 marchas",
+        "type": "manual",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma Joy 1.0 2019",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": 3,
+        "protocolYear": 2016,
+        "testYear": 2018,
+        "notes": "Reteste Latin NCAP janeiro/2018 (protocolo 2016-2019) após reforços estruturais, com 2 airbags frontais.",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Onix/Prisma + 2 airbags (jan/2018)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "78 cv (gasolina)",
+          "valueNumeric": "78",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Prisma Joy 1.0 2019",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "500 L",
+          "valueNumeric": "500",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Prisma Joy 1.0 2019",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma Joy 1.0 2019",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Prisma",
+      "generationCode": "Prisma-G2",
+      "generationYearStart": 2013,
+      "generationYearEnd": 2019,
+      "bodyStyle": "Sedã",
+      "versionName": "Prisma LTZ 1.4 SPE/4 8V Flex Aut.",
+      "trim": "LTZ 1.4 Aut.",
+      "modelYear": 2019,
+      "fuelType": "flex",
+      "curbWeightKg": 1087,
+      "engine": {
+        "code": "SPE/4 Eco 1.4 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1389,
+        "cylinders": 4,
+        "powerCv": "106",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "136.31",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 2019 (106 cv E / 98 cv G; 13,9 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "GF6 Automática 6 marchas",
+        "type": "automatic",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 2019",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": 3,
+        "protocolYear": 2016,
+        "testYear": 2018,
+        "notes": "Reteste Latin NCAP janeiro/2018 (protocolo 2016-2019), 2 airbags frontais.",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Onix/Prisma (jan/2018)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "98 cv (gasolina)",
+          "valueNumeric": "98",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 2019",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "500 L",
+          "valueNumeric": "500",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 2019",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 2019",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Honda",
+      "model": "Civic",
+      "generationCode": "FC-G10",
+      "generationYearStart": 2017,
+      "generationYearEnd": 2021,
+      "bodyStyle": "Sedã",
+      "versionName": "Civic EXL 2.0 i-VTEC FlexOne CVT",
+      "trim": "EXL 2.0",
+      "modelYear": 2021,
+      "fuelType": "flex",
+      "curbWeightKg": 1291,
+      "engine": {
+        "code": "R20Z 2.0 16V i-VTEC FlexOne",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1997,
+        "cylinders": 4,
+        "powerCv": "155",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "191.23",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Honda Civic EXL 2.0 2021 (155 cv E / 150 cv G; 19,5 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "CVT com simulação de 7 marchas",
+        "type": "cvt",
+        "gears": 7,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Honda Civic EXL 2.0 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "150 cv (gasolina)",
+          "valueNumeric": "150",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-honda-br",
+            "sourceName": "Honda Automóveis do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.honda.com.br/",
+            "documentLocator": "Ficha Técnica Honda Civic EXL 2.0 2021",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "519 L",
+          "valueNumeric": "519",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-honda-br",
+            "sourceName": "Honda Automóveis do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.honda.com.br/",
+            "documentLocator": "Ficha Técnica Honda Civic EXL 2.0 2021",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "latin_ncap_rating",
+          "attributeGroup": "seguranca",
+          "valueText": null,
+          "valueNumeric": null,
+          "unit": null,
+          "status": "not_applicable",
+          "methodology": "Latin NCAP",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "latin-ncap",
+            "sourceName": "Latin NCAP",
+            "sourceTier": "primary",
+            "url": "https://www.latinncap.com/po/resultados",
+            "documentLocator": "Consulta Latin NCAP — Honda Civic sem teste publicado no protocolo regional",
+            "licenseId": "informational-factual-citation",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "LATAM"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Honda Civic EXL 2.0 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Honda",
+      "model": "Civic",
+      "generationCode": "FC-G10",
+      "generationYearStart": 2017,
+      "generationYearEnd": 2021,
+      "bodyStyle": "Sedã",
+      "versionName": "Civic Touring 1.5 Turbo 16V Gasolina CVT",
+      "trim": "Touring 1.5 Turbo",
+      "modelYear": 2021,
+      "fuelType": "gasoline",
+      "curbWeightKg": 1329,
+      "engine": {
+        "code": "L15B7 1.5 16V VTEC Turbo",
+        "aspiration": "turbocharged",
+        "displacementCc": 1498,
+        "cylinders": 4,
+        "powerCv": "173",
+        "powerFuelContext": "gasoline",
+        "torqueNm": "219.67",
+        "torqueFuelContext": "gasoline",
+        "evidence": {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Honda Civic Touring 1.5 Turbo 2021 (173 cv; 22,4 kgfm)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "CVT com simulação de 7 marchas",
+        "type": "cvt",
+        "gears": 7,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Honda Civic Touring 1.5 Turbo 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "517 L",
+          "valueNumeric": "517",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-honda-br",
+            "sourceName": "Honda Automóveis do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.honda.com.br/",
+            "documentLocator": "Ficha Técnica Honda Civic Touring 1.5 Turbo 2021",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Honda Civic Touring 1.5 Turbo 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Honda",
+      "model": "Civic",
+      "generationCode": "FE-G11",
+      "generationYearStart": 2023,
+      "generationYearEnd": null,
+      "bodyStyle": "Sedã",
+      "versionName": "Civic Advanced Hybrid e:HEV 2.0",
+      "trim": "Advanced Hybrid e:HEV",
+      "modelYear": 2024,
+      "fuelType": "hybrid",
+      "curbWeightKg": 1449,
+      "engine": {
+        "code": "e:HEV 2.0 Atkinson + Elétrico Tração",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1993,
+        "cylinders": 4,
+        "powerCv": "184",
+        "powerFuelContext": "electric_traction",
+        "torqueNm": "314.79",
+        "torqueFuelContext": "electric_traction",
+        "evidence": {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Honda Civic e:HEV 2024 (184 cv / 32,1 kgfm motor elétrico; 143 cv combustão)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "e-CVT (transmissão híbrida direta)",
+        "type": "cvt",
+        "gears": 1,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Honda Civic e:HEV 2024",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "ice_power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "143 cv (motor a combustão 2.0)",
+          "valueNumeric": "143",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-honda-br",
+            "sourceName": "Honda Automóveis do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.honda.com.br/",
+            "documentLocator": "Ficha Técnica Oficial Honda Civic e:HEV 2024",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "495 L",
+          "valueNumeric": "495",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-honda-br",
+            "sourceName": "Honda Automóveis do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.honda.com.br/",
+            "documentLocator": "Ficha Técnica Oficial Honda Civic e:HEV 2024",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-honda-br",
+          "sourceName": "Honda Automóveis do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.honda.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Honda Civic e:HEV 2024",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Toyota",
+      "model": "Corolla",
+      "generationCode": "E210-G12",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Sedã",
+      "versionName": "Corolla XEi 2.0 Dynamic Force Flex Direct Shift CVT",
+      "trim": "XEi 2.0",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1415,
+      "engine": {
+        "code": "M20A-FKB 2.0 16V Dynamic Force Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1987,
+        "cylinders": 4,
+        "powerCv": "175",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "208.88",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla 2.0 2025 (175 cv E / 169 cv G; 21,3 kgfm)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Direct Shift CVT (10 marchas simuladas)",
+        "type": "cvt",
+        "gears": 10,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla 2.0 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 4,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2024,
+        "notes": "Reavaliação Latin NCAP novembro/2024 sob protocolo 2020-2025 (4 estrelas; anteriormente 5 estrelas em 2019 e 2022).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Toyota Corolla (nov/2024, protocolo 2020-2025)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "169 cv (gasolina)",
+          "valueNumeric": "169",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Toyota Corolla 2.0 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "470 L",
+          "valueNumeric": "470",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Toyota Corolla 2.0 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_7",
+          "equipmentGroup": "seguranca",
+          "label": "7 airbags (frontais, laterais, cortina e joelho motorista)",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Toyota Corolla 2025 — Segurança de série",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Toyota Corolla 2.0 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "fipeCode": "002182-2",
+      "manufacturer": "Toyota",
+      "model": "Corolla",
+      "generationCode": "E210-G12",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Sedã",
+      "versionName": "Corolla Altis Hybrid 1.8 16V Flex e-CVT",
+      "trim": "Altis Hybrid",
+      "modelYear": 2025,
+      "fuelType": "hybrid",
+      "curbWeightKg": 1440,
+      "engine": {
+        "code": "2ZR-FXB 1.8 16V VVT-i Atkinson + 2 Elétricos",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1798,
+        "cylinders": 4,
+        "powerCv": "122",
+        "powerFuelContext": "combined_hybrid",
+        "torqueNm": "142.20",
+        "torqueFuelContext": "ice_ethanol",
+        "evidence": {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Hybrid 2025 (122 cv combinados; 101 cv ICE + 72 cv elétrico)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Hybrid Transaxle (e-CVT)",
+        "type": "cvt",
+        "gears": 1,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Hybrid 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 4,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2024,
+        "notes": "Reavaliação Latin NCAP novembro/2024 (protocolo 2020-2025, 4 estrelas; Toyota Safety Sense + 7 airbags).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Toyota Corolla (nov/2024)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "470 L",
+          "valueNumeric": "470",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Hybrid 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_7",
+          "equipmentGroup": "seguranca",
+          "label": "7 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Toyota Corolla Altis Hybrid 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Hybrid 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "fipeCode": "004519-5",
+      "manufacturer": "Chevrolet",
+      "model": "Onix",
+      "generationCode": "GEM-G2",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "Onix Hatch 1.0 12V Flex 5p Mec.",
+      "trim": "1.0 Aspirado",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1034,
+      "engine": {
+        "code": "CSS Prime 1.0 12V Aspirado Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "82",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "103.95",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Aspirado 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 6 marchas",
+        "type": "manual",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 5,
+        "starsChild": 5,
+        "protocolYear": 2019,
+        "testYear": 2019,
+        "notes": "5 estrelas adulto e infantil (nov/2019, protocolo 2016-2019, 6 airbags e ESC de série).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Novo Onix Hatch (nov/2019)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "303 L",
+          "valueNumeric": "303",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 2025 — Dimensões",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "wheelbase_mm",
+          "attributeGroup": "dimensoes",
+          "valueText": "2551 mm",
+          "valueNumeric": "2551",
+          "unit": "mm",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "fuel_tank_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "44 L",
+          "valueNumeric": "44",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_6",
+          "equipmentGroup": "seguranca",
+          "label": "6 airbags (frontais, laterais e cortina)",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "equipmentKey": "esc",
+          "equipmentGroup": "seguranca",
+          "label": "Controle eletrônico de estabilidade (ESC)",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "fipeCode": "004511-0",
+      "manufacturer": "Chevrolet",
+      "model": "Onix",
+      "generationCode": "GEM-G2",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "Onix Hatch 1.0 12V Turbo Flex Aut.",
+      "trim": "1.0 Turbo Aut.",
+      "modelYear": 2026,
+      "fuelType": "flex",
+      "curbWeightKg": 1118,
+      "engine": {
+        "code": "CSS Prime Ecotec 1.0 12V Turbo Flex",
+        "aspiration": "turbocharged",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "116",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "164.75",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix 1.0 Turbo 2025/2026 (116 cv E; 16,8 kgfm E / 16,3 kgfm G)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Automática 6 marchas (Active Select)",
+        "type": "automatic",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix 1.0 Turbo Aut. 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 5,
+        "starsChild": 5,
+        "protocolYear": 2019,
+        "testYear": 2019,
+        "notes": "5 estrelas adulto e infantil (nov/2019, protocolo 2016-2019, 6 airbags e ESC de série).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Novo Onix (nov/2019)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "acceleration_0_100_s",
+          "attributeGroup": "desempenho",
+          "valueText": "10,1 s",
+          "valueNumeric": "10.1",
+          "unit": "s",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "ethanol",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "top_speed_kmh",
+          "attributeGroup": "desempenho",
+          "valueText": "187 km/h",
+          "valueNumeric": "187",
+          "unit": "km/h",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "303 L",
+          "valueNumeric": "303",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "length_mm",
+          "attributeGroup": "dimensoes",
+          "valueText": "4169 mm",
+          "valueNumeric": "4169",
+          "unit": "mm",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_6",
+          "equipmentGroup": "seguranca",
+          "label": "6 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "equipmentKey": "esc",
+          "equipmentGroup": "seguranca",
+          "label": "Controle eletrônico de estabilidade (ESC)",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Hyundai",
+      "model": "HB20",
+      "generationCode": "BR2-FL",
+      "generationYearStart": 2023,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "HB20 Comfort 1.0 Kappa 12V Flex Mec.",
+      "trim": "Comfort 1.0",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 993,
+      "engine": {
+        "code": "Kappa 1.0 12V Flex Aspirado",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 998,
+        "cylinders": 3,
+        "powerCv": "80",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "100.03",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026 (80 cv E / 75 cv G; 10,2 kgfm E / 9,6 kgfm G)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2023,
+        "notes": "Avaliação Latin NCAP setembro/2023 (protocolo 2020-2025, 3 estrelas com 6 airbags e ESC de série).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Hyundai HB20 6 airbags + ESC (set/2023)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "75 cv (gasolina)",
+          "valueNumeric": "75",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "300 L",
+          "valueNumeric": "300",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "wheelbase_mm",
+          "attributeGroup": "dimensoes",
+          "valueText": "2530 mm",
+          "valueNumeric": "2530",
+          "unit": "mm",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "fuel_tank_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "50 L",
+          "valueNumeric": "50",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_6",
+          "equipmentGroup": "seguranca",
+          "label": "6 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "equipmentKey": "esc",
+          "equipmentGroup": "seguranca",
+          "label": "Controle eletrônico de estabilidade (ESC)",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Hyundai",
+      "model": "HB20",
+      "generationCode": "BR2-FL",
+      "generationYearStart": 2023,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "HB20 Platinum 1.0 TGDI 12V Flex Aut.",
+      "trim": "Platinum 1.0 TGDI",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1110,
+      "engine": {
+        "code": "Kappa 1.0 TGDI 12V Flex (Injeção Direta)",
+        "aspiration": "turbocharged",
+        "displacementCc": 998,
+        "cylinders": 3,
+        "powerCv": "120",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "171.62",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026 (120 cv E / 115 cv G; 17,5 kgfm)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Automática sequencial 6 marchas",
+        "type": "automatic",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2023,
+        "notes": "Avaliação Latin NCAP setembro/2023 (protocolo 2020-2025, 3 estrelas com 6 airbags e ESC).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Hyundai HB20 (set/2023)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "115 cv (gasolina)",
+          "valueNumeric": "115",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "300 L",
+          "valueNumeric": "300",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "length_mm",
+          "attributeGroup": "dimensoes",
+          "valueText": "4015 mm",
+          "valueNumeric": "4015",
+          "unit": "mm",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_6",
+          "equipmentGroup": "seguranca",
+          "label": "6 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 TGDI 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Fiat",
+      "model": "Strada",
+      "generationCode": "281-Nova-Strada",
+      "generationYearStart": 2021,
+      "generationYearEnd": null,
+      "bodyStyle": "Picape",
+      "versionName": "Strada Volcano 1.3 Firefly 8V Flex CD CVT",
+      "trim": "Volcano 1.3 CD CVT",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1196,
+      "engine": {
+        "code": "Firefly 1.3 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1332,
+        "cylinders": 4,
+        "powerCv": "107",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "133.37",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada 1.3 Firefly CD 2025 (107 cv E / 98 cv G; 13,6 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "CVT com simulação de 7 marchas",
+        "type": "cvt",
+        "gears": 7,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada 1.3 Firefly CD CVT 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 1,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2022,
+        "notes": "Avaliação Latin NCAP outubro/2022 (protocolo 2020-2025, 1 estrela — Cabine Dupla com 4 airbags).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Fiat Strada (out/2022)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "98 cv (gasolina)",
+          "valueNumeric": "98",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Strada 1.3 Firefly 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "cargo_bed_volume_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "844 L (caçamba Cabine Dupla)",
+          "valueNumeric": "844",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Strada Cabine Dupla 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Volcano 1.3 CVT 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Fiat",
+      "model": "Strada",
+      "generationCode": "281-Nova-Strada",
+      "generationYearStart": 2024,
+      "generationYearEnd": null,
+      "bodyStyle": "Picape",
+      "versionName": "Strada Ultra Turbo 200 1.0 Flex CD CVT",
+      "trim": "Ultra Turbo 200",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1250,
+      "engine": {
+        "code": "GSE T3 Turbo 200 1.0 12V Flex",
+        "aspiration": "turbocharged",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "130",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "200.06",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Turbo 200 2025 (130 cv E / 125 cv G; 20,4 kgfm)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "CVT com simulação de 7 marchas",
+        "type": "cvt",
+        "gears": 7,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Turbo 200 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 1,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2022,
+        "notes": "Avaliação Latin NCAP outubro/2022 (protocolo 2020-2025, 1 estrela).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Fiat Strada (out/2022)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "125 cv (gasolina)",
+          "valueNumeric": "125",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Strada Turbo 200 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "cargo_bed_volume_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "844 L (caçamba Cabine Dupla)",
+          "valueNumeric": "844",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Strada Turbo 200 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Ultra Turbo 200 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "fipeCode": "095007-6",
+      "manufacturer": "BYD",
+      "model": "Dolphin",
+      "generationCode": "EA1-G1",
+      "generationYearStart": 2023,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "Dolphin EV GS (Elétrico)",
+      "trim": "GS",
+      "modelYear": 2025,
+      "fuelType": "electric",
+      "curbWeightKg": 1405,
+      "engine": {
+        "code": "Motor elétrico síncrono permanente 70 kW",
+        "aspiration": "electric",
+        "displacementCc": 0,
+        "cylinders": null,
+        "powerCv": "95",
+        "powerFuelContext": "electric",
+        "torqueNm": "180",
+        "torqueFuelContext": "electric",
+        "evidence": {
+          "sourceId": "oem-byd-br",
+          "sourceName": "BYD Auto Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.byd.com/br",
+          "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS 2025/2026 (95 cv / 70 kW; 180 Nm / 18,3 kgfm)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Redução direta (1 marcha)",
+        "type": "single_speed",
+        "gears": 1,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-byd-br",
+          "sourceName": "BYD Auto Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.byd.com/br",
+          "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "battery_capacity_kwh",
+          "attributeGroup": "motor",
+          "valueText": "44,9 kWh (Blade LFP)",
+          "valueNumeric": "44.9",
+          "unit": "kWh",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "electric",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "electric_range_inmetro_km",
+          "attributeGroup": "consumo",
+          "valueText": "291 km (Inmetro PBEV)",
+          "valueNumeric": "291",
+          "unit": "km",
+          "status": "verified",
+          "methodology": "Inmetro PBEV",
+          "fuelContext": "electric",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil / Inmetro PBEV",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS — Autonomia PBEV",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "acceleration_0_100_s",
+          "attributeGroup": "desempenho",
+          "valueText": "10,9 s",
+          "valueNumeric": "10.9",
+          "unit": "s",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "electric",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "250 L",
+          "valueNumeric": "250",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-byd-br",
+          "sourceName": "BYD Auto Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.byd.com/br",
+          "documentLocator": "Ficha Técnica Oficial BYD Dolphin GS 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "BYD",
+      "model": "Dolphin",
+      "generationCode": "EA1-G1",
+      "generationYearStart": 2024,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "Dolphin Plus (Elétrico)",
+      "trim": "Plus",
+      "modelYear": 2025,
+      "fuelType": "electric",
+      "curbWeightKg": 1672,
+      "engine": {
+        "code": "Motor elétrico síncrono permanente 150 kW",
+        "aspiration": "electric",
+        "displacementCc": 0,
+        "cylinders": null,
+        "powerCv": "204",
+        "powerFuelContext": "electric",
+        "torqueNm": "310",
+        "torqueFuelContext": "electric",
+        "evidence": {
+          "sourceId": "oem-byd-br",
+          "sourceName": "BYD Auto Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.byd.com/br",
+          "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026 (204 cv / 150 kW; 310 Nm / 31,6 kgfm)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Redução direta (1 marcha)",
+        "type": "single_speed",
+        "gears": 1,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-byd-br",
+          "sourceName": "BYD Auto Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.byd.com/br",
+          "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 5,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2024,
+        "notes": "5 estrelas Latin NCAP dezembro/2024 (protocolo 2020-2025, 7 airbags + pacote ADAS).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — BYD Dolphin Plus (dez/2024)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "battery_capacity_kwh",
+          "attributeGroup": "motor",
+          "valueText": "60,48 kWh (Blade LFP)",
+          "valueNumeric": "60.48",
+          "unit": "kWh",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "electric",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "electric_range_inmetro_km",
+          "attributeGroup": "consumo",
+          "valueText": "330 km (Inmetro PBEV)",
+          "valueNumeric": "330",
+          "unit": "km",
+          "status": "verified",
+          "methodology": "Inmetro PBEV",
+          "fuelContext": "electric",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil / Inmetro PBEV",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus — Autonomia PBEV",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "acceleration_0_100_s",
+          "attributeGroup": "desempenho",
+          "valueText": "7,0 s",
+          "valueNumeric": "7.0",
+          "unit": "s",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "electric",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "345 L",
+          "valueNumeric": "345",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_7",
+          "equipmentGroup": "seguranca",
+          "label": "7 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-byd-br",
+            "sourceName": "BYD Auto Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.byd.com/br",
+            "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-byd-br",
+          "sourceName": "BYD Auto Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.byd.com/br",
+          "documentLocator": "Ficha Técnica Oficial BYD Dolphin Plus 2025/2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Onix Plus",
+      "generationCode": "GEM-G2",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Sedã",
+      "versionName": "Onix Plus 1.0 12V Turbo Flex Aut.",
+      "trim": "1.0 Turbo Aut.",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1112,
+      "engine": {
+        "code": "CSS Prime Ecotec 1.0 12V Turbo Flex",
+        "aspiration": "turbocharged",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "116",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "164.75",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Plus 1.0 Turbo 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Automática 6 marchas",
+        "type": "automatic",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Plus 1.0 Turbo 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 5,
+        "starsChild": 5,
+        "protocolYear": 2019,
+        "testYear": 2019,
+        "notes": "5 estrelas adulto e infantil (nov/2019, protocolo 2016-2019, 6 airbags e ESC de série).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Onix Plus (nov/2019)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "469 L",
+          "valueNumeric": "469",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Plus 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "wheelbase_mm",
+          "attributeGroup": "dimensoes",
+          "valueText": "2600 mm",
+          "valueNumeric": "2600",
+          "unit": "mm",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Plus 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "length_mm",
+          "attributeGroup": "dimensoes",
+          "valueText": "4474 mm",
+          "valueNumeric": "4474",
+          "unit": "mm",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Plus 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_6",
+          "equipmentGroup": "seguranca",
+          "label": "6 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Plus 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Plus 1.0 Turbo 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Fiat",
+      "model": "Uno",
+      "generationCode": "327-Novo-Uno",
+      "generationYearStart": 2017,
+      "generationYearEnd": 2021,
+      "bodyStyle": "Hatch",
+      "versionName": "Uno Way 1.0 Firefly 6V Flex",
+      "trim": "Way 1.0 Firefly",
+      "modelYear": 2020,
+      "fuelType": "flex",
+      "curbWeightKg": 1025,
+      "engine": {
+        "code": "Firefly 1.0 6V 3-cilindros Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "77",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "106.89",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Uno Way 1.0 Firefly 2020 (77 cv E / 72 cv G; 10,9 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Uno Way 1.0 Firefly 2020",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "power_cv_gasoline",
+          "attributeGroup": "motor",
+          "valueText": "72 cv (gasolina)",
+          "valueNumeric": "72",
+          "unit": "cv",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "gasoline",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Uno Way 1.0 Firefly 2020",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        },
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "280 L",
+          "valueNumeric": "280",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Uno Way 1.0 Firefly 2020",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Uno Way 1.0 Firefly 2020",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Onix",
+      "generationCode": "GEM-G2",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "Onix Hatch 1.0 12V Turbo Flex Mec.",
+      "trim": "1.0 Turbo Mec.",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1065,
+      "engine": {
+        "code": "CSS Prime Ecotec 1.0 12V Turbo Flex",
+        "aspiration": "turbocharged",
+        "displacementCc": 999,
+        "cylinders": 3,
+        "powerCv": "116",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "164.75",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo Manual 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 6 marchas",
+        "type": "manual",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo Manual 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 5,
+        "starsChild": 5,
+        "protocolYear": 2019,
+        "testYear": 2019,
+        "notes": "5 estrelas adulto e infantil (nov/2019, protocolo 2016-2019, 6 airbags e ESC).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Novo Onix (nov/2019)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "303 L",
+          "valueNumeric": "303",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo Manual 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Onix Hatch 1.0 Turbo Manual 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Volkswagen",
+      "model": "Gol",
+      "generationCode": "NF-G7-G8",
+      "generationYearStart": 2016,
+      "generationYearEnd": 2022,
+      "bodyStyle": "Hatch",
+      "versionName": "Gol 1.6 MSI 8V Flex Mec.",
+      "trim": "1.6 MSI Mec.",
+      "modelYear": 2021,
+      "fuelType": "flex",
+      "curbWeightKg": 1004,
+      "engine": {
+        "code": "EA111 1.6 MSI 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1598,
+        "cylinders": 4,
+        "powerCv": "104",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "152.98",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 8V Manual 2021 (104 cv E / 101 cv G; 15,6 kgfm E)",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "MQ200 Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 8V Manual 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "285 L",
+          "valueNumeric": "285",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-vw-br",
+            "sourceName": "Volkswagen do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.vw.com.br/",
+            "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 8V 2021",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-vw-br",
+          "sourceName": "Volkswagen do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.vw.com.br/",
+          "documentLocator": "Ficha Técnica Volkswagen Gol 1.6 MSI 8V 2021",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Celta",
+      "generationCode": "Celta-G2",
+      "generationYearStart": 2006,
+      "generationYearEnd": 2015,
+      "bodyStyle": "Hatch",
+      "versionName": "Celta LS 1.0 VHC-E 8V Flex 2p",
+      "trim": "LS 1.0 2p",
+      "modelYear": 2013,
+      "fuelType": "flex",
+      "curbWeightKg": 860,
+      "engine": {
+        "code": "Família I 1.0 VHC-E 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 999,
+        "cylinders": 4,
+        "powerCv": "78",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "95.12",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Manual Chevrolet Celta LS 1.0 VHC-E 2013",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "F17 Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Manual Chevrolet Celta LS 2013",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "260 L",
+          "valueNumeric": "260",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Manual Chevrolet Celta LS 2013",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Manual Chevrolet Celta LS 2013",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Fiat",
+      "model": "Strada",
+      "generationCode": "281-Nova-Strada",
+      "generationYearStart": 2021,
+      "generationYearEnd": null,
+      "bodyStyle": "Picape",
+      "versionName": "Strada Freedom 1.3 Firefly 8V Flex CD Mec.",
+      "trim": "Freedom 1.3 CD Mec.",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1180,
+      "engine": {
+        "code": "Firefly 1.3 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1332,
+        "cylinders": 4,
+        "powerCv": "107",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "133.37",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Freedom 1.3 CD Manual 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Freedom 1.3 CD Manual 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "cargo_bed_volume_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "844 L (caçamba Cabine Dupla)",
+          "valueNumeric": "844",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-fiat-br",
+            "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+            "sourceTier": "primary",
+            "url": "https://www.fiat.com.br/",
+            "documentLocator": "Ficha Técnica Fiat Strada Freedom 1.3 CD 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-fiat-br",
+          "sourceName": "Fiat Automóveis Brasil (Stellantis)",
+          "sourceTier": "primary",
+          "url": "https://www.fiat.com.br/",
+          "documentLocator": "Ficha Técnica Fiat Strada Freedom 1.3 CD Manual 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Hyundai",
+      "model": "HB20",
+      "generationCode": "BR2-FL",
+      "generationYearStart": 2023,
+      "generationYearEnd": null,
+      "bodyStyle": "Hatch",
+      "versionName": "HB20 Sense Plus 1.0 Kappa 12V Flex Mec.",
+      "trim": "Sense Plus 1.0",
+      "modelYear": 2026,
+      "fuelType": "flex",
+      "curbWeightKg": 993,
+      "engine": {
+        "code": "Kappa 1.0 12V Flex Aspirado",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 998,
+        "cylinders": 3,
+        "powerCv": "80",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "100.03",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 Sense Plus 2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 5 marchas",
+        "type": "manual",
+        "gears": 5,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 Sense Plus 2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2023,
+        "notes": "Avaliação Latin NCAP setembro/2023 (protocolo 2020-2025, 3 estrelas com 6 airbags e ESC).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Hyundai HB20 (set/2023)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "300 L",
+          "valueNumeric": "300",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 Sense Plus 2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_6",
+          "equipmentGroup": "seguranca",
+          "label": "6 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-hyundai-br",
+            "sourceName": "Hyundai Motor Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.hyundai.com.br/",
+            "documentLocator": "Catálogo Oficial Hyundai HB20 Sense Plus 2026",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-hyundai-br",
+          "sourceName": "Hyundai Motor Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.hyundai.com.br/",
+          "documentLocator": "Catálogo Oficial Hyundai HB20 Sense Plus 2026",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Toyota",
+      "model": "Corolla",
+      "generationCode": "E210-G12",
+      "generationYearStart": 2020,
+      "generationYearEnd": null,
+      "bodyStyle": "Sedã",
+      "versionName": "Corolla Altis Premium 2.0 Dynamic Force Flex Direct Shift CVT",
+      "trim": "Altis Premium 2.0",
+      "modelYear": 2025,
+      "fuelType": "flex",
+      "curbWeightKg": 1415,
+      "engine": {
+        "code": "M20A-FKB 2.0 16V Dynamic Force Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1987,
+        "cylinders": 4,
+        "powerCv": "175",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "208.88",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Premium 2.0 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Direct Shift CVT (10 marchas simuladas)",
+        "type": "cvt",
+        "gears": 10,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Premium 2.0 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 4,
+        "starsChild": null,
+        "protocolYear": 2020,
+        "testYear": 2024,
+        "notes": "Reavaliação Latin NCAP nov/2024 (protocolo 2020-2025, 4 estrelas; Toyota Safety Sense + 7 airbags).",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Toyota Corolla (nov/2024)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "470 L",
+          "valueNumeric": "470",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Toyota Corolla Altis Premium 2.0 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "equipmentKey": "airbags_7",
+          "equipmentGroup": "seguranca",
+          "label": "7 airbags de série",
+          "status": "standard",
+          "evidence": {
+            "sourceId": "oem-toyota-br",
+            "sourceName": "Toyota do Brasil",
+            "sourceTier": "primary",
+            "url": "https://www.toyota.com.br/",
+            "documentLocator": "Ficha Técnica Toyota Corolla Altis Premium 2.0 2025",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "evidence": [
+        {
+          "sourceId": "oem-toyota-br",
+          "sourceName": "Toyota do Brasil",
+          "sourceTier": "primary",
+          "url": "https://www.toyota.com.br/",
+          "documentLocator": "Ficha Técnica Oficial Toyota Corolla Altis Premium 2.0 2025",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    },
+    {
+      "manufacturer": "Chevrolet",
+      "model": "Prisma",
+      "generationCode": "Prisma-G2",
+      "generationYearStart": 2013,
+      "generationYearEnd": 2019,
+      "bodyStyle": "Sedã",
+      "versionName": "Prisma LTZ 1.4 SPE/4 8V Flex Mec.",
+      "trim": "LTZ 1.4 Mec.",
+      "modelYear": 2018,
+      "fuelType": "flex",
+      "curbWeightKg": 1054,
+      "engine": {
+        "code": "SPE/4 Eco 1.4 8V Flex",
+        "aspiration": "naturally_aspirated",
+        "displacementCc": 1389,
+        "cylinders": 4,
+        "powerCv": "106",
+        "powerFuelContext": "ethanol",
+        "torqueNm": "136.31",
+        "torqueFuelContext": "ethanol",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 Manual 2018",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "transmission": {
+        "code": "Manual 6 marchas",
+        "type": "manual",
+        "gears": 6,
+        "drivetrain": "FWD",
+        "evidence": {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 Manual 2018",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      },
+      "latinNcap": {
+        "starsAdult": 3,
+        "starsChild": 3,
+        "protocolYear": 2016,
+        "testYear": 2018,
+        "notes": "Reteste Latin NCAP janeiro/2018 (protocolo 2016-2019), 2 airbags frontais.",
+        "evidence": {
+          "sourceId": "latin-ncap",
+          "sourceName": "Latin NCAP",
+          "sourceTier": "primary",
+          "url": "https://www.latinncap.com/po/resultados",
+          "documentLocator": "Latin NCAP Resultados — Chevrolet Onix/Prisma (jan/2018)",
+          "licenseId": "informational-factual-citation",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "LATAM"
+        }
+      },
+      "specs": [
+        {
+          "attributeKey": "trunk_capacity_l",
+          "attributeGroup": "dimensoes",
+          "valueText": "500 L",
+          "valueNumeric": "500",
+          "unit": "L",
+          "status": "verified",
+          "methodology": "ficha_tecnica_montadora",
+          "fuelContext": "default",
+          "evidence": {
+            "sourceId": "oem-gm-br",
+            "sourceName": "General Motors do Brasil (Chevrolet)",
+            "sourceTier": "primary",
+            "url": "https://www.chevrolet.com.br/",
+            "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 2018",
+            "licenseId": "factual-oem-specifications-br",
+            "retrievedAt": "2026-12-12T23:55:00.000Z",
+            "market": "BR"
+          }
+        }
+      ],
+      "equipment": [],
+      "evidence": [
+        {
+          "sourceId": "oem-gm-br",
+          "sourceName": "General Motors do Brasil (Chevrolet)",
+          "sourceTier": "primary",
+          "url": "https://www.chevrolet.com.br/",
+          "documentLocator": "Ficha Técnica Chevrolet Prisma LTZ 1.4 Manual 2018",
+          "licenseId": "factual-oem-specifications-br",
+          "retrievedAt": "2026-12-12T23:55:00.000Z",
+          "market": "BR"
+        }
+      ]
+    }
+  ]
+}
