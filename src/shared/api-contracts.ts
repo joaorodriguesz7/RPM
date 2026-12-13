@@ -227,3 +227,49 @@ export interface MarketRankingsResponse {
   };
 }
 
+export type HealthDiagnosticCode =
+  | 'ok'
+  | 'not_configured'
+  | 'missing_schema'
+  | 'auth_failed'
+  | 'invalid_url'
+  | 'connection_error';
+
+export interface HealthCheckResponse {
+  status: 'ok' | 'degraded';
+  service: 'rpm';
+  databaseConfigured: boolean;
+  database: {
+    reachable: boolean;
+    schemaReady: boolean;
+    tablesCount: number;
+    activeVersionsCount: number;
+    withFipeCount: number;
+    withPbevCount: number;
+    withCuratedSpecsCount: number;
+    latestReferenceMonth: string | null;
+    endpointFingerprint: string | null;
+    diagnosticCode: HealthDiagnosticCode;
+  };
+  timestamp: string;
+}
+
+export interface CompareVehicleColumnData {
+  detail: VehicleDetailResponse['data'];
+  yoy12mVariationPercent: string | null;
+  weightToPowerKgPerCv: string | null;
+  costPerCvBrl: string | null;
+}
+
+export interface CompareVehiclesResponse {
+  data: {
+    vehicles: CompareVehicleColumnData[];
+    databaseState: 'ready' | 'empty' | 'not_configured';
+  };
+  meta: {
+    requestId: string;
+    latestReferenceMonth: string | null;
+    generatedAt: string;
+  };
+}
+

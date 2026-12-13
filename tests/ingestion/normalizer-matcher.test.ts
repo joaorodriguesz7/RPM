@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { redactDatabaseUrl, validateDatabaseUrl } from '@/infrastructure/db/env';
 import { deduplicateByCanonicalKey } from '@/modules/ingestion/domain/deduplicator';
-import { matchVehicleRecord, type MatchableVehicle } from '@/modules/ingestion/domain/matcher';
+import { matchVehicleRecord, tokenizeVersion, type MatchableVehicle } from '@/modules/ingestion/domain/matcher';
 import {
   buildCanonicalKey,
   extractEngineSignature,
@@ -14,6 +14,11 @@ import {
   toDbFuelType,
 } from '@/modules/ingestion/domain/normalizer';
 import { CuratedVehicleSpecFileSchema } from '../../data/curated-specs/schema';
+import { parseEtlCliArgs } from '../../scripts/db/run-etl';
+import {
+  isAcceptableVehiclePhotoCandidate,
+  parseVerifiedWikimediaLicense,
+} from '../../scripts/db/seed-verified-photos';
 
 describe('Neon TLS Env Validation & Secret Redaction', () => {
   it('masks credentials in valid and malformed PostgreSQL URLs', () => {
@@ -303,6 +308,316 @@ describe('Semi-Automated FIPE ↔ PBEV ↔ Curated Matcher', () => {
     );
     expect(decision.classification).toBe('ambiguous_blocked');
     expect(decision.matchedCandidateKey).toBeNull();
+  });
+
+  it('allows current-cycle PBEV (2026) to match FIPE 0 km while still blocking distinct concrete years (2025/2027) and historical years vs 0 km', () => {
+    const zeroKmOnlyCatalog: MatchableVehicle[] = [
+      {
+        canonicalKey: 'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::zero-km::flex',
+        fipeCode: '004519-5',
+        manufacturer: 'GM - Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix Hatch 1.0 12V Flex 5p Mec.',
+        modelYear: null,
+        isZeroKm: true,
+        fuelType: 'flex',
+      },
+      {
+        canonicalKey: 'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::2027::flex',
+        fipeCode: '004519-5',
+        manufacturer: 'GM - Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix Hatch 1.0 12V Flex 5p Mec.',
+        modelYear: 2027,
+        isZeroKm: false,
+        fuelType: 'flex',
+      },
+    ];
+
+    const pbev2026 = matchVehicleRecord(
+      {
+        canonicalKey: 'chevrolet::onix::10mt-lt1::2026::flex',
+        manufacturer: 'CHEVROLET',
+        model: 'ONIX',
+        versionName: 'ONIX HB 10MT',
+        modelYear: 2026,
+        isZeroKm: false,
+        fuelType: 'flex',
+      },
+      zeroKmOnlyCatalog,
+    );
+    expect(pbev2026.classification).toBe('exact');
+    expect(pbev2026.matchedCandidateKey).toBe(
+      'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::zero-km::flex',
+    );
+    // Concrete 2027 candidate MUST remain blocked against PBEV 2026
+    const eval2027 = pbev2026.evaluations.find((e) => e.candidateKey.includes('::2027::'));
+    expect(eval2027?.blocked).toBe(true);
+    expect(eval2027?.blockReasons.some((r) => r.startsWith('model_year_conflict:2026!=2027'))).toBe(
+      true,
+    );
+
+    // Historical 2020 vehicle MUST NOT match 0 km
+    const historical2020 = matchVehicleRecord(
+      {
+        canonicalKey: 'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::2020::flex',
+        manufacturer: 'Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix Hatch 1.0 12V Flex 5p Mec.',
+        modelYear: 2020,
+        isZeroKm: false,
+        fuelType: 'flex',
+      },
+      [zeroKmOnlyCatalog[0]!],
+    );
+    expect(historical2020.classification).toBe('ambiguous_blocked');
+    expect(historical2020.reasons).toContain('zero_km_mismatch');
+  });
+
+  it('does not trigger a false ambiguous_tie when 2026 and 0 km siblings share the exact same fipeCode', () => {
+    const siblingsCatalog: MatchableVehicle[] = [
+      {
+        canonicalKey: 'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::2026::flex',
+        fipeCode: '004519-5',
+        manufacturer: 'GM - Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix Hatch 1.0 12V Flex 5p Mec.',
+        modelYear: 2026,
+        isZeroKm: false,
+        fuelType: 'flex',
+      },
+      {
+        canonicalKey: 'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::zero-km::flex',
+        fipeCode: '004519-5',
+        manufacturer: 'GM - Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix Hatch 1.0 12V Flex 5p Mec.',
+        modelYear: null,
+        isZeroKm: true,
+        fuelType: 'flex',
+      },
+    ];
+
+    const decision = matchVehicleRecord(
+      {
+        canonicalKey: 'chevrolet::onix::hb-10mt::2026::flex',
+        manufacturer: 'Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix HB 10MT Flex',
+        modelYear: 2026,
+        isZeroKm: false,
+        fuelType: 'flex',
+      },
+      siblingsCatalog,
+    );
+    expect(decision.classification).toBe('exact');
+    expect(decision.matchedCandidateKey).toBe(
+      'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::2026::flex',
+    );
+  });
+
+  it('normalizes Brazilian FIPE/PBEV abbreviations (10TAT, PR2, LT1, HB, NB, Prem., TGDI, 180EV) while keeping turbo/aspirated safety intact', () => {
+    const tokens1 = tokenizeVersion('Onix HB 10TAT PR2 12V 5p Alc.');
+    expect(tokens1.has('hatch')).toBe(true);
+    expect(tokens1.has('1.0')).toBe(true);
+    expect(tokens1.has('turbo')).toBe(true);
+    expect(tokens1.has('premier')).toBe(true);
+    expect(tokens1.has('12v')).toBe(false);
+    expect(tokens1.has('5p')).toBe(false);
+    expect(tokens1.has('alc')).toBe(false);
+
+    const tokens2 = tokenizeVersion('Onix Plus NB 1.0T Premiu. 16V 4p');
+    expect(tokens2.has('sedan')).toBe(true);
+    expect(tokens2.has('1.0')).toBe(true);
+    expect(tokens2.has('turbo')).toBe(true);
+    expect(tokens2.has('premium')).toBe(true);
+
+    const engine10Tat = extractEngineSignature('ONIX 10TAT PR2', 'flex');
+    expect(engine10Tat.displacementLiters).toBe('1.0');
+    expect(engine10Tat.isTurbo).toBe(true);
+    expect(extractTransmissionSignature('ONIX 10TAT PR2').type).toBe('automatic');
+    expect(extractTransmissionSignature('ONIX 10MT LT1').type).toBe('manual');
+
+    const brCatalog: MatchableVehicle[] = [
+      {
+        canonicalKey: 'chevrolet::onix::onix-hatch-premier-1-0-12v-tb-flex-5p-aut::2026::flex',
+        fipeCode: '004524-1',
+        manufacturer: 'GM - Chevrolet',
+        model: 'Onix',
+        versionName: 'Onix Hatch Premier 1.0 12V TB Flex 5p Aut.',
+        modelYear: 2026,
+        fuelType: 'flex',
+      },
+      {
+        canonicalKey: 'hyundai::hb20::hb20-platinum-1-0-tb-flex-12v-aut::zero-km::flex',
+        fipeCode: '015239-0',
+        manufacturer: 'Hyundai',
+        model: 'HB20',
+        versionName: 'HB20 Platinum 1.0 TB Flex 12V Aut.',
+        modelYear: null,
+        isZeroKm: true,
+        fuelType: 'flex',
+      },
+      {
+        canonicalKey: 'byd::dolphin::dolphin-ev-eletrico::zero-km::electric',
+        fipeCode: '095007-6',
+        manufacturer: 'BYD',
+        model: 'Dolphin',
+        versionName: 'Dolphin EV Aut. (Elétrico)',
+        modelYear: null,
+        isZeroKm: true,
+        fuelType: 'electric',
+      },
+      {
+        canonicalKey: 'toyota::corolla::corolla-altis-premium-hybrid-1-8-16v-flex-aut::2026::hybrid',
+        fipeCode: '002182-2',
+        manufacturer: 'Toyota',
+        model: 'Corolla',
+        versionName: 'Corolla Altis Premium Hybrid 1.8 16V Flex Aut.',
+        modelYear: 2026,
+        fuelType: 'hybrid',
+      },
+    ];
+
+    const onixMatch = matchVehicleRecord(
+      {
+        canonicalKey: 'pbev::onix-10tat-pr2',
+        manufacturer: 'CHEVROLET',
+        model: 'ONIX',
+        versionName: 'ONIX HB 10TAT PR2',
+        modelYear: 2026,
+        fuelType: 'flex',
+      },
+      brCatalog,
+    );
+    expect(onixMatch.classification).toBe('exact');
+    expect(onixMatch.matchedCandidateKey).toBe(brCatalog[0]!.canonicalKey);
+
+    const hb20Match = matchVehicleRecord(
+      {
+        canonicalKey: 'pbev::hb20-platinum-tgdi',
+        manufacturer: 'HYUNDAI',
+        model: 'HB20',
+        versionName: 'PLATINUM 1.0 TGDI',
+        modelYear: 2026,
+        fuelType: 'flex',
+        transmissionSignature: extractTransmissionSignature('A-6'),
+      },
+      brCatalog,
+    );
+    expect(hb20Match.classification).toBe('exact');
+    expect(hb20Match.matchedCandidateKey).toBe(brCatalog[1]!.canonicalKey);
+
+    const dolphinMatch = matchVehicleRecord(
+      {
+        canonicalKey: 'pbev::byd-dolphin-180ev',
+        manufacturer: 'BYD',
+        model: 'DOLPHIN',
+        versionName: '180EV',
+        modelYear: 2026,
+        fuelType: 'electric',
+        transmissionSignature: extractTransmissionSignature('A-1'),
+      },
+      brCatalog,
+    );
+    expect(dolphinMatch.classification).toBe('exact');
+    expect(dolphinMatch.matchedCandidateKey).toBe(brCatalog[2]!.canonicalKey);
+
+    const corollaHevMatch = matchVehicleRecord(
+      {
+        canonicalKey: 'pbev::corolla-altis-prem-hev',
+        manufacturer: 'TOYOTA',
+        model: 'COROLLA',
+        versionName: 'ALTIS PREM. HEV 1.8',
+        modelYear: 2026,
+        fuelType: 'hybrid',
+        transmissionSignature: extractTransmissionSignature('CVT'),
+      },
+      brCatalog,
+    );
+    expect(corollaHevMatch.classification).toBe('exact');
+    expect(corollaHevMatch.matchedCandidateKey).toBe(brCatalog[3]!.canonicalKey);
+  });
+});
+
+describe('ETL CLI Preset Parsing & Wikimedia License Guard', () => {
+  it('parses scalable ETL presets, years-per-model, curated-fipe-codes, and all-cars-pages', () => {
+    const defaults = parseEtlCliArgs([]);
+    expect(defaults.source).toBe('all');
+    expect(defaults.preset).toBe('br-market');
+    expect(defaults.yearsPerModel).toBe(4);
+    expect(defaults.curatedFipeCodes).toBe(true);
+    expect(defaults.allCarsPages).toBe(0);
+
+    const custom = parseEtlCliArgs([
+      '--source=fipe',
+      '--preset=matrix10',
+      '--max-models=5',
+      '--years-per-model=6',
+      '--curated-fipe-codes',
+      '--all-cars-pages=2',
+      '--dry-run',
+    ]);
+    expect(custom.source).toBe('fipe');
+    expect(custom.preset).toBe('matrix10');
+    expect(custom.maxModelsPerFamily).toBe(5);
+    expect(custom.yearsPerModel).toBe(6);
+    expect(custom.curatedFipeCodes).toBe(true);
+    expect(custom.allCarsPages).toBe(2);
+    expect(custom.dryRun).toBe(true);
+  });
+
+  it('enforces verified Wikimedia Commons licenses, attribution, and anti-watermark filters', () => {
+    expect(parseVerifiedWikimediaLicense('CC BY-SA 4.0')).toBe('CC-BY-SA-4.0');
+    expect(parseVerifiedWikimediaLicense('CC0')).toBe('CC0-1.0');
+    expect(parseVerifiedWikimediaLicense('Public domain')).toBe('Public Domain');
+    expect(parseVerifiedWikimediaLicense('CC BY-NC-SA 4.0')).toBeNull();
+    expect(parseVerifiedWikimediaLicense('CC BY-ND 4.0')).toBeNull();
+    expect(parseVerifiedWikimediaLicense('Fair use')).toBeNull();
+
+    const accepted = isAcceptableVehiclePhotoCandidate({
+      title: 'File:2024 Chevrolet Onix Premier front.jpg',
+      imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Onix.jpg/1200px-Onix.jpg',
+      sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:2024_Chevrolet_Onix_Premier_front.jpg',
+      mime: 'image/jpeg',
+      width: 1200,
+      height: 800,
+      licenseShortName: 'CC BY-SA 4.0',
+      artistHtml: '<a href="https://commons.wikimedia.org/wiki/User:AutoFan">AutoFan</a>',
+      manufacturer: 'Chevrolet',
+      model: 'Onix',
+    });
+    expect(accepted).not.toBeNull();
+    expect(accepted?.licenseId).toBe('CC-BY-SA-4.0');
+    expect(accepted?.authorAttribution).toContain('AutoFan');
+
+    // Reject missing attribution for CC-BY-SA
+    const noAttr = isAcceptableVehiclePhotoCandidate({
+      title: 'File:2024 Chevrolet Onix front.jpg',
+      imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Onix.jpg',
+      sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:2024_Chevrolet_Onix_front.jpg',
+      mime: 'image/jpeg',
+      width: 1200,
+      height: 800,
+      licenseShortName: 'CC BY-SA 4.0',
+      manufacturer: 'Chevrolet',
+      model: 'Onix',
+    });
+    expect(noAttr).toBeNull();
+
+    // Reject watermark/interior/non-wikimedia domain
+    const badHost = isAcceptableVehiclePhotoCandidate({
+      title: 'File:Chevrolet Onix interior.jpg',
+      imageUrl: 'https://evil.example.com/onix.jpg',
+      sourcePageUrl: 'https://commons.wikimedia.org/wiki/File:Chevrolet_Onix_interior.jpg',
+      mime: 'image/jpeg',
+      width: 1200,
+      height: 800,
+      licenseShortName: 'CC0',
+      manufacturer: 'Chevrolet',
+      model: 'Onix',
+    });
+    expect(badHost).toBeNull();
   });
 });
 

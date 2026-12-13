@@ -14,6 +14,8 @@ import {
   LineChart,
   Minus,
   Plus,
+  RefreshCw,
+  Scale,
   Search,
   TrendingUp,
   X,
@@ -400,8 +402,19 @@ export function MarketWorkspace() {
                     <Skeleton className="h-8 w-full" />
                   </div>
                 ) : catalogPickerQuery.isError ? (
-                  <div className="p-3 text-xs text-[#F27482]">
-                    {catalogPickerQuery.error.message}
+                  <div className="p-3 space-y-2">
+                    <p className="text-xs text-[#F27482]">{catalogPickerQuery.error.message}</p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        void catalogPickerQuery.refetch();
+                      }}
+                      className="h-8 text-[11px]"
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      Tentar novamente
+                    </Button>
                   </div>
                 ) : pickerDatabaseState === 'not_configured' ? (
                   <div className="p-3 text-xs text-[#A5A9B1]">
@@ -508,6 +521,13 @@ export function MarketWorkspace() {
                 </span>
               );
             })}
+            <Link
+              href={`/comparar?${selectedIds.map((id) => `v=${encodeURIComponent(id)}`).join('&')}`}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#F2F1F0] transition-colors duration-[150ms] hover:border-[#DC7387]/45 hover:bg-white/[0.08]"
+            >
+              <Scale className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+              <span>Comparar selecionados</span>
+            </Link>
           </div>
         ) : null}
       </Card>
@@ -637,6 +657,15 @@ export function MarketWorkspace() {
             title="Catálogo e séries FIPE aguardando primeira carga ETL"
             description="Execute pnpm run etl:run para importar a janela histórica FIPE no PostgreSQL. Nenhuma curva fictícia é renderizada."
             icon={<LineChart className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+          />
+        ) : selectedIds.length === 0 && catalogPickerQuery.isError ? (
+          <ErrorState
+            title="Não foi possível carregar o catálogo para seleção"
+            message={catalogPickerQuery.error.message}
+            requestId={catalogPickerQuery.error.requestId}
+            onRetry={() => {
+              void catalogPickerQuery.refetch();
+            }}
           />
         ) : selectedIds.length === 0 ? (
           <EmptyState

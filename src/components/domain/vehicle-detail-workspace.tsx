@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  BatteryCharging,
   CameraOff,
   CheckCircle2,
   ChevronRight,
@@ -17,6 +17,7 @@ import {
   Scale,
   ShieldCheck,
   Tag,
+  Zap,
 } from 'lucide-react';
 import type {
   CoverageTier,
@@ -171,6 +172,7 @@ export interface VehicleDetailWorkspaceProps {
 
 export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProps) {
   const [equipmentFilter, setEquipmentFilter] = useState<'all' | EquipmentStatus>('all');
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
   const detailQuery = useQuery<VehicleDetailResponse, ApiClientError>({
     queryKey: ['vehicle-detail', vehicleId],
@@ -299,27 +301,90 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
       ? String(vehicle.modelYear)
       : 'Ano não informado';
 
-  // Highlight PBEV summary (prefer urban/highway summary on vehicle, else first consumption record)
+  const showPhoto = Boolean(vehicle.photoUrl && failedPhotoUrl !== vehicle.photoUrl);
+
+  // Extract electric / energetic PBEV metrics without mixing units
+  const electricRangeKm =
+    consumption.find((record) => record.electricRangeKm)?.electricRangeKm ??
+    specs.find(
+      (spec) =>
+        (spec.key === 'pbev_electric_range_km' || spec.key === 'electric_range_inmetro_km') &&
+        spec.status === 'verified' &&
+        spec.value,
+    )?.value ??
+    null;
+
+  const energyMjKm =
+    vehicle.pbevEnergyMjKm ??
+    specs.find(
+      (spec) => spec.key === 'pbev_energy_mj_km' && spec.status === 'verified' && spec.value,
+    )?.value ??
+    consumption.find((record) => record.unit === 'MJ/km')?.value ??
+    null;
+
+  const electricUrbanRecord = consumption.find(
+    (record) =>
+      (record.unit === 'km/le' || record.unit === 'kWh/100km') && record.cycle === 'urban',
+  );
+  const electricHighwayRecord = consumption.find(
+    (record) =>
+      (record.unit === 'km/le' || record.unit === 'kWh/100km') && record.cycle === 'highway',
+  );
+  const matchingPrimaryRecord =
+    consumption.find(
+      (record) =>
+        record.cycle === 'urban' &&
+        (!vehicle.pbevFuelLabel || record.fuel === vehicle.pbevFuelLabel),
+    ) ?? consumption[0];
+
+  const isElectricPrimary =
+    matchingPrimaryRecord?.unit === 'km/le' ||
+    matchingPrimaryRecord?.unit === 'kWh/100km' ||
+    (vehicle.pbevFuelLabel ?? '').toLowerCase().includes('electric') ||
+    (vehicle.pbevFuelLabel ?? '').toLowerCase().includes('elétric') ||
+    (vehicle.pbevFuelLabel ?? '').toLowerCase().includes('eletric');
+
+  // Highlight PBEV summary (preserving exact unit: km/l, km/le, kWh/100km, or MJ/km)
   const pbevHighlightValue =
-    vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL
-      ? `${formatNumberDisplay(vehicle.pbevUrbanKmL)} / ${formatNumberDisplay(vehicle.pbevHighwayKmL)}`
-      : vehicle.pbevUrbanKmL
-        ? formatNumberDisplay(vehicle.pbevUrbanKmL)
-        : consumption[0]
-          ? formatNumberDisplay(consumption[0].value)
-          : null;
+    electricUrbanRecord && electricHighwayRecord && electricUrbanRecord.unit === electricHighwayRecord.unit
+      ? `${formatNumberDisplay(electricUrbanRecord.value)} / ${formatNumberDisplay(electricHighwayRecord.value)}`
+      : vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL
+        ? `${formatNumberDisplay(vehicle.pbevUrbanKmL)} / ${formatNumberDisplay(vehicle.pbevHighwayKmL)}`
+        : vehicle.pbevUrbanKmL
+          ? formatNumberDisplay(vehicle.pbevUrbanKmL)
+          : consumption[0]
+            ? formatNumberDisplay(consumption[0].value)
+            : energyMjKm
+              ? formatNumberDisplay(energyMjKm)
+              : null;
 
   const pbevHighlightUnit =
-    vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL
-      ? 'km/l'
-      : consumption[0]?.unit;
+    electricUrbanRecord && electricHighwayRecord && electricUrbanRecord.unit === electricHighwayRecord.unit
+      ? electricUrbanRecord.unit
+      : vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL
+        ? isElectricPrimary
+          ? (matchingPrimaryRecord?.unit ?? 'km/le')
+          : 'km/l'
+        : consumption[0]?.unit ?? (energyMjKm ? 'MJ/km' : undefined);
 
-  const pbevHighlightSubtitle =
+  const pbevExtraNotes = [
+    energyMjKm && pbevHighlightUnit !== 'MJ/km' ? `${formatNumberDisplay(energyMjKm)} MJ/km` : null,
+    electricRangeKm ? `Autonomia ${formatNumberDisplay(electricRangeKm)} km` : null,
+  ].filter(Boolean);
+
+  const pbevHighlightSubtitleBase =
     vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL
       ? `Urbano / Rodoviário${vehicle.pbevFuelLabel ? ` (${vehicle.pbevFuelLabel})` : ''} · Inmetro PBEV`
       : consumption[0]
         ? `${CYCLE_LABELS[consumption[0].cycle]} · ${consumption[0].fuel} · PBEV ${consumption[0].referenceYear}`
-        : 'Nenhum registro PBEV vinculado a esta versão';
+        : energyMjKm
+          ? 'Consumo energético oficial · Inmetro PBEV'
+          : 'Nenhum registro PBEV vinculado a esta versão';
+
+  const pbevHighlightSubtitle =
+    pbevExtraNotes.length > 0
+      ? `${pbevHighlightSubtitleBase} · ${pbevExtraNotes.join(' · ')}`
+      : pbevHighlightSubtitleBase;
 
   const specColumns = [
     {
@@ -369,14 +434,15 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
           {/* Authorized Photo or Honest Unavailable Surface */}
           <div className="lg:col-span-5 space-y-2">
             <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.09] bg-[#14171D]">
-              {vehicle.photoUrl ? (
-                <Image
+              {showPhoto && vehicle.photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
                   src={vehicle.photoUrl}
                   alt={`${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionName} (${yearLabel})`}
-                  fill
-                  unoptimized={!vehicle.photoUrl.startsWith('/')}
-                  sizes="(max-width: 1024px) 100vw, 42vw"
-                  className="object-cover"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setFailedPhotoUrl(vehicle.photoUrl)}
+                  className="h-full w-full object-cover"
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center gap-2 px-6 text-center">
@@ -390,8 +456,8 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 </div>
               )}
             </div>
-            {vehicle.photoAttribution ? (
-              <p className="text-[11px] text-[#969AA3]">{vehicle.photoAttribution}</p>
+            {showPhoto && vehicle.photoAttribution ? (
+              <p className="text-[11px] text-[#969AA3]">Foto: {vehicle.photoAttribution}</p>
             ) : null}
           </div>
 
@@ -468,7 +534,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               <Link href={`/comparar?v=${encodeURIComponent(vehicle.id)}`}>
                 <Button variant="secondary" size="md" tabIndex={-1}>
                   <Scale className="h-4 w-4" aria-hidden="true" />
-                  <span>Abrir no Comparador</span>
+                  <span>Comparar este veículo</span>
                 </Button>
               </Link>
             </div>
@@ -778,13 +844,57 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
 
         {/* Tab 4: PBEV Fuel Consumption */}
         <TabsContent value="consumo-pbev" className="space-y-4">
-          {consumption.length === 0 ? (
+          {energyMjKm || electricRangeKm ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {energyMjKm ? (
+                <Card className="p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-[#16191F] text-[#DC7387]">
+                      <Zap className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <div className="text-[11px] text-[#A5A9B1]">Consumo energético (PBEV)</div>
+                      <div className="font-mono text-base font-semibold text-[#F2F1F0] tabular-nums">
+                        {formatNumberDisplay(energyMjKm)}{' '}
+                        <span className="text-xs font-normal text-[#A5A9B1]">MJ/km</span>
+                      </div>
+                    </div>
+                  </div>
+                  <Badge variant="verified">Inmetro</Badge>
+                </Card>
+              ) : null}
+
+              {electricRangeKm ? (
+                <Card className="p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-[#16191F] text-[#DC7387]">
+                      <BatteryCharging className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <div className="text-[11px] text-[#A5A9B1]">Autonomia elétrica (PBEV)</div>
+                      <div className="font-mono text-base font-semibold text-[#F2F1F0] tabular-nums">
+                        {formatNumberDisplay(electricRangeKm)}{' '}
+                        <span className="text-xs font-normal text-[#A5A9B1]">km</span>
+                      </div>
+                    </div>
+                  </div>
+                  <Badge variant="ruby">Elétrico</Badge>
+                </Card>
+              ) : null}
+            </div>
+          ) : null}
+
+          {consumption.length === 0 && !energyMjKm && !electricRangeKm ? (
             <EmptyState
               eyebrow="Inmetro PBEV"
               title="Sem registros de consumo PBEV vinculados"
               description="Esta versão ainda não possui correspondência inequívoca na tabela Inmetro PBEV. Nenhuma estimativa de consumo é inventada."
               icon={<Fuel className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
             />
+          ) : consumption.length === 0 ? (
+            <p className="text-xs text-[#A5A9B1]">
+              Métricas energéticas oficiais exibidas acima; medições detalhadas por ciclo urbano/rodoviário não foram registradas para esta versão.
+            </p>
           ) : (
             <>
               <div

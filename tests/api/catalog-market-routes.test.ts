@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as getCatalog } from '@/app/api/v1/catalog/route';
+import { GET as getCompare } from '@/app/api/v1/compare/route';
 import { GET as getMarketHistory } from '@/app/api/v1/market/[id]/history/route';
 import { GET as getMarketRankings } from '@/app/api/v1/market/rankings/route';
 import { GET as getVehicleDetail } from '@/app/api/v1/vehicles/[id]/route';
@@ -11,6 +12,7 @@ import {
   encodeCatalogCursor,
   type CatalogRepository,
 } from '@/modules/catalog/domain/catalog-contracts';
+import { tokenizeCatalogSearchQuery } from '@/modules/catalog/infrastructure/drizzle-catalog-repository';
 import {
   createMarketService,
   setMarketServiceForTesting,
@@ -18,14 +20,16 @@ import {
 import type { MarketRepository } from '@/modules/market/domain/market-contracts';
 import type {
   CatalogListResponse,
+  CompareVehiclesResponse,
   MarketHistoryResponse,
   MarketRankingsResponse,
   VehicleDetailResponse,
 } from '@/shared/api-contracts';
-import type { ApiErrorEnvelope } from '@/shared/errors';
+import { DomainError, type ApiErrorEnvelope } from '@/shared/errors';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAMPLE_VEHICLE_ID = '11111111-1111-4111-8111-111111111111';
+const SECOND_VEHICLE_ID = '33333333-3333-4333-8333-333333333333';
 const MISSING_VEHICLE_ID = '22222222-2222-4222-8222-222222222222';
 
 function createStubCatalogRepo(): CatalogRepository {
@@ -70,6 +74,66 @@ function createStubCatalogRepo(): CatalogRepository {
       };
     },
     async getVehicleDetail(idOrKey) {
+      if (idOrKey === SECOND_VEHICLE_ID) {
+        return {
+          vehicle: {
+            id: SECOND_VEHICLE_ID,
+            canonicalKey: 'chevrolet::onix::onix-hatch-1-0-12v-flex-5p-mec::2025::flex',
+            manufacturer: 'Chevrolet',
+            manufacturerSlug: 'chevrolet',
+            model: 'Onix',
+            versionName: 'Onix Hatch 1.0 12V Flex 5p Mec.',
+            modelYear: 2025,
+            isZeroKm: false,
+            bodyType: 'Hatch',
+            fuelType: 'flex',
+            fipeCode: '004519-5',
+            latestFipePriceBrl: '80000.00',
+            latestFipeReferenceMonth: '2026-12',
+            fipeStatus: 'verified',
+            pbevUrbanKmL: '13.3',
+            pbevHighwayKmL: '16.5',
+            pbevEnergyMjKm: '1.46',
+            pbevFuelLabel: 'gasoline',
+            coverageTier: 'curated_complete',
+            verifiedSpecsCount: 6,
+            photoUrl: null,
+            photoAttribution: null,
+            generationCode: 'FIPE-004519-5',
+            market: 'BR',
+            engineSummary: 'CSS Prime 1.0 · 999 cm³ · naturally_aspirated · 80 cv',
+            transmissionSummary: 'MANUAL 6 marchas',
+          },
+          specs: [
+            {
+              key: 'power_cv',
+              label: 'Potência máxima',
+              group: 'motor',
+              value: '80',
+              unit: 'cv',
+              fuel: 'ethanol',
+              methodology: 'ficha_tecnica_montadora',
+              status: 'verified',
+              evidence: [],
+            },
+            {
+              key: 'curb_weight_kg',
+              label: 'Peso em ordem de marcha',
+              group: 'dimensoes',
+              value: '1040',
+              unit: 'kg',
+              fuel: null,
+              methodology: 'ficha_tecnica_montadora',
+              status: 'verified',
+              evidence: [],
+            },
+          ],
+          equipment: [],
+          consumption: [],
+          provenanceSummary: [],
+          latestReferenceMonth: '2026-12',
+        };
+      }
       if (idOrKey !== SAMPLE_VEHICLE_ID) return null;
       return {
         vehicle: {
@@ -213,6 +277,7 @@ describe('HTTP v1 Catalog & Market Route Handlers', () => {
   afterEach(() => {
     setCatalogServiceForTesting(null);
     setMarketServiceForTesting(null);
+    vi.restoreAllMocks();
     if (originalDatabaseUrl === undefined) {
       delete process.env.DATABASE_URL;
     } else {
@@ -401,5 +466,112 @@ describe('HTTP v1 Catalog & Market Route Handlers', () => {
     expect(rankJson.data.universe.totalActiveCatalogCount).toBe(100);
     expect(rankJson.data.universe.coveragePercent).toBe(42);
     expect(rankJson.data.items[0]?.rank).toBe(1);
+  });
+
+  it('GET /api/v1/compare validates 1..4 IDs, deduplicates in order, computes exact ratios without inventing missing values, and handles not_configured/5xx', async () => {
+    // 1. DATABASE_URL absent -> 200 not_configured + no-store
+    delete process.env.DATABASE_URL;
+    const unconfRes = await getCompare(
+      new Request(`http://localhost/api/v1/compare?ids=${SAMPLE_VEHICLE_ID}`),
+    );
+    expect(unconfRes.status).toBe(200);
+    expect(unconfRes.headers.get('cache-control')).toBe('no-store');
+    const unconfJson = (await unconfRes.json()) as CompareVehiclesResponse;
+    expect(unconfJson.data.databaseState).toBe('not_configured');
+    expect(unconfJson.data.vehicles).toEqual([]);
+
+    // 2. Validation errors (400)
+    const missingIds = await getCompare(new Request('http://localhost/api/v1/compare'));
+    expect(missingIds.status).toBe(400);
+
+    const emptySegment = await getCompare(
+      new Request(`http://localhost/api/v1/compare?ids=${SAMPLE_VEHICLE_ID},,`),
+    );
+    expect(emptySegment.status).toBe(400);
+
+    const tooManyIds = await getCompare(
+      new Request(
+        'http://localhost/api/v1/compare?ids=11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222,33333333-3333-4333-8333-333333333333,44444444-4444-4444-8444-444444444444,55555555-5555-4555-8555-555555555555',
+      ),
+    );
+    expect(tooManyIds.status).toBe(400);
+
+    const badId = await getCompare(
+      new Request('http://localhost/api/v1/compare?ids=bad;DROP%20TABLE'),
+    );
+    expect(badId.status).toBe(400);
+
+    // 3. Ready comparison with deduplication, YoY 12m, deterministic weightToPower & costPerCv
+    const fixedNow = () => new Date('2026-12-15T12:00:00.000Z');
+    setCatalogServiceForTesting(
+      createCatalogService({
+        repository: createStubCatalogRepo(),
+        isDbConfigured: () => true,
+        now: fixedNow,
+      }),
+    );
+    setMarketServiceForTesting(
+      createMarketService({
+        repository: createStubMarketRepo(),
+        isDbConfigured: () => true,
+        now: fixedNow,
+      }),
+    );
+
+    const cmpRes = await getCompare(
+      new Request(
+        `http://localhost/api/v1/compare?ids=${SECOND_VEHICLE_ID},${SAMPLE_VEHICLE_ID},${SECOND_VEHICLE_ID}`,
+      ),
+    );
+    expect(cmpRes.status).toBe(200);
+    expect(cmpRes.headers.get('cache-control')).toBe(
+      'public, s-maxage=300, stale-while-revalidate=3600',
+    );
+    const cmpJson = (await cmpRes.json()) as CompareVehiclesResponse;
+    expect(cmpJson.data.databaseState).toBe('ready');
+    // Deduplicated preserving requested order: [SECOND, SAMPLE]
+    expect(cmpJson.data.vehicles).toHaveLength(2);
+    expect(cmpJson.data.vehicles[0]?.detail.vehicle.id).toBe(SECOND_VEHICLE_ID);
+    expect(cmpJson.data.vehicles[1]?.detail.vehicle.id).toBe(SAMPLE_VEHICLE_ID);
+    // SECOND has curb_weight_kg=1040, power_cv=80, FIPE=80000.00 -> 13.00 kg/cv & 1000.00 R$/cv
+    expect(cmpJson.data.vehicles[0]?.weightToPowerKgPerCv).toBe('13.00');
+    expect(cmpJson.data.vehicles[0]?.costPerCvBrl).toBe('1000.00');
+    expect(cmpJson.data.vehicles[0]?.yoy12mVariationPercent).toBeNull();
+    // SAMPLE has no curb_weight_kg or power_cv -> NEVER invented (null), but has YoY 12m history (-4.40)
+    expect(cmpJson.data.vehicles[1]?.weightToPowerKgPerCv).toBeNull();
+    expect(cmpJson.data.vehicles[1]?.costPerCvBrl).toBeNull();
+    expect(cmpJson.data.vehicles[1]?.yoy12mVariationPercent).toBe('-4.40');
+    expect(cmpJson.meta.latestReferenceMonth).toBe('2026-12');
+
+    // 4. Sanitized 5xx error with server logging
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const secretLeak = 'SECRET_COMPARE_DB_HOST_ep-999.neon.tech';
+    setCatalogServiceForTesting(
+      createCatalogService({
+        repository: {
+          async listVehicles() {
+            throw new DomainError('INTERNAL_ERROR', secretLeak, 500);
+          },
+          async getVehicleDetail() {
+            throw new DomainError('SERVICE_UNAVAILABLE', secretLeak, 503);
+          },
+        },
+        isDbConfigured: () => true,
+      }),
+    );
+
+    const errRes = await getCompare(
+      new Request(`http://localhost/api/v1/compare?ids=${SAMPLE_VEHICLE_ID}`),
+    );
+    expect(errRes.status).toBe(503);
+    expect(await errRes.text()).not.toContain(secretLeak);
+    expect(consoleSpy).toHaveBeenCalled();
+  });
+
+  it('tokenizes multi-term and year catalog search queries cleanly (accent-free, max 6 tokens)', () => {
+    expect(tokenizeCatalogSearchQuery('Honda Civic 2020')).toEqual(['honda', 'civic', '2020']);
+    expect(tokenizeCatalogSearchQuery('  Citroën  C3  2026 ')).toEqual(['citroen', 'c3', '2026']);
+    expect(tokenizeCatalogSearchQuery('004519-5')).toEqual(['004519-5']);
+    expect(tokenizeCatalogSearchQuery('a b c d e f g h')).toHaveLength(6);
   });
 });

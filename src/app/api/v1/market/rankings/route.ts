@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { sanitizeErrorMessage } from '@/infrastructure/db/env';
 import { getMarketService } from '@/modules/market/application/market-service';
 import { DomainError, createApiErrorEnvelope } from '@/shared/errors';
 
@@ -38,6 +39,14 @@ export async function GET(request: Request): Promise<NextResponse> {
     });
   } catch (error: unknown) {
     if (error instanceof DomainError) {
+      if (error.status >= 500) {
+        console.error('[api/v1/market/rankings]', {
+          requestId,
+          code: error.code,
+          status: error.status,
+          error: sanitizeErrorMessage(error),
+        });
+      }
       const safeMessage =
         error.status >= 500
           ? error.status === 503
@@ -60,6 +69,11 @@ export async function GET(request: Request): Promise<NextResponse> {
         },
       );
     }
+
+    console.error('[api/v1/market/rankings]', {
+      requestId,
+      error: sanitizeErrorMessage(error),
+    });
 
     return NextResponse.json(
       createApiErrorEnvelope(

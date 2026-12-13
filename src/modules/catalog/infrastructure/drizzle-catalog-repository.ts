@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
 import { getDb, type DatabaseClient } from '@/infrastructure/db/client';
 import {
   dataSources,
@@ -42,20 +42,44 @@ const PT_ACCENTS_TO = 'aaaaaeeeeiiiiooooouuuucaaaaaeeeeiiiiooooouuuuc';
 const SPEC_LABELS: Record<string, string> = {
   pbev_energy_mj_km: 'Consumo energético (Inmetro PBEV)',
   pbev_electric_range_km: 'Autonomia elétrica (Inmetro PBEV)',
+  pbev_electric_urban_km_le: 'Consumo elétrico urbano (Inmetro PBEV)',
+  pbev_electric_highway_km_le: 'Consumo elétrico rodoviário (Inmetro PBEV)',
   pbev_co2_combined_g_km: 'Emissão de CO₂ combinada',
   pbev_ence_category: 'Classificação ENCE na categoria',
   pbev_ence_general: 'Classificação ENCE geral',
   pbev_steering_assistance: 'Direção assistida',
   latin_ncap_adult_stars: 'Latin NCAP — Proteção de adultos',
+  latin_ncap_rating: 'Avaliação Latin NCAP',
   power_cv: 'Potência máxima',
+  power_cv_gasoline: 'Potência máxima (gasolina)',
+  ice_power_cv_gasoline: 'Potência motor a combustão (gasolina)',
   torque_nm: 'Torque máximo',
+  curb_weight_kg: 'Peso em ordem de marcha',
+  acceleration_0_100_s: 'Aceleração 0–100 km/h',
+  top_speed_kmh: 'Velocidade máxima',
+  battery_capacity_kwh: 'Capacidade da bateria',
+  electric_range_inmetro_km: 'Autonomia elétrica (Inmetro)',
   trunk_liters: 'Porta-malas',
+  trunk_capacity_l: 'Porta-malas',
+  cargo_bed_volume_l: 'Volume da caçamba',
   fuel_tank_liters: 'Tanque de combustível',
+  fuel_tank_l: 'Tanque de combustível',
   wheelbase_mm: 'Entre-eixos',
   length_mm: 'Comprimento',
   width_mm: 'Largura',
   height_mm: 'Altura',
 };
+
+const MAX_SEARCH_TOKENS = 6;
+
+export function tokenizeCatalogSearchQuery(rawQuery: string): string[] {
+  const normalized = normalizeSearchText(rawQuery);
+  if (!normalized) return [];
+  return normalized
+    .split(/\s+/)
+    .filter((token) => token.length > 0)
+    .slice(0, MAX_SEARCH_TOKENS);
+}
 
 function unaccentLowerSql(column: SQL) {
   return sql`translate(lower(${column}), ${PT_ACCENTS_FROM}, ${PT_ACCENTS_TO})`;
@@ -138,16 +162,17 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     const conditions: SQL[] = [eq(vehicleVersions.status, 'active')];
 
     if (params.q) {
-      const escapedQuery = normalizeSearchText(params.q).replace(/([%_\\])/g, '\\$1');
-      const pattern = `%${escapedQuery}%`;
-      conditions.push(
-        sql`(
-          ${unaccentLowerSql(sql`${manufacturers.name}`)} LIKE ${pattern} ESCAPE '\\'
-          OR ${unaccentLowerSql(sql`${vehicleModels.name}`)} LIKE ${pattern} ESCAPE '\\'
-          OR ${unaccentLowerSql(sql`${vehicleVersions.name}`)} LIKE ${pattern} ESCAPE '\\'
-          OR COALESCE(${fipeCurrentSnapshots.fipeCode}, '') ILIKE ${pattern} ESCAPE '\\'
-        )`,
-      );
+      const tokens = tokenizeCatalogSearchQuery(params.q);
+      if (tokens.length > 0) {
+        const searchHaystack = unaccentLowerSql(
+          sql`(${manufacturers.name} || ' ' || ${vehicleModels.name} || ' ' || ${vehicleVersions.name} || ' ' || ${vehicleVersions.modelYear}::text || ' ' || COALESCE(${fipeCurrentSnapshots.fipeCode}, '') || CASE WHEN COALESCE(${fipeCurrentSnapshots.isZeroKm}, false) THEN ' 0 km zero km 0km' ELSE '' END)`,
+        );
+        for (const token of tokens) {
+          const escapedToken = token.replace(/([%_\\])/g, '\\$1');
+          const pattern = `%${escapedToken}%`;
+          conditions.push(sql`${searchHaystack} LIKE ${pattern} ESCAPE '\\'`);
+        }
+      }
     }
 
     if (params.manufacturer) {
@@ -202,6 +227,7 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     const rows = await db
       .select({
         id: vehicleVersions.id,
+        generationId: vehicleVersions.generationId,
         canonicalKey: vehicleVersions.canonicalSlug,
         manufacturer: manufacturers.name,
         manufacturerSlug: manufacturers.slug,
@@ -242,6 +268,7 @@ export class DrizzleCatalogRepository implements CatalogRepository {
 
     // 3. Enrich page rows with PBEV consumption, verified specs count, and licensed photos (no N+1!)
     const versionIds = pageRows.map((r) => r.id);
+    const generationIds = [...new Set(pageRows.map((r) => r.generationId))];
     const consumptionByVersion = new Map<
       string,
       { urban: string | null; highway: string | null; fuelLabel: string | null }
@@ -251,8 +278,17 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       { verifiedCount: number; energyMjKm: string | null; hasCuratedNonPbev: boolean }
     >();
     const photoByVersion = new Map<string, { url: string; attribution: string | null }>();
+    const photoByGeneration = new Map<string, { url: string; attribution: string | null }>();
 
     if (versionIds.length > 0) {
+      const photoMatchCond =
+        generationIds.length > 0
+          ? or(
+              inArray(vehicleAssets.versionId, versionIds),
+              inArray(vehicleAssets.generationId, generationIds),
+            )
+          : inArray(vehicleAssets.versionId, versionIds);
+
       const [consRows, specRows, photoRows] = await Promise.all([
         db
           .select({
@@ -281,13 +317,14 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         db
           .select({
             versionId: vehicleAssets.versionId,
+            generationId: vehicleAssets.generationId,
             url: vehicleAssets.url,
             authorAttribution: vehicleAssets.authorAttribution,
           })
           .from(vehicleAssets)
           .where(
             and(
-              inArray(vehicleAssets.versionId, versionIds),
+              photoMatchCond,
               eq(vehicleAssets.assetType, 'photo'),
               eq(vehicleAssets.status, 'active'),
             ),
@@ -332,13 +369,16 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         if (p.versionId && !photoByVersion.has(p.versionId)) {
           photoByVersion.set(p.versionId, { url: p.url, attribution: p.authorAttribution });
         }
+        if (p.generationId && !photoByGeneration.has(p.generationId)) {
+          photoByGeneration.set(p.generationId, { url: p.url, attribution: p.authorAttribution });
+        }
       }
     }
 
     const items: CatalogVehicleSummary[] = pageRows.map((row) => {
       const cons = consumptionByVersion.get(row.id);
       const specMeta = specMetricsByVersion.get(row.id);
-      const photo = photoByVersion.get(row.id);
+      const photo = photoByVersion.get(row.id) ?? photoByGeneration.get(row.generationId);
       const verifiedSpecsCount = specMeta?.verifiedCount ?? 0;
       const hasPbev = Boolean(cons?.urban || cons?.highway || specMeta?.energyMjKm);
       const coverageTier: CoverageTier =
@@ -461,12 +501,14 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     const rows = await db
       .select({
         id: vehicleVersions.id,
+        generationId: vehicleVersions.generationId,
         canonicalKey: vehicleVersions.canonicalSlug,
         manufacturer: manufacturers.name,
         manufacturerSlug: manufacturers.slug,
         model: vehicleModels.name,
         versionName: vehicleVersions.name,
         modelYear: vehicleVersions.modelYear,
+        curbWeightKg: vehicleVersions.curbWeightKg,
         bodyType: vehicleGenerations.bodyStyle,
         generationCode: vehicleGenerations.generationCode,
         market: vehicleGenerations.market,
@@ -475,6 +517,10 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         displacementCc: engines.displacementCc,
         aspiration: engines.aspiration,
         powerCv: engines.powerCv,
+        powerFuelContext: engines.powerFuelContext,
+        torqueNm: engines.torqueNm,
+        torqueFuelContext: engines.torqueFuelContext,
+        engineEvidenceId: engines.evidenceId,
         transmissionCode: transmissions.code,
         transmissionType: transmissions.type,
         transmissionGears: transmissions.gears,
@@ -535,18 +581,23 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         .where(eq(fuelConsumption.versionId, base.id)),
       db
         .select({
+          versionId: vehicleAssets.versionId,
+          generationId: vehicleAssets.generationId,
           url: vehicleAssets.url,
           authorAttribution: vehicleAssets.authorAttribution,
         })
         .from(vehicleAssets)
         .where(
           and(
-            eq(vehicleAssets.versionId, base.id),
+            or(
+              eq(vehicleAssets.versionId, base.id),
+              eq(vehicleAssets.generationId, base.generationId),
+            ),
             eq(vehicleAssets.assetType, 'photo'),
             eq(vehicleAssets.status, 'active'),
           ),
         )
-        .limit(1),
+        .limit(5),
       db
         .select({
           fipeCode: fipeVersionLinks.fipeCode,
@@ -560,6 +611,7 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     const evidenceIds = [
       ...new Set(
         [
+          base.engineEvidenceId,
           ...specRows.map((s) => s.evidenceId),
           ...equipRows.map((e) => e.evidenceId),
           ...consRows.map((c) => c.evidenceId),
@@ -637,6 +689,54 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       evidence: resolveEv(s.evidenceId),
     }));
 
+    if (base.powerCv !== null && !specs.some((s) => s.key === 'power_cv')) {
+      specs.push({
+        key: 'power_cv',
+        label: SPEC_LABELS.power_cv ?? 'Potência máxima',
+        group: 'motor',
+        value: base.powerCv,
+        unit: 'cv',
+        fuel: base.powerFuelContext ?? null,
+        methodology: 'ficha_tecnica_montadora',
+        status: 'verified',
+        evidence: resolveEv(base.engineEvidenceId),
+      });
+    }
+
+    if (base.torqueNm !== null && !specs.some((s) => s.key === 'torque_nm')) {
+      specs.push({
+        key: 'torque_nm',
+        label: SPEC_LABELS.torque_nm ?? 'Torque máximo',
+        group: 'motor',
+        value: base.torqueNm,
+        unit: 'Nm',
+        fuel: base.torqueFuelContext ?? null,
+        methodology: 'ficha_tecnica_montadora',
+        status: 'verified',
+        evidence: resolveEv(base.engineEvidenceId),
+      });
+    }
+
+    if (base.curbWeightKg !== null && !specs.some((s) => s.key === 'curb_weight_kg')) {
+      specs.push({
+        key: 'curb_weight_kg',
+        label: SPEC_LABELS.curb_weight_kg ?? 'Peso em ordem de marcha',
+        group: 'dimensoes',
+        value: String(base.curbWeightKg),
+        unit: 'kg',
+        fuel: null,
+        methodology: 'ficha_tecnica_montadora',
+        status: 'verified',
+        evidence: resolveEv(base.engineEvidenceId),
+      });
+    }
+
+    const bestPhoto =
+      photoRows.find((p) => p.versionId === base.id) ??
+      photoRows.find((p) => p.generationId === base.generationId) ??
+      photoRows[0] ??
+      null;
+
     const equipment: VehicleEquipmentItem[] = equipRows.map((e) => ({
       code: e.equipmentKey,
       name: e.label,
@@ -705,8 +805,8 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         pbevFuelLabel: primaryUrban?.fuel ?? primaryHighway?.fuel ?? null,
         coverageTier,
         verifiedSpecsCount,
-        photoUrl: photoRows[0]?.url ?? null,
-        photoAttribution: photoRows[0]?.authorAttribution ?? null,
+        photoUrl: bestPhoto?.url ?? null,
+        photoAttribution: bestPhoto?.authorAttribution ?? null,
         generationCode: base.generationCode,
         market: base.market,
         engineSummary: formatEngineSummary({

@@ -240,7 +240,7 @@ describe('VehicleDetailWorkspace', () => {
       'href',
       '/mercado?v=veh-corolla-2025',
     );
-    expect(screen.getByRole('link', { name: /Abrir no Comparador/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Comparar este veículo/i })).toHaveAttribute(
       'href',
       '/comparar?v=veh-corolla-2025',
     );
@@ -304,5 +304,78 @@ describe('VehicleDetailWorkspace', () => {
       'href',
       '/explorar',
     );
+  });
+
+  it('renders licensed photo with attribution and graceful error fallback, plus electric PBEV metrics (km/le, MJ/km, autonomia)', async () => {
+    const evFixture: VehicleDetailResponse = {
+      ...VEHICLE_DETAIL_FIXTURE,
+      data: {
+        ...VEHICLE_DETAIL_FIXTURE.data,
+        vehicle: {
+          ...VEHICLE_DETAIL_FIXTURE.data.vehicle,
+          id: 'veh-dolphin-2025',
+          manufacturer: 'BYD',
+          model: 'Dolphin',
+          versionName: 'GS 180EV',
+          fuelType: 'electric',
+          pbevUrbanKmL: '51.9',
+          pbevHighwayKmL: '43.5',
+          pbevEnergyMjKm: '0.42',
+          pbevFuelLabel: 'Elétrico',
+          photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/dolphin.jpg',
+          photoAttribution: 'Wikimedia Commons · CC BY-SA 4.0',
+        },
+        consumption: [
+          {
+            fuel: 'Elétrico',
+            cycle: 'urban',
+            value: '51.9',
+            unit: 'km/le',
+            methodology: 'PBEV 2026',
+            referenceYear: 2026,
+            pbeGradeCategory: 'A',
+            pbeGradeGeneral: 'A',
+            electricRangeKm: '291',
+            evidence: [PBEV_EVIDENCE],
+          },
+          {
+            fuel: 'Elétrico',
+            cycle: 'highway',
+            value: '43.5',
+            unit: 'km/le',
+            methodology: 'PBEV 2026',
+            referenceYear: 2026,
+            pbeGradeCategory: 'A',
+            pbeGradeGeneral: 'A',
+            electricRangeKm: '291',
+            evidence: [PBEV_EVIDENCE],
+          },
+        ],
+      },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(evFixture), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    renderDetail('veh-dolphin-2025');
+
+    const img = await screen.findByAltText(/BYD Dolphin GS 180EV/i);
+    expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(screen.getByText(/Wikimedia Commons · CC BY-SA 4\.0/)).toBeInTheDocument();
+
+    // Electric PBEV metrics rendered with km/le, MJ/km and range km
+    expect(screen.getByText('51,9 / 43,5')).toBeInTheDocument();
+    expect(screen.getByText('km/le')).toBeInTheDocument();
+    expect(screen.getByText(/0,42 MJ\/km/i)).toBeInTheDocument();
+    expect(screen.getByText(/Autonomia 291 km/i)).toBeInTheDocument();
+
+    // Image load failure falls back cleanly to editorial placeholder
+    fireEvent.error(img);
+    expect(screen.getByText('Foto licenciada indisponível')).toBeInTheDocument();
   });
 });

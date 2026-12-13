@@ -224,6 +224,16 @@ export function ExploreWorkspace() {
     });
   }
 
+  const coverageSummary = useMemo(() => {
+    let curated = 0;
+    let pbev = 0;
+    for (const item of items) {
+      if (item.coverageTier === 'curated_complete') curated += 1;
+      else if (item.coverageTier === 'fipe_pbev') pbev += 1;
+    }
+    return { curated, pbev };
+  }, [items]);
+
   const bodyPills = useMemo(() => {
     if (facets && facets.bodyTypes.length > 0) {
       return facets.bodyTypes;
@@ -246,7 +256,7 @@ export function ExploreWorkspace() {
               type="search"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Buscar por fabricante, modelo, versão, ano ou código FIPE (aceita sem acento)..."
+              placeholder="Buscar por fabricante, modelo, versão, ano ou código FIPE (ex.: Corolla 2026, Onix, 004519-5)..."
               aria-label="Pesquisar no catálogo de veículos"
               className="h-10 w-full rounded-[10px] border border-white/[0.1] bg-[#16191F] pl-10 pr-9 text-xs sm:text-[13px] text-[#F2F1F0] placeholder:text-[#8E939E] transition-colors duration-[150ms] focus:border-[#DC7387]/70 focus:outline-none"
             />
@@ -528,14 +538,28 @@ export function ExploreWorkspace() {
           <div className="flex flex-wrap items-center gap-2 text-[#A5A9B1]">
             {catalogQuery.isLoading ? (
               <span>Consultando catálogo...</span>
+            ) : catalogQuery.isError ? (
+              <span className="text-[#F27482]">Falha ao consultar o catálogo</span>
             ) : databaseState === 'ready' ? (
               <>
                 <span className="font-mono font-semibold text-[#F2F1F0] tabular-nums">
                   {formatIntegerPtBr(totalMatched)}
                 </span>
                 <span>
-                  {totalMatched === 1 ? 'versão encontrada' : 'versões encontradas'}
+                  {filters.onlyComplete
+                    ? totalMatched === 1
+                      ? 'versão com ficha técnica enriquecida'
+                      : 'versões com ficha técnica enriquecida'
+                    : totalMatched === 1
+                      ? 'versão no catálogo'
+                      : 'versões no catálogo'}
                 </span>
+                {!filters.onlyComplete && items.length > 0 ? (
+                  <Badge variant="outline" className="text-[10px]">
+                    Nesta página: {formatIntegerPtBr(coverageSummary.curated)} ficha verificada ·{' '}
+                    {formatIntegerPtBr(coverageSummary.pbev)} FIPE + PBEV
+                  </Badge>
+                ) : null}
                 {latestReferenceMonth ? (
                   <Badge variant="outline" className="font-mono text-[10px]">
                     FIPE ref. {latestReferenceMonth}

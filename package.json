@@ -23,6 +23,7 @@
     "db:verify": "tsx scripts/db/verify-connection.ts",
     "db:migrate": "tsx scripts/db/migrate.ts",
     "db:storage-audit": "tsx scripts/db/storage-audit.ts",
+    "db:seed-photos": "tsx scripts/db/seed-verified-photos.ts",
     "etl:run": "tsx scripts/db/run-etl.ts",
     "brand:logo": "tsx scripts/brand/prepare-logo-assets.ts",
     "homologate:fipex": "tsx scripts/homologation/check-fipex.ts",

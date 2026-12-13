@@ -19,6 +19,7 @@ export interface MatchableVehicle {
   versionName: string;
   modelYear: number | null;
   isZeroKm?: boolean;
+  allowZeroKmMatch?: boolean;
   fuelType: CanonicalFuelType;
   engineSignature?: EngineSignature;
   transmissionSignature?: TransmissionSignature;
@@ -40,26 +41,65 @@ export interface MatchDecision {
   evaluations: CandidateEvaluation[];
 }
 
+const TOKEN_SYNONYMS: Record<string, string> = {
+  tb: 'turbo',
+  tgdi: 'turbo',
+  hb: 'hatch',
+  hatchback: 'hatch',
+  nb: 'sedan',
+  sd: 'sedan',
+  sed: 'sedan',
+  seda: 'sedan',
+  prem: 'premium',
+  premiu: 'premium',
+  lt1: 'lt',
+  lt2: 'lt',
+  pr2: 'premier',
+  hev: 'hybrid',
+  hibrid: 'hybrid',
+  hibrido: 'hybrid',
+  hibrida: 'hybrid',
+  phev: 'hybrid',
+};
+
 const STOP_TOKENS = new Set([
   'flex',
+  'flexone',
+  'totalflex',
+  'bicombustivel',
   'gasolina',
+  'gas',
   'etanol',
   'alcool',
+  'alc',
   'diesel',
   'eletrico',
-  'hibrido',
+  'eletrica',
+  'ev',
+  'bev',
   'combustao',
+  '8v',
+  '12v',
+  '16v',
+  '20v',
+  '24v',
+  '32v',
   '4p',
   '2p',
   '5p',
   '3p',
   'aut',
-  'aut.',
   'mec',
-  'mec.',
   'manual',
   'automatico',
+  'automatica',
   'cvt',
+  'ecvt',
+  'at',
+  'mt',
+  'dct',
+  'dtc',
+  'dsg',
   'de',
   'do',
   'da',
@@ -67,12 +107,40 @@ const STOP_TOKENS = new Set([
   'p',
 ]);
 
-function tokenizeVersion(value: string): Set<string> {
-  const norm = normalizeSearchText(value)
+/**
+ * Normalizes Brazilian FIPE / PBEV version strings for textual similarity scoring only.
+ * Never strips engine/transmission tokens before `extractEngineSignature` / `extractTransmissionSignature`.
+ */
+export function tokenizeVersion(value: string): Set<string> {
+  const expanded = normalizeSearchText(value)
+    // Expand compact displacement + turbo/transmission codes before stripping punctuation
+    .replace(/\b([1-6]\.\d)t(?:b)?\b/g, '$1 turbo')
+    .replace(/\b10t(?:at|mt)?\b/g, '1.0 turbo')
+    .replace(/\b10(?:mt|at)\b/g, '1.0')
+    .replace(/\b12t(?:at|mt)?\b/g, '1.2 turbo')
+    .replace(/\b13t(?:at|mt)?\b/g, '1.3 turbo')
+    .replace(/\b14t(?:at|mt)?\b/g, '1.4 turbo')
+    .replace(/\b15t(?:at|mt)?\b/g, '1.5 turbo')
+    .replace(/\b20t(?:at|mt)?\b/g, '2.0 turbo')
+    .replace(/\bt200\b/g, '1.0 turbo')
+    .replace(/\bt270\b/g, '1.3 turbo')
+    .replace(/\bt-gdi\b/g, 'turbo')
+    .replace(/\b\d{2,3}ev\b/g, 'ev')
     .replace(/[^a-z0-9.]+/g, ' ')
+    // Strip abbreviation dots (e.g. "prem.", "premiu.", "aut.") while preserving decimal displacements ("1.0")
+    .replace(/(?<!\d)\.(?!\d)|(?<=\d)\.(?!\d)|(?<!\d)\.(?=\d)/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
-  const tokens = norm.split(/\s+/).filter((t) => t.length >= 2 && !STOP_TOKENS.has(t));
-  return new Set(tokens);
+
+  const out = new Set<string>();
+  for (const rawToken of expanded.split(' ')) {
+    if (!rawToken) continue;
+    const mapped = TOKEN_SYNONYMS[rawToken] ?? rawToken;
+    if (mapped.length < 2) continue;
+    if (STOP_TOKENS.has(mapped)) continue;
+    out.add(mapped);
+  }
+  return out;
 }
 
 function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
@@ -87,28 +155,47 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
 
 function areFuelsCompatible(a: CanonicalFuelType, b: CanonicalFuelType): boolean {
   if (a === b) return true;
-  // Never mix electric, diesel, ethanol, or plug-in hybrid with incompatible fuels
-  // Allow only FIPE 'gasoline' paired with 'hybrid' if NOT conflicting? No — strict safety:
-  // fuels must match canonically (plug_in_hybrid vs hybrid is also distinct!)
+  // Strict safety: never mix incompatible fuels (plug_in_hybrid vs hybrid is also distinct)
   return false;
 }
 
 function areTransmissionsConflicting(
   a: TransmissionSignature,
   b: TransmissionSignature,
+  fuelType: CanonicalFuelType,
 ): boolean {
   if (a.type === 'unknown' || b.type === 'unknown') return false;
   if (a.type === b.type) return false;
-  // In FIPE, CVT / DCT / Automated are frequently labeled simply "Aut."
   // Manual NEVER matches any automatic/CVT/DCT/automated/single_speed!
   if (a.type === 'manual' || b.type === 'manual') return true;
-  if (a.type === 'single_speed' || b.type === 'single_speed') return true;
+  // On 100% electric vehicles, FIPE often labels single-speed reducers as "Aut." while PBEV writes "A-1"
+  if (a.type === 'single_speed' || b.type === 'single_speed') {
+    const other = a.type === 'single_speed' ? b.type : a.type;
+    if (fuelType === 'electric' && other === 'automatic') {
+      return false;
+    }
+    return true;
+  }
   // CVT vs DCT or CVT vs Automated when both are explicitly named is conflicting
   const nonGenericAuto = new Set(['cvt', 'dct', 'automated']);
   if (nonGenericAuto.has(a.type) && nonGenericAuto.has(b.type) && a.type !== b.type) {
     return true;
   }
   return false;
+}
+
+function isSameVehicleZeroKmSibling(a: MatchableVehicle, b: MatchableVehicle): boolean {
+  if (Boolean(a.isZeroKm) === Boolean(b.isZeroKm)) return false;
+  if (a.fuelType !== b.fuelType) return false;
+  if (a.fipeCode && b.fipeCode && a.fipeCode === b.fipeCode) {
+    return true;
+  }
+  return (
+    normalizeManufacturerName(a.manufacturer).slug ===
+      normalizeManufacturerName(b.manufacturer).slug &&
+    normalizeSearchText(a.model) === normalizeSearchText(b.model) &&
+    normalizeSearchText(a.versionName) === normalizeSearchText(b.versionName)
+  );
 }
 
 function evaluatePair(source: MatchableVehicle, candidate: MatchableVehicle): CandidateEvaluation {
@@ -130,15 +217,28 @@ function evaluatePair(source: MatchableVehicle, candidate: MatchableVehicle): Ca
   }
   matchedSignals.push('manufacturer_match');
 
-  // 2. Model year conflict check (NEVER match distinct concrete model years)
+  // 2. Model year & zero-km check:
+  //    - Distinct concrete model years (e.g. 2025 vs 2026, 2027 vs 2026) are ALWAYS blocked.
+  //    - Current PBEV cycle year (e.g. 2026) MAY match FIPE 0 km (`isZeroKm: true`, `modelYear: null`).
   if (source.modelYear !== null && candidate.modelYear !== null) {
     if (source.modelYear !== candidate.modelYear) {
       blockReasons.push(`model_year_conflict:${source.modelYear}!=${candidate.modelYear}`);
     } else {
       matchedSignals.push('model_year_exact');
     }
+  } else if (Boolean(source.isZeroKm) && Boolean(candidate.isZeroKm)) {
+    matchedSignals.push('zero_km_exact');
   } else if (Boolean(source.isZeroKm) !== Boolean(candidate.isZeroKm)) {
-    blockReasons.push('zero_km_mismatch');
+    const concreteYear = source.modelYear ?? candidate.modelYear;
+    const explicitAllow = source.allowZeroKmMatch === true || candidate.allowZeroKmMatch === true;
+    const explicitDeny = source.allowZeroKmMatch === false || candidate.allowZeroKmMatch === false;
+    const currentCycleFloor = Math.min(2026, new Date().getUTCFullYear());
+
+    if (!explicitDeny && (explicitAllow || (concreteYear !== null && concreteYear >= currentCycleFloor))) {
+      matchedSignals.push('zero_km_current_cycle_match');
+    } else {
+      blockReasons.push('zero_km_mismatch');
+    }
   }
 
   // 3. Fuel compatibility check (NEVER mix incompatible fuels)
@@ -186,7 +286,7 @@ function evaluatePair(source: MatchableVehicle, candidate: MatchableVehicle): Ca
   const candTrans =
     candidate.transmissionSignature ?? extractTransmissionSignature(candidate.versionName);
 
-  if (areTransmissionsConflicting(srcTrans, candTrans)) {
+  if (areTransmissionsConflicting(srcTrans, candTrans, source.fuelType)) {
     blockReasons.push(`transmission_conflict:${srcTrans.type}!=${candTrans.type}`);
   } else if (srcTrans.type !== 'unknown' && srcTrans.type === candTrans.type) {
     matchedSignals.push(`transmission_exact:${srcTrans.type}`);
@@ -243,7 +343,11 @@ function evaluatePair(source: MatchableVehicle, candidate: MatchableVehicle): Ca
   let score = modelSim * 0.38 + versionSim * 0.42;
   if (matchedSignals.includes('engine_displacement_exact')) score += 0.1;
   if (matchedSignals.some((s) => s.startsWith('transmission_exact'))) score += 0.06;
-  if (matchedSignals.includes('model_year_exact')) score += 0.04;
+  if (matchedSignals.includes('model_year_exact') || matchedSignals.includes('zero_km_exact')) {
+    score += 0.04;
+  } else if (matchedSignals.includes('zero_km_current_cycle_match')) {
+    score += 0.03;
+  }
   score = Math.min(1, Math.round(score * 1000) / 1000);
 
   return {
@@ -266,6 +370,11 @@ export function matchVehicleRecord(
   source: MatchableVehicle,
   candidates: readonly MatchableVehicle[],
 ): MatchDecision {
+  const candidateByKey = new Map<string, MatchableVehicle>();
+  for (const cand of candidates) {
+    candidateByKey.set(cand.canonicalKey, cand);
+  }
+
   const evaluations = candidates.map((candidate) => evaluatePair(source, candidate));
   const viable = evaluations
     .filter((e) => !e.blocked && e.score > 0)
@@ -288,7 +397,14 @@ export function matchVehicleRecord(
   }
 
   const best = viable[0]!;
-  const runnerUp = viable[1] ?? null;
+  const bestCandidate = candidateByKey.get(best.candidateKey);
+  const runnerUp =
+    viable.slice(1).find((evalItem) => {
+      const ruCandidate = candidateByKey.get(evalItem.candidateKey);
+      if (!bestCandidate || !ruCandidate) return true;
+      // Same exact FIPE vehicle differing solely by current year vs 0 km is NOT a trim ambiguity tie
+      return !isSameVehicleZeroKmSibling(bestCandidate, ruCandidate);
+    }) ?? null;
   const margin = runnerUp ? best.score - runnerUp.score : 1;
 
   // Ambiguity tie guard: if two distinct candidates score almost identically, never auto-associate!

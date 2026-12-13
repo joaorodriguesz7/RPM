@@ -396,4 +396,26 @@ describe('MarketWorkspace', () => {
     unmount();
     expect(mockDispose).toHaveBeenCalledTimes(1);
   });
+
+  it('renders honest ErrorState with retry when catalog picker and rankings endpoints return HTTP 500', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Falha ao consultar mercado FIPE.',
+            requestId: 'req-mkt-500',
+          },
+        }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    renderMarket();
+
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    expect(alerts[0]).toHaveTextContent('Falha ao consultar mercado FIPE.');
+    expect(screen.getAllByRole('button', { name: /Tentar novamente/i }).length).toBeGreaterThan(0);
+  });
 });

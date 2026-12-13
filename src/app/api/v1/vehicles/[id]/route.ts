@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { sanitizeErrorMessage } from '@/infrastructure/db/env';
 import { getCatalogService } from '@/modules/catalog/application/catalog-service';
 import { DomainError, createApiErrorEnvelope } from '@/shared/errors';
 
@@ -32,6 +33,14 @@ export async function GET(
     });
   } catch (error: unknown) {
     if (error instanceof DomainError) {
+      if (error.status >= 500) {
+        console.error('[api/v1/vehicles/[id]]', {
+          requestId,
+          code: error.code,
+          status: error.status,
+          error: sanitizeErrorMessage(error),
+        });
+      }
       const safeMessage =
         error.status >= 500
           ? error.status === 503
@@ -54,6 +63,11 @@ export async function GET(
         },
       );
     }
+
+    console.error('[api/v1/vehicles/[id]]', {
+      requestId,
+      error: sanitizeErrorMessage(error),
+    });
 
     return NextResponse.json(
       createApiErrorEnvelope(

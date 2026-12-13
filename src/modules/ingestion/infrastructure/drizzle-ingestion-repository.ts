@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { createTransactionalDb, type TransactionalDatabaseClient } from '@/infrastructure/db/client';
 import {
   dataImports,
@@ -18,6 +18,7 @@ import {
   vehicleVersions,
 } from '@/infrastructure/db/schema';
 import type { Evidence } from '@/shared/provenance';
+import { matchVehicleRecord, type MatchableVehicle } from '../domain/matcher';
 import {
   buildCanonicalKey,
   normalizeManufacturerName,
@@ -26,6 +27,7 @@ import {
 } from '../domain/normalizer';
 import type {
   AtomicBatchPersistInput,
+  CanonicalFuelType,
   DataSourceRegistration,
   FinishImportRunInput,
   IngestionRepository,
@@ -377,12 +379,21 @@ export class DrizzleIngestionRepository implements IngestionRepository {
         };
 
         // 2. Persist Layer 1 FIPE catalog & monthly prices (deduped catalog + batched prices)
+        // Compute max reference month BEFORE creating zero-km versions so zero-km always uses the
+        // latest observed reference year (e.g. 2026) instead of the oldest historical point (e.g. 2024).
         let maxReferenceMonth: string | null = null;
+        const maxRefMonthByCanonicalKey = new Map<string, string>();
         for (const rec of input.fipeRecords) {
           if (!maxReferenceMonth || rec.referenceMonth > maxReferenceMonth) {
             maxReferenceMonth = rec.referenceMonth;
           }
+          const prev = maxRefMonthByCanonicalKey.get(rec.canonicalKey);
+          if (!prev || rec.referenceMonth > prev) {
+            maxRefMonthByCanonicalKey.set(rec.canonicalKey, rec.referenceMonth);
+          }
+        }
 
+        for (const rec of input.fipeRecords) {
           const evidenceId = await this.upsertEvidenceTx(
             tx,
             rec.evidence,
@@ -399,8 +410,19 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               rec.countryCode,
             );
             const modelId = await ensureModel(mfgId, rec.model, rec.modelSlug);
-            const versionYear = deriveYearForVersion(rec.modelYear, rec.referenceMonth);
-            const generationCode = `FIPE-${rec.fipeCode}`;
+            const latestMonthForVersion =
+              maxRefMonthByCanonicalKey.get(rec.canonicalKey) ??
+              maxReferenceMonth ??
+              rec.referenceMonth;
+            const versionYear = deriveYearForVersion(
+              rec.isZeroKm ? null : rec.modelYear,
+              latestMonthForVersion,
+            );
+            // Isolate zero-km under a dedicated generation code so zero-km (e.g. modelYear 2026)
+            // never violates vehicle_versions_identity_uq against concrete 2026 rows of the same fipeCode.
+            const generationCode = rec.isZeroKm
+              ? `FIPE-${rec.fipeCode}-0KM`
+              : `FIPE-${rec.fipeCode}`;
             const genId = await ensureGeneration(
               modelId,
               generationCode,
@@ -422,6 +444,8 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               .onConflictDoUpdate({
                 target: vehicleVersions.canonicalSlug,
                 set: {
+                  generationId: genId,
+                  modelYear: versionYear,
                   name: rec.versionName,
                   updatedAt: new Date(),
                 },
@@ -506,18 +530,68 @@ export class DrizzleIngestionRepository implements IngestionRepository {
         // 3. Persist Layer 2 exact PBEV matches
         for (const match of input.pbevMatches) {
           if (match.classification !== 'exact') continue;
-          let versionId = versionIdByCanonicalKey.get(match.targetCanonicalKey);
-          if (!versionId) {
+          let primaryVersionId = versionIdByCanonicalKey.get(match.targetCanonicalKey);
+          if (!primaryVersionId) {
             const existingVer = await tx
               .select({ id: vehicleVersions.id })
               .from(vehicleVersions)
               .where(eq(vehicleVersions.canonicalSlug, match.targetCanonicalKey))
               .limit(1);
-            versionId = existingVer[0]?.id;
+            primaryVersionId = existingVer[0]?.id;
           }
-          if (!versionId) continue;
+          if (!primaryVersionId) continue;
 
           const pbev = match.pbevRecord;
+          const targetVersionIds = new Set<string>([primaryVersionId]);
+
+          // Propagate current-cycle PBEV metrics between concrete cycleYear and 0 km siblings
+          // sharing the exact same (fipe_code, fuel_code) — never across distinct concrete years.
+          const primaryLinks = await tx
+            .select({
+              fipeCode: fipeVersionLinks.fipeCode,
+              fuelCode: fipeVersionLinks.fuelCode,
+              isZeroKm: fipeVersionLinks.isZeroKm,
+              modelYear: fipeVersionLinks.modelYear,
+            })
+            .from(fipeVersionLinks)
+            .where(
+              and(
+                eq(fipeVersionLinks.versionId, primaryVersionId),
+                eq(fipeVersionLinks.matchStatus, 'verified'),
+              ),
+            )
+            .orderBy(desc(fipeVersionLinks.confidence))
+            .limit(1);
+
+          const primaryLink = primaryLinks[0];
+          if (primaryLink && (primaryLink.isZeroKm || primaryLink.modelYear === pbev.cycleYear)) {
+            const siblingCondition = primaryLink.isZeroKm
+              ? and(
+                  eq(fipeVersionLinks.fipeCode, primaryLink.fipeCode),
+                  eq(fipeVersionLinks.fuelCode, primaryLink.fuelCode),
+                  eq(fipeVersionLinks.isZeroKm, false),
+                  eq(fipeVersionLinks.modelYear, pbev.cycleYear),
+                  eq(fipeVersionLinks.matchStatus, 'verified'),
+                )
+              : and(
+                  eq(fipeVersionLinks.fipeCode, primaryLink.fipeCode),
+                  eq(fipeVersionLinks.fuelCode, primaryLink.fuelCode),
+                  eq(fipeVersionLinks.isZeroKm, true),
+                  isNull(fipeVersionLinks.modelYear),
+                  eq(fipeVersionLinks.matchStatus, 'verified'),
+                );
+
+            const siblingLinks = await tx
+              .select({ versionId: fipeVersionLinks.versionId })
+              .from(fipeVersionLinks)
+              .where(siblingCondition)
+              .limit(2);
+
+            for (const sib of siblingLinks) {
+              targetVersionIds.add(sib.versionId);
+            }
+          }
+
           const evidenceId = await this.upsertEvidenceTx(
             tx,
             pbev.evidence,
@@ -538,7 +612,12 @@ export class DrizzleIngestionRepository implements IngestionRepository {
             { fuelType: 'ethanol', cycle: 'combined', value: pbev.ethanolCombinedKmL, unit: 'km/l' },
             { fuelType: 'gasoline', cycle: 'urban', value: pbev.gasolineUrbanKmL, unit: 'km/l' },
             { fuelType: 'gasoline', cycle: 'highway', value: pbev.gasolineHighwayKmL, unit: 'km/l' },
-            { fuelType: 'gasoline', cycle: 'combined', value: pbev.gasolineCombinedKmL, unit: 'km/l' },
+            {
+              fuelType: 'gasoline',
+              cycle: 'combined',
+              value: pbev.gasolineCombinedKmL,
+              unit: 'km/l',
+            },
             { fuelType: 'diesel', cycle: 'urban', value: pbev.dieselUrbanKmL, unit: 'km/l' },
             { fuelType: 'diesel', cycle: 'highway', value: pbev.dieselHighwayKmL, unit: 'km/l' },
             { fuelType: 'diesel', cycle: 'combined', value: pbev.dieselCombinedKmL, unit: 'km/l' },
@@ -549,38 +628,6 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               unit: 'kWh/100km',
             },
           ];
-
-          for (const item of consumptionPairs) {
-            if (!item.value) continue;
-            await tx
-              .insert(fuelConsumption)
-              .values({
-                versionId,
-                fuelType: item.fuelType,
-                cycle: item.cycle,
-                consumptionValue: item.value,
-                unit: item.unit,
-                methodology,
-                status: 'verified',
-                evidenceId,
-              })
-              .onConflictDoUpdate({
-                target: [
-                  fuelConsumption.versionId,
-                  fuelConsumption.fuelType,
-                  fuelConsumption.cycle,
-                  fuelConsumption.methodology,
-                ],
-                set: {
-                  consumptionValue: item.value,
-                  unit: item.unit,
-                  status: 'verified',
-                  evidenceId,
-                  updatedAt: new Date(),
-                },
-              });
-            insertedCount++;
-          }
 
           const pbevSpecs: Array<{
             key: string;
@@ -602,6 +649,20 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               valueNumeric: pbev.electricRangeKm,
               valueText: pbev.electricRangeKm,
               unit: 'km',
+            },
+            {
+              key: 'pbev_electric_urban_km_le',
+              group: 'consumo',
+              valueNumeric: pbev.electricUrbanKmLe,
+              valueText: pbev.electricUrbanKmLe,
+              unit: 'km/le',
+            },
+            {
+              key: 'pbev_electric_highway_km_le',
+              group: 'consumo',
+              valueNumeric: pbev.electricHighwayKmLe,
+              valueText: pbev.electricHighwayKmLe,
+              unit: 'km/le',
             },
             {
               key: 'pbev_co2_combined_g_km',
@@ -633,59 +694,93 @@ export class DrizzleIngestionRepository implements IngestionRepository {
             },
           ];
 
-          for (const spec of pbevSpecs) {
-            if (spec.valueNumeric === null && spec.valueText === null) continue;
-            await tx
-              .insert(vehicleSpecs)
-              .values({
-                versionId,
-                attributeKey: spec.key,
-                attributeGroup: spec.group,
-                valueNumeric: spec.valueNumeric,
-                valueText: spec.valueText,
-                unit: spec.unit,
-                status: 'verified',
-                methodology,
-                fuelContext: pbev.fuelType,
-                evidenceId,
-              })
-              .onConflictDoUpdate({
-                target: [
-                  vehicleSpecs.versionId,
-                  vehicleSpecs.attributeKey,
-                  vehicleSpecs.methodology,
-                  vehicleSpecs.fuelContext,
-                ],
-                set: {
+          for (const versionId of targetVersionIds) {
+            for (const item of consumptionPairs) {
+              if (!item.value) continue;
+              await tx
+                .insert(fuelConsumption)
+                .values({
+                  versionId,
+                  fuelType: item.fuelType,
+                  cycle: item.cycle,
+                  consumptionValue: item.value,
+                  unit: item.unit,
+                  methodology,
+                  status: 'verified',
+                  evidenceId,
+                })
+                .onConflictDoUpdate({
+                  target: [
+                    fuelConsumption.versionId,
+                    fuelConsumption.fuelType,
+                    fuelConsumption.cycle,
+                    fuelConsumption.methodology,
+                  ],
+                  set: {
+                    consumptionValue: item.value,
+                    unit: item.unit,
+                    status: 'verified',
+                    evidenceId,
+                    updatedAt: new Date(),
+                  },
+                });
+              insertedCount++;
+            }
+
+            for (const spec of pbevSpecs) {
+              if (spec.valueNumeric === null && spec.valueText === null) continue;
+              await tx
+                .insert(vehicleSpecs)
+                .values({
+                  versionId,
+                  attributeKey: spec.key,
+                  attributeGroup: spec.group,
                   valueNumeric: spec.valueNumeric,
                   valueText: spec.valueText,
                   unit: spec.unit,
                   status: 'verified',
+                  methodology,
+                  fuelContext: pbev.fuelType,
                   evidenceId,
-                  updatedAt: new Date(),
-                },
-              });
-          }
+                })
+                .onConflictDoUpdate({
+                  target: [
+                    vehicleSpecs.versionId,
+                    vehicleSpecs.attributeKey,
+                    vehicleSpecs.methodology,
+                    vehicleSpecs.fuelContext,
+                  ],
+                  set: {
+                    valueNumeric: spec.valueNumeric,
+                    valueText: spec.valueText,
+                    unit: spec.unit,
+                    status: 'verified',
+                    evidenceId,
+                    updatedAt: new Date(),
+                  },
+                });
+            }
 
-          if (pbev.hasAirConditioning !== null) {
-            await tx
-              .insert(vehicleEquipment)
-              .values({
-                versionId,
-                equipmentKey: 'air_conditioning',
-                equipmentGroup: 'conforto',
-                label: 'Ar-condicionado',
-                status: pbev.hasAirConditioning ? 'standard' : 'absent',
-                evidenceId,
-              })
-              .onConflictDoUpdate({
-                target: [vehicleEquipment.versionId, vehicleEquipment.equipmentKey],
-                set: {
+            if (pbev.hasAirConditioning !== null) {
+              await tx
+                .insert(vehicleEquipment)
+                .values({
+                  versionId,
+                  equipmentKey: 'air_conditioning',
+                  equipmentGroup: 'conforto',
+                  label: 'Ar-condicionado',
                   status: pbev.hasAirConditioning ? 'standard' : 'absent',
                   evidenceId,
-                  updatedAt: new Date(),
-                },
-              });
+                })
+                .onConflictDoUpdate({
+                  target: [vehicleEquipment.versionId, vehicleEquipment.equipmentKey],
+                  set: {
+                    status: pbev.hasAirConditioning ? 'standard' : 'absent',
+                    evidenceId,
+                    updatedAt: new Date(),
+                  },
+                });
+            }
           }
         }
 
@@ -785,34 +880,160 @@ export class DrizzleIngestionRepository implements IngestionRepository {
               fuelType: cur.fuelType,
             });
 
-          const verRes = await tx
-            .insert(vehicleVersions)
-            .values({
-              generationId: genId,
-              modelYear: cur.modelYear,
-              name: cur.versionName,
-              canonicalSlug: canonicalKey,
-              trim: cur.trim ?? null,
-              engineId,
-              transmissionId,
-              fuelType: toDbFuelType(cur.fuelType),
-              curbWeightKg: cur.curbWeightKg ?? null,
-              status: 'active',
-            })
-            .onConflictDoUpdate({
-              target: vehicleVersions.canonicalSlug,
-              set: {
+          // Before creating a standalone curated row, check if a verified FIPE-linked version
+          // already exists for (fipeCode, modelYear) or passes exact identity matching, so FIPE
+          // prices and curated specs stay united on the same canonical vehicle_versions row.
+          let matchedFipeVersion: { id: string; generationId: string } | null = null;
+
+          if (cur.fipeCode) {
+            const linkedRows = await tx
+              .select({
+                id: vehicleVersions.id,
+                generationId: vehicleVersions.generationId,
+              })
+              .from(fipeVersionLinks)
+              .innerJoin(vehicleVersions, eq(fipeVersionLinks.versionId, vehicleVersions.id))
+              .where(
+                and(
+                  eq(fipeVersionLinks.fipeCode, cur.fipeCode),
+                  eq(fipeVersionLinks.isZeroKm, false),
+                  eq(fipeVersionLinks.modelYear, cur.modelYear),
+                  eq(fipeVersionLinks.matchStatus, 'verified'),
+                  eq(vehicleVersions.status, 'active'),
+                ),
+              )
+              .orderBy(desc(fipeVersionLinks.confidence))
+              .limit(1);
+
+            matchedFipeVersion = linkedRows[0] ?? null;
+          }
+
+          if (!matchedFipeVersion) {
+            const candidateRows = await tx
+              .select({
+                id: vehicleVersions.id,
+                generationId: vehicleVersions.generationId,
+                canonicalSlug: vehicleVersions.canonicalSlug,
+                versionName: vehicleVersions.name,
+                modelName: vehicleModels.name,
+                manufacturerName: manufacturers.name,
+                fipeCode: fipeVersionLinks.fipeCode,
+                fuelCode: fipeVersionLinks.fuelCode,
+                modelYear: fipeVersionLinks.modelYear,
+              })
+              .from(fipeVersionLinks)
+              .innerJoin(vehicleVersions, eq(fipeVersionLinks.versionId, vehicleVersions.id))
+              .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
+              .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
+              .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
+              .where(
+                and(
+                  eq(manufacturers.slug, mfg.slug),
+                  eq(fipeVersionLinks.isZeroKm, false),
+                  eq(fipeVersionLinks.modelYear, cur.modelYear),
+                  eq(fipeVersionLinks.matchStatus, 'verified'),
+                  eq(vehicleVersions.status, 'active'),
+                ),
+              );
+
+            if (candidateRows.length > 0) {
+              const candidateMap = new Map<string, { id: string; generationId: string }>();
+              const matchables: MatchableVehicle[] = [];
+              for (const row of candidateRows) {
+                if (candidateMap.has(row.canonicalSlug)) continue;
+                candidateMap.set(row.canonicalSlug, {
+                  id: row.id,
+                  generationId: row.generationId,
+                });
+                matchables.push({
+                  canonicalKey: row.canonicalSlug,
+                  fipeCode: row.fipeCode,
+                  manufacturer: row.manufacturerName,
+                  model: row.modelName,
+                  versionName: row.versionName,
+                  modelYear: row.modelYear,
+                  isZeroKm: false,
+                  fuelType: row.fuelCode as CanonicalFuelType,
+                });
+              }
+
+              const decision = matchVehicleRecord(
+                {
+                  canonicalKey,
+                  fipeCode: cur.fipeCode ?? null,
+                  manufacturer: mfg.canonicalName,
+                  model: cur.model,
+                  versionName: cur.versionName,
+                  modelYear: cur.modelYear,
+                  isZeroKm: false,
+                  allowZeroKmMatch: false,
+                  fuelType: cur.fuelType,
+                },
+                matchables,
+              );
+
+              if (decision.classification === 'exact' && decision.matchedCandidateKey) {
+                matchedFipeVersion = candidateMap.get(decision.matchedCandidateKey) ?? null;
+              }
+            }
+          }
+
+          let versionId: string;
+          if (matchedFipeVersion) {
+            await tx
+              .update(vehicleVersions)
+              .set({
+                trim: cur.trim ?? sql`${vehicleVersions.trim}`,
+                engineId: engineId ?? sql`${vehicleVersions.engineId}`,
+                transmissionId: transmissionId ?? sql`${vehicleVersions.transmissionId}`,
+                curbWeightKg: cur.curbWeightKg ?? sql`${vehicleVersions.curbWeightKg}`,
+                updatedAt: new Date(),
+              })
+              .where(eq(vehicleVersions.id, matchedFipeVersion.id));
+
+            if (cur.bodyStyle) {
+              await tx
+                .update(vehicleGenerations)
+                .set({
+                  bodyStyle: sql`COALESCE(${vehicleGenerations.bodyStyle}, ${cur.bodyStyle})`,
+                  updatedAt: new Date(),
+                })
+                .where(eq(vehicleGenerations.id, matchedFipeVersion.generationId));
+            }
+
+            versionId = matchedFipeVersion.id;
+            versionIdByCanonicalKey.set(canonicalKey, versionId);
+            updatedCount++;
+          } else {
+            const verRes = await tx
+              .insert(vehicleVersions)
+              .values({
+                generationId: genId,
+                modelYear: cur.modelYear,
+                name: cur.versionName,
+                canonicalSlug: canonicalKey,
                 trim: cur.trim ?? null,
                 engineId,
                 transmissionId,
+                fuelType: toDbFuelType(cur.fuelType),
                 curbWeightKg: cur.curbWeightKg ?? null,
-                updatedAt: new Date(),
-              },
-            })
-            .returning({ id: vehicleVersions.id });
+                status: 'active',
+              })
+              .onConflictDoUpdate({
+                target: vehicleVersions.canonicalSlug,
+                set: {
+                  trim: cur.trim ?? null,
+                  engineId,
+                  transmissionId,
+                  curbWeightKg: cur.curbWeightKg ?? null,
+                  updatedAt: new Date(),
+                },
+              })
+              .returning({ id: vehicleVersions.id });
 
-          const versionId = verRes[0]!.id;
-          versionIdByCanonicalKey.set(canonicalKey, versionId);
+            versionId = verRes[0]!.id;
+            versionIdByCanonicalKey.set(canonicalKey, versionId);
+          }
 
           for (const spec of cur.specs) {
             const specEvidenceId = await this.upsertEvidenceTx(

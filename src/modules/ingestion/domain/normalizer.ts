@@ -220,7 +220,7 @@ export function normalizeFuelType(
     token === 'eletrica' ||
     /\bbev\b|\b100%\s*eletric/.test(combined) ||
     (propulsion.includes('eletric') && !propulsion.includes('hibrid')) ||
-    (token === 'e' && (propulsion.includes('eletric') || /\bev\b|eletric/.test(version)))
+    (token === 'e' && (propulsion.includes('eletric') || /\bev\b|\b\d{2,3}ev\b|eletric/.test(version)))
   ) {
     return 'electric';
   }
@@ -370,7 +370,7 @@ export function extractEngineSignature(
 ): EngineSignature {
   const norm = normalizeSearchText(text);
 
-  if (fuelHint === 'electric' || /\b100%\s*eletric|\bbev\b/.test(norm)) {
+  if (fuelHint === 'electric' || /\b100%\s*eletric|\bbev\b|\b\d{2,3}ev\b/.test(norm)) {
     return {
       displacementLiters: null,
       isTurbo: false,
@@ -380,16 +380,37 @@ export function extractEngineSignature(
     };
   }
 
-  const dispMatch = /(?:^|[^0-9.])([1-6]\.\d)(?:\s*(?:l|t|v|tsi|tfsi|tgdi|tb|turbo|flex|mpi|mpfi|16v|12v|8v|24v|\b)|-|\b)/i.exec(
+  const dispMatch = /(?:^|[^0-9.])([1-6]\.\d)(?:\s*(?:l|t|tb|v|tsi|tfsi|tgdi|turbo|flex|mpi|mpfi|16v|12v|8v|24v|\b)|-|\b)/i.exec(
     norm,
   );
-  const displacementLiters = dispMatch?.[1] ?? null;
+  let displacementLiters = dispMatch?.[1] ?? null;
+
+  // Recognize compact BR/GM PBEV engine codes (e.g. 10TAT -> 1.0 turbo, 10MT -> 1.0, 12TAT -> 1.2 turbo)
+  const compactCodeMatch = /\b(10|12|13|14|15|16|18|20)(t)?(at|mt)\b|\b(10|12|13|14|15|20)t\b/i.exec(
+    norm,
+  );
+  const compactDigits = compactCodeMatch?.[1] ?? compactCodeMatch?.[4] ?? null;
+  const compactHasTurbo = Boolean(compactCodeMatch?.[2] || compactCodeMatch?.[4]);
+
+  if (!displacementLiters && compactDigits) {
+    displacementLiters = `${compactDigits[0]}.${compactDigits[1]}`;
+  }
+  if (!displacementLiters) {
+    if (/\bt200\b|\b(?:170|200)\s*tsi\b/i.test(norm)) {
+      displacementLiters = '1.0';
+    } else if (/\bt270\b/i.test(norm)) {
+      displacementLiters = '1.3';
+    } else if (/\b250\s*tsi\b/i.test(norm)) {
+      displacementLiters = '1.4';
+    }
+  }
 
   const valvesMatch = /\b(8|12|16|20|24|32)v\b/i.exec(norm);
   const valves = valvesMatch?.[1] ? Number.parseInt(valvesMatch[1], 10) : null;
 
   const isTurbo =
-    /\bturbo\b|\btb\b|\btsi\b|\btfsi\b|\bt-?gdi\b|\bt200\b|\bt270\b|\becoboost\b|\bthp\b|\bbiturbo\b|\btce\b|\b\d\.\dt\b/i.test(
+    compactHasTurbo ||
+    /\bturbo\b|\bt\.?b\.?\b|\btsi\b|\btfsi\b|\bt-?gdi\b|\bt200\b|\bt270\b|\becoboost\b|\bthp\b|\bbiturbo\b|\btce\b|\b\d\.\dt(?:b)?\b/i.test(
       norm,
     );
 
@@ -431,7 +452,7 @@ export function extractTransmissionSignature(text: string | null | undefined): T
   }
 
   // Parse gear count patterns like M-5, A-6, DCT-7, CVT-7, 6M, 6 marchas
-  const codeGearMatch = /\b(?:m|a|at|mt|dct|cvt|amt|dsg)[- ]?(\d{1,2})\b/i.exec(norm);
+  const codeGearMatch = /\b(?:m|a|at|mt|dct|dtc|cvt|amt|dsg)[- ]?(\d{1,2})\b/i.exec(norm);
   const wordGearMatch = /\b(\d{1,2})\s*(?:marchas|vel|velocidades|m)\b/i.exec(norm);
   const gearsRaw = codeGearMatch?.[1] ?? wordGearMatch?.[1] ?? null;
   const gears = gearsRaw ? Number.parseInt(gearsRaw, 10) : null;
@@ -439,15 +460,21 @@ export function extractTransmissionSignature(text: string | null | undefined): T
   let type: TransmissionKind = 'unknown';
   if (/\be-?cvt\b|\bcvt\b|multidrive|xtronic/.test(norm)) {
     type = 'cvt';
-  } else if (/\bdct\b|\bdsg\b|powershift|s-?tronic|\bpdk\b/.test(norm)) {
+  } else if (/\bdct\b|\bdtc\b|\bdsg\b|powershift|s-?tronic|\bpdk\b/.test(norm)) {
     type = 'dct';
   } else if (/\bamt\b|dualogic|i-?motion|easytronic|automatizad/.test(norm)) {
     type = 'automated';
   } else if (/redutor|single[_ -]?speed|\ba-?1\b|^1$/.test(norm)) {
     type = 'single_speed';
-  } else if (/\baut\.?\b|automatic[oa]?|\bat\b|\ba-\d+\b|tiptronic|steptronic|\bdht\b/.test(norm)) {
+  } else if (
+    /\baut\.?\b|automatic[oa]?|\bat\b|\ba-\d+\b|tiptronic|steptronic|\bdht\b|\b(?:10|12|13|14|15|16|18|20)t?at\b/.test(
+      norm,
+    )
+  ) {
     type = 'automatic';
-  } else if (/\bmec\.?\b|\bmanual\b|\bmt\b|\bm-\d+\b/.test(norm)) {
+  } else if (
+    /\bmec\.?\b|\bmanual\b|\bmt\b|\bm-\d+\b|\b(?:10|12|13|14|15|16|18|20)t?mt\b/.test(norm)
+  ) {
     type = 'manual';
   }
 

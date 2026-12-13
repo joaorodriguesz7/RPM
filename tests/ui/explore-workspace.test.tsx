@@ -165,8 +165,8 @@ describe('ExploreWorkspace', () => {
             pbevFuelLabel: 'Gasolina',
             coverageTier: 'curated_complete',
             verifiedSpecsCount: 28,
-            photoUrl: null,
-            photoAttribution: null,
+            photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/corolla.jpg',
+            photoAttribution: 'Wikimedia Commons · CC BY-SA 4.0',
           },
           {
             id: 'veh-onix-0km',
@@ -260,6 +260,16 @@ describe('ExploreWorkspace', () => {
     renderExplore();
 
     expect(await screen.findByText('Corolla')).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText(
+        /Corolla 2026, Onix, 004519-5/i,
+      ),
+    ).toBeInTheDocument();
+    const img = screen.getByAltText('Toyota Corolla XEi 2.0 Direct Shift');
+    expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(screen.getByText(/Wikimedia Commons · CC BY-SA 4\.0/)).toBeInTheDocument();
+    expect(screen.getByText('versões no catálogo')).toBeInTheDocument();
     expect(screen.getByText('R$ 154.200,00')).toBeInTheDocument();
     expect(screen.getByText(/Urb\. 11,6 · Rod\. 14,1 km\/l/i)).toBeInTheDocument();
     expect(screen.getByText('Ficha verificada')).toBeInTheDocument();
@@ -333,6 +343,8 @@ describe('ExploreWorkspace', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Serviço temporariamente indisponível.');
     expect(alert).toHaveTextContent('req-err-99');
+    expect(screen.getByText('Falha ao consultar o catálogo')).toBeInTheDocument();
+    expect(screen.queryByText(/0 versões/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
     await waitFor(() => {

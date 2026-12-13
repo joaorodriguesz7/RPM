@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { CatalogListResponse } from '@/shared/api-contracts';
 import { AppShell } from '@/components/layout/app-shell';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -58,6 +59,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   mockPathname = '/';
 });
 
@@ -124,7 +126,59 @@ describe('AppShell', () => {
     expect(screen.queryByText('JP')).not.toBeInTheDocument();
   });
 
-  it('opens the accessible search dialog with Ctrl+K and Meta+K', () => {
+  it('opens the accessible search dialog with Ctrl+K and Meta+K and queries real catalog vehicles', async () => {
+    const catalogHit: CatalogListResponse = {
+      data: {
+        items: [
+          {
+            id: 'veh-corolla-2026',
+            canonicalKey: 'toyota:corolla:xei:2026:flex',
+            manufacturer: 'Toyota',
+            manufacturerSlug: 'toyota',
+            model: 'Corolla',
+            versionName: 'XEi 2.0 Direct Shift',
+            modelYear: 2026,
+            isZeroKm: false,
+            bodyType: 'Sedan',
+            fuelType: 'Flex',
+            fipeCode: '002111-3',
+            latestFipePriceBrl: '162500.00',
+            latestFipeReferenceMonth: '2026-12',
+            fipeStatus: 'verified',
+            pbevUrbanKmL: null,
+            pbevHighwayKmL: null,
+            pbevEnergyMjKm: null,
+            pbevFuelLabel: null,
+            coverageTier: 'curated_complete',
+            verifiedSpecsCount: 18,
+            photoUrl: null,
+            photoAttribution: null,
+          },
+        ],
+        facets: {
+          manufacturers: [],
+          bodyTypes: [],
+          fuels: [],
+          yearRange: { min: 2026, max: 2026 },
+        },
+        pagination: { limit: 6, nextCursor: null, totalMatched: 1 },
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-search-1',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-13T01:00:00.000Z',
+      },
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(catalogHit), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
     renderShell('/');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -132,12 +186,55 @@ describe('AppShell', () => {
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     const dialog = screen.getByRole('dialog');
     expect(dialog).toBeInTheDocument();
-    expect(within(dialog).getByLabelText('Pesquisar áreas do RPM')).toBeInTheDocument();
+    const input = within(dialog).getByLabelText('Pesquisar veículos ou áreas do RPM');
+    expect(input).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'Corolla' } });
+
+    const vehicleLink = await within(dialog).findByRole('link', { name: /Toyota Corolla/i });
+    expect(vehicleLink).toHaveAttribute('href', '/explorar/veh-corolla-2026');
+    expect(within(dialog).getByText('R$ 162.500,00')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/v1/catalog?q=Corolla&limit=6',
+        expect.objectContaining({ method: 'GET' }),
+      );
+    });
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Fechar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('shows honest error alert with retry when global Ctrl+K catalog search fails with HTTP 500', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Falha temporária na pesquisa.',
+            requestId: 'req-k-500',
+          },
+        }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    renderShell('/');
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const dialog = screen.getByRole('dialog');
+    const input = within(dialog).getByLabelText('Pesquisar veículos ou áreas do RPM');
+
+    fireEvent.change(input, { target: { value: 'Onix' } });
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('Falha temporária na pesquisa.');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Tentar novamente/i }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });

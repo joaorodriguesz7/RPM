@@ -1,9 +1,29 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Heart, Search, Settings, UserRound } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CarFront,
+  CheckCircle2,
+  Gauge,
+  Heart,
+  RefreshCw,
+  Search,
+  Settings,
+  Tag,
+  UserRound,
+  X,
+} from 'lucide-react';
+import type {
+  CatalogListResponse,
+  CatalogVehicleSummary,
+  CoverageTier,
+} from '@/shared/api-contracts';
+import { formatBrlDisplay } from '@/shared/money';
+import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,13 +33,46 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/components/ui/cn';
 import { BrandLogo } from './brand-logo';
 import { PRIMARY_NAV_ITEMS, isNavItemActive } from './navigation';
-import { SearchCommandDialog } from './search-command-dialog';
 
 type AccountModalTab = 'favorites' | 'settings' | 'visitor' | null;
+
+const COVERAGE_BADGE_META: Record<
+  CoverageTier,
+  { label: string; variant: 'verified' | 'ruby' | 'outline'; icon: typeof CheckCircle2 }
+> = {
+  curated_complete: { label: 'Ficha verificada', variant: 'verified', icon: CheckCircle2 },
+  fipe_pbev: { label: 'FIPE + PBEV', variant: 'ruby', icon: Gauge },
+  fipe_only: { label: 'FIPE', variant: 'outline', icon: Tag },
+};
+
+function formatVehicleYearTag(item: CatalogVehicleSummary): string {
+  if (item.isZeroKm) {
+    return item.modelYear ? `0 km · ${item.modelYear}` : '0 km';
+  }
+  return item.modelYear ? String(item.modelYear) : '';
+}
+
+interface GlobalSearchState {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  items: CatalogVehicleSummary[];
+  totalMatched: number;
+  databaseState: 'ready' | 'empty' | 'not_configured';
+  errorMessage: string | null;
+  requestId?: string;
+}
+
+const INITIAL_SEARCH_STATE: GlobalSearchState = {
+  status: 'idle',
+  items: [],
+  totalMatched: 0,
+  databaseState: 'ready',
+  errorMessage: null,
+};
 
 export interface AppShellProps {
   children: ReactNode;
@@ -28,6 +81,9 @@ export interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? '/';
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchRetryTick, setSearchRetryTick] = useState(0);
+  const [catalogSearch, setCatalogSearch] = useState<GlobalSearchState>(INITIAL_SEARCH_STATE);
   const [accountModal, setAccountModal] = useState<AccountModalTab>(null);
 
   useEffect(() => {
@@ -40,6 +96,87 @@ export function AppShell({ children }: AppShellProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  const trimmedQuery = searchQuery.trim();
+  const shouldQueryCatalog = searchOpen && trimmedQuery.length >= 2;
+
+  useEffect(() => {
+    if (!shouldQueryCatalog) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setCatalogSearch((prev) => ({
+        ...prev,
+        status: 'loading',
+        errorMessage: null,
+        requestId: undefined,
+      }));
+
+      const params = new URLSearchParams({
+        q: trimmedQuery,
+        limit: '6',
+      });
+
+      fetchApiJson<CatalogListResponse>(`/api/v1/catalog?${params.toString()}`, controller.signal)
+        .then((response) => {
+          if (controller.signal.aborted) return;
+          setCatalogSearch({
+            status: 'success',
+            items: response.data.items,
+            totalMatched: response.data.pagination.totalMatched,
+            databaseState: response.data.databaseState,
+            errorMessage: null,
+          });
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          const apiErr = err as ApiClientError | Error;
+          setCatalogSearch({
+            status: 'error',
+            items: [],
+            totalMatched: 0,
+            databaseState: 'ready',
+            errorMessage:
+              apiErr instanceof Error
+                ? apiErr.message
+                : 'Não foi possível consultar o catálogo agora.',
+            requestId: 'requestId' in apiErr ? apiErr.requestId : undefined,
+          });
+        });
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [shouldQueryCatalog, trimmedQuery, searchRetryTick]);
+
+  const filteredAreas = useMemo(() => {
+    const normalized = trimmedQuery
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '');
+
+    if (!normalized) return PRIMARY_NAV_ITEMS;
+
+    return PRIMARY_NAV_ITEMS.filter((item) => {
+      const hay = `${item.label} ${item.description}`
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '');
+      return hay.includes(normalized);
+    });
+  }, [trimmedQuery]);
+
+  function handleSearchOpenChange(nextOpen: boolean) {
+    setSearchOpen(nextOpen);
+    if (!nextOpen) {
+      setSearchQuery('');
+      setCatalogSearch(INITIAL_SEARCH_STATE);
+    }
+  }
 
   return (
     <div className="min-h-dvh bg-[#090A0C] text-[#F2F1F0] md:grid md:grid-cols-[72px_minmax(0,1fr)] lg:grid-cols-[224px_minmax(0,1fr)]">
@@ -249,8 +386,243 @@ export function AppShell({ children }: AppShellProps) {
         </main>
       </div>
 
-      {/* Global Search Dialog (⌘K / Ctrl+K) */}
-      <SearchCommandDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {/* Global Search Dialog (⌘K / Ctrl+K) connected to real /api/v1/catalog */}
+      <Dialog open={searchOpen} onOpenChange={handleSearchOpenChange}>
+        <DialogContent className="max-w-xl p-0 overflow-hidden" aria-describedby="rpm-search-desc">
+          <div className="border-b border-white/[0.08] p-4 sm:p-5">
+            <DialogHeader>
+              <DialogTitle>Pesquisa global</DialogTitle>
+              <DialogDescription id="rpm-search-desc">
+                Busque veículos reais por fabricante, modelo, versão, ano ou código FIPE, ou navegue
+                diretamente pelas áreas do RPM.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="relative mt-4">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#DC7387]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setSearchQuery(next);
+                  if (next.trim().length < 2) {
+                    setCatalogSearch(INITIAL_SEARCH_STATE);
+                  }
+                }}
+                placeholder="Buscar Corolla, Onix, 2026, 004519-5 ou ir para uma área..."
+                aria-label="Pesquisar veículos ou áreas do RPM"
+                autoFocus
+                className="h-11 w-full rounded-[11px] border border-white/[0.12] bg-[#14171C] pl-10 pr-9 text-sm text-[#F2F1F0] placeholder:text-[#969AA3] focus:border-[#DC7387]/65 focus:outline-none"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  aria-label="Limpar pesquisa"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setCatalogSearch(INITIAL_SEARCH_STATE);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-[#A5A9B1] hover:bg-white/[0.08] hover:text-[#F2F1F0] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="max-h-[420px] overflow-y-auto p-3 sm:p-4 space-y-4">
+            {/* Real Catalog Vehicle Results (>= 2 characters) */}
+            {shouldQueryCatalog ? (
+              <section aria-label="Veículos encontrados no catálogo" className="space-y-2">
+                <div className="flex items-center justify-between gap-2 px-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A5A9B1]">
+                    Veículos no catálogo
+                  </span>
+                  {catalogSearch.status === 'success' && catalogSearch.databaseState === 'ready' ? (
+                    <span className="font-mono text-[10px] text-[#969AA3]">
+                      {catalogSearch.totalMatched}{' '}
+                      {catalogSearch.totalMatched === 1 ? 'resultado' : 'resultados'}
+                    </span>
+                  ) : null}
+                </div>
+
+                {catalogSearch.status === 'loading' || catalogSearch.status === 'idle' ? (
+                  <div
+                    role="status"
+                    aria-label="Buscando veículos no catálogo"
+                    className="space-y-1.5 px-1"
+                  >
+                    <Skeleton className="h-12 w-full rounded-[10px]" />
+                    <Skeleton className="h-12 w-full rounded-[10px]" />
+                    <Skeleton className="h-12 w-full rounded-[10px]" />
+                  </div>
+                ) : catalogSearch.status === 'error' ? (
+                  <div
+                    role="alert"
+                    className="rounded-[12px] border border-[#F27482]/35 bg-[#1B1215] p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-xs font-medium text-[#F2F1F0]">
+                          Não foi possível consultar o catálogo
+                        </p>
+                        <p className="text-[11px] text-[#E4C7CC]">
+                          {catalogSearch.errorMessage}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="h-8 text-[11px]"
+                      onClick={() => setSearchRetryTick((tick) => tick + 1)}
+                    >
+                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      Tentar novamente
+                    </Button>
+                  </div>
+                ) : catalogSearch.databaseState !== 'ready' ? (
+                  <div className="rounded-[12px] border border-dashed border-white/[0.12] px-4 py-4 text-xs text-[#A5A9B1]">
+                    {catalogSearch.databaseState === 'not_configured'
+                      ? 'Banco PostgreSQL ainda não conectado neste ambiente.'
+                      : 'Catálogo aguardando publicação da carga FIPE + PBEV.'}
+                  </div>
+                ) : catalogSearch.items.length === 0 ? (
+                  <div className="rounded-[12px] border border-dashed border-white/[0.12] px-4 py-4 text-xs text-[#A5A9B1]">
+                    Nenhum veículo encontrado para &ldquo;{trimmedQuery}&rdquo;.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <ul className="space-y-1" role="list">
+                      {catalogSearch.items.map((item) => {
+                        const yearTag = formatVehicleYearTag(item);
+                        const coverageMeta = COVERAGE_BADGE_META[item.coverageTier];
+                        const CoverageIcon = coverageMeta.icon;
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              href={`/explorar/${encodeURIComponent(item.id)}`}
+                              onClick={() => handleSearchOpenChange(false)}
+                              className="group flex items-center gap-3 rounded-[11px] border border-transparent px-3 py-2.5 transition-colors duration-[150ms] hover:border-white/[0.1] hover:bg-white/[0.05]"
+                            >
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-white/[0.08] bg-[#171A20] text-[#DC7387]">
+                                <CarFront className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-[#F2F1F0]">
+                                  <span className="truncate">
+                                    {item.manufacturer} {item.model}
+                                  </span>
+                                  {yearTag ? (
+                                    <span className="font-mono text-[11px] text-[#A5A9B1]">
+                                      · {yearTag}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#A5A9B1]">
+                                  <span className="truncate max-w-[230px]">{item.versionName}</span>
+                                  {item.latestFipePriceBrl ? (
+                                    <span className="font-mono font-medium text-[#F2F1F0] tabular-nums">
+                                      {formatBrlDisplay(item.latestFipePriceBrl)}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </span>
+                              <Badge
+                                variant={coverageMeta.variant}
+                                className="hidden sm:inline-flex shrink-0 text-[10px]"
+                              >
+                                <CoverageIcon className="h-3 w-3" aria-hidden="true" />
+                                <span>{coverageMeta.label}</span>
+                              </Badge>
+                              <ArrowRight
+                                className="h-4 w-4 shrink-0 text-[#A5A9B1] transition-transform duration-[150ms] group-hover:translate-x-0.5 group-hover:text-[#F2F1F0]"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    {catalogSearch.totalMatched > catalogSearch.items.length ? (
+                      <Link
+                        href={`/explorar?q=${encodeURIComponent(trimmedQuery)}`}
+                        onClick={() => handleSearchOpenChange(false)}
+                        className="flex items-center justify-between rounded-[10px] border border-white/[0.08] bg-[#14171D] px-3 py-2 text-xs font-medium text-[#DC7387] transition-colors duration-[150ms] hover:border-[#DC7387]/40 hover:bg-[#191D24]"
+                      >
+                        <span>
+                          Ver todos os {catalogSearch.totalMatched} resultados em Explorar
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                  </div>
+                )}
+              </section>
+            ) : (
+              <p className="px-2 text-[11px] text-[#969AA3]">
+                Digite ao menos 2 caracteres para consultar o catálogo real por fabricante, modelo,
+                versão, ano ou código FIPE.
+              </p>
+            )}
+
+            {/* Primary Platform Routes */}
+            <section aria-label="Áreas da plataforma" className="space-y-2">
+              <div className="flex items-center justify-between px-2">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A5A9B1]">
+                  Áreas da plataforma
+                </span>
+                <Badge variant="outline">Catálogo ativo</Badge>
+              </div>
+
+              {filteredAreas.length > 0 ? (
+                <ul className="space-y-1" role="list">
+                  {filteredAreas.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <li key={item.id}>
+                        <Link
+                          href={item.href}
+                          onClick={() => handleSearchOpenChange(false)}
+                          className="group flex items-center gap-3 rounded-[11px] border border-transparent px-3 py-2.5 transition-colors duration-[150ms] hover:border-white/[0.1] hover:bg-white/[0.05]"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-white/[0.08] bg-[#171A20] text-[#DC7387]">
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] font-medium text-[#F2F1F0]">
+                              {item.label}
+                            </span>
+                            <span className="block truncate text-xs text-[#A5A9B1]">
+                              {item.description}
+                            </span>
+                          </span>
+                          <ArrowRight
+                            className="h-4 w-4 shrink-0 text-[#A5A9B1] transition-transform duration-[150ms] group-hover:translate-x-0.5 group-hover:text-[#F2F1F0]"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : !shouldQueryCatalog ? (
+                <div className="rounded-[12px] border border-dashed border-white/[0.12] px-4 py-5 text-center text-xs text-[#A5A9B1]">
+                  Nenhuma área corresponde a &ldquo;{trimmedQuery}&rdquo;.
+                </div>
+              ) : null}
+            </section>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Visitor / Favorites / Settings Honest Dialog */}
       <Dialog
@@ -272,8 +644,8 @@ export function AppShell({ children }: AppShellProps) {
               {accountModal === 'favorites'
                 ? 'Você está navegando como visitante sem conta autenticada.'
                 : accountModal === 'settings'
-                  ? 'Preferências pessoais e sincronização de conta serão ativadas na Fase 5.'
-                  : 'Consulta pública aberta sem login. Conta opcional para favoritos, simulações salvas e garagem entra na Fase 5.'}
+                  ? 'Preferências sincronizadas por conta são opcionais e ainda não estão habilitadas.'
+                  : 'Consulta pública aberta sem login: catálogo, comparador, mercado FIPE e simuladores operam sem cadastro.'}
             </DialogDescription>
           </DialogHeader>
 

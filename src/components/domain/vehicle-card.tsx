@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   CameraOff,
@@ -36,6 +36,7 @@ export interface VehicleCardData {
   fipeStatus?: DataStatus;
   pbevUrbanKmL?: string | null;
   pbevHighwayKmL?: string | null;
+  pbevEnergyMjKm?: string | null;
   pbevFuelLabel?: string | null;
   coverageTier?: CoverageTier;
   verifiedSpecsCount?: number;
@@ -62,6 +63,7 @@ export function mapCatalogSummaryToCardData(item: CatalogVehicleSummary): Vehicl
     fipeStatus: item.fipeStatus,
     pbevUrbanKmL: item.pbevUrbanKmL,
     pbevHighwayKmL: item.pbevHighwayKmL,
+    pbevEnergyMjKm: item.pbevEnergyMjKm,
     pbevFuelLabel: item.pbevFuelLabel,
     coverageTier: item.coverageTier,
     verifiedSpecsCount: item.verifiedSpecsCount,
@@ -82,6 +84,14 @@ const COVERAGE_BADGE_META: Record<
 
 function formatKmL(value: string): string {
   return value.replace('.', ',');
+}
+
+function isElectricFuelLabel(label: string | null | undefined, fuelType?: string): boolean {
+  const normalized = `${label ?? ''} ${fuelType ?? ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '');
+  return normalized.includes('eletric') || normalized.includes('electric');
 }
 
 export interface VehicleCardProps {
@@ -107,6 +117,9 @@ export function VehicleCard({
   onAddCompare,
   className,
 }: VehicleCardProps) {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const showPhoto = Boolean(vehicle.imageUrl && failedImageUrl !== vehicle.imageUrl);
+
   const formattedPrice = vehicle.fipePriceBrl ? formatBrlDisplay(vehicle.fipePriceBrl) : null;
   const resolvedDetailHref = detailHref ?? `/explorar/${encodeURIComponent(vehicle.id)}`;
   const resolvedMarketHref = marketHref ?? `/mercado?v=${encodeURIComponent(vehicle.id)}`;
@@ -122,7 +135,9 @@ export function VehicleCard({
 
   const coverageMeta = vehicle.coverageTier ? COVERAGE_BADGE_META[vehicle.coverageTier] : null;
   const CoverageIcon = coverageMeta?.icon;
-  const hasPbev = Boolean(vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL);
+  const hasPbevKm = Boolean(vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL);
+  const hasPbev = hasPbevKm || Boolean(vehicle.pbevEnergyMjKm);
+  const pbevUnit = isElectricFuelLabel(vehicle.pbevFuelLabel, vehicle.fuelType) ? 'km/le' : 'km/l';
 
   return (
     <Card
@@ -134,14 +149,15 @@ export function VehicleCard({
     >
       {/* Media frame: authorized photo or honest unavailable frame — NEVER a fake schematic SVG */}
       <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#14171D]">
-        {vehicle.imageUrl ? (
-          <Image
+        {showPhoto && vehicle.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             src={vehicle.imageUrl}
             alt={vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionLabel}`}
-            fill
-            unoptimized={!vehicle.imageUrl.startsWith('/')}
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className="object-cover transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setFailedImageUrl(vehicle.imageUrl ?? null)}
+            className="h-full w-full object-cover transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
           />
         ) : (
           <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-center">
@@ -279,18 +295,24 @@ export function VehicleCard({
               <span>PBEV{vehicle.pbevFuelLabel ? ` · ${vehicle.pbevFuelLabel}` : ''}</span>
             </span>
             <span className="font-mono text-[#E5E7EB] tabular-nums">
-              {vehicle.pbevUrbanKmL ? `Urb. ${formatKmL(vehicle.pbevUrbanKmL)}` : ''}
-              {vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL ? ' · ' : ''}
-              {vehicle.pbevHighwayKmL ? `Rod. ${formatKmL(vehicle.pbevHighwayKmL)}` : ''}
-              {' km/l'}
+              {hasPbevKm ? (
+                <>
+                  {vehicle.pbevUrbanKmL ? `Urb. ${formatKmL(vehicle.pbevUrbanKmL)}` : ''}
+                  {vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL ? ' · ' : ''}
+                  {vehicle.pbevHighwayKmL ? `Rod. ${formatKmL(vehicle.pbevHighwayKmL)}` : ''}
+                  {` ${pbevUnit}`}
+                </>
+              ) : vehicle.pbevEnergyMjKm ? (
+                `${formatKmL(vehicle.pbevEnergyMjKm)} MJ/km`
+              ) : null}
             </span>
           </div>
         ) : null}
       </div>
 
-      {vehicle.imageAttribution ? (
+      {showPhoto && vehicle.imageAttribution ? (
         <p className="text-[10px] text-[#969AA3] truncate" title={vehicle.imageAttribution}>
-          {vehicle.imageAttribution}
+          Foto: {vehicle.imageAttribution}
         </p>
       ) : null}
 

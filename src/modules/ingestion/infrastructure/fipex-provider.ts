@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { DomainError } from '@/shared/errors';
 import type { Evidence } from '@/shared/provenance';
+import { tokenizeVersion } from '../domain/matcher';
+import {
+  extractEngineSignature,
+  normalizeFuelType,
+  normalizeManufacturerName,
+} from '../domain/normalizer';
 import type {
+  CanonicalFuelType,
   DataSourceRegistration,
   FipeBatchPayload,
   FipeDataProvider,
@@ -40,28 +47,50 @@ const FipeXSearchResponseSchema = z.object({
   data: z.array(FipeXSearchLabelSchema),
 });
 
-const FipeXModelDetailSchema = z.object({
-  data: z.object({
-    id: z.string(),
-    name: z.string(),
-    slug: z.string().optional(),
-    make: z.object({ id: z.string(), name: z.string(), slug: z.string().optional() }),
-    type: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
-    year_fuels: z.array(
-      z.object({
-        model_year: z.number().int().nullable().optional(),
-        is_zero_km: z.boolean().optional(),
-        fuels: z.array(
-          z.object({
-            id: z.string(),
-            acronym: z.string(),
-            name: z.string(),
-          }),
-        ),
-      }),
-    ),
-  }),
+const FipeXModelsPageResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      slug: z.string().optional(),
+      type: z.object({ slug: z.string() }).optional(),
+    }),
+  ),
+  pagination: z
+    .object({
+      pages: z.number().int().min(1).optional(),
+    })
+    .optional(),
 });
+
+const FipeXYearFuelSchema = z.object({
+  model_year: z.number().int().nullable().optional(),
+  is_zero_km: z.boolean().optional(),
+  fuels: z.array(
+    z.object({
+      id: z.string(),
+      acronym: z.string(),
+      name: z.string(),
+    }),
+  ),
+});
+
+const FipeXModelDetailDataSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string().optional(),
+  make: z.object({ id: z.string(), name: z.string(), slug: z.string().optional() }),
+  type: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+  year_fuels: z.array(FipeXYearFuelSchema),
+});
+
+const FipeXModelDetailSchema = z.object({
+  data: FipeXModelDetailDataSchema,
+});
+
+type FipeXModelDetail = z.infer<typeof FipeXModelDetailDataSchema>;
+type FipeXYearFuel = z.infer<typeof FipeXYearFuelSchema>;
+type FipeXSearchLabel = z.infer<typeof FipeXSearchLabelSchema>;
 
 const FipeXLatestPriceItemSchema = z.object({
   price_cents: z.number().int().positive().nullable().optional(),
@@ -86,6 +115,10 @@ const FipeXLatestPriceItemSchema = z.object({
     .optional(),
 });
 
+const FipeXPriceEnvelopeSchema = z.object({
+  data: z.union([FipeXLatestPriceItemSchema, z.array(FipeXLatestPriceItemSchema)]),
+});
+
 const FipeXHistoryPointSchema = z.object({
   year: z.number().int().min(1980).max(2100),
   month: z.number().int().min(1).max(12),
@@ -97,7 +130,7 @@ const FipeXHistoryResponseSchema = z.object({
   data: z.array(FipeXHistoryPointSchema),
 });
 
-const DEFAULT_FAMILIES = [
+export const MATRIX10_FAMILIES = [
   'uno',
   'gol',
   'celta',
@@ -110,12 +143,93 @@ const DEFAULT_FAMILIES = [
   'dolphin',
 ] as const;
 
+/**
+ * Curated Brazilian automotive market preset (~58 popular families across ~16 major automakers).
+ * Covers the 10 mandatory homologation families plus high-volume hatches, sedans, SUVs, pickups,
+ * hybrids, EVs, and classic Brazilian used-market staples.
+ */
+export const BR_MARKET_FAMILIES = [
+  ...MATRIX10_FAMILIES,
+  'polo',
+  'virtus',
+  't-cross',
+  'nivus',
+  'saveiro',
+  'argo',
+  'mobi',
+  'cronos',
+  'pulse',
+  'fastback',
+  'toro',
+  'tracker',
+  'spin',
+  'montana',
+  's10',
+  'creta',
+  'kicks',
+  'versa',
+  'sentra',
+  'city',
+  'hr-v',
+  'fit',
+  'corolla cross',
+  'yaris',
+  'hilux',
+  'renegade',
+  'compass',
+  'kwid',
+  'kardian',
+  'duster',
+  'sandero',
+  '208',
+  '2008',
+  'c3',
+  'tiggo 5x',
+  'tiggo 7',
+  'tiggo 8',
+  'song plus',
+  'yuan plus',
+  'haval h6',
+  'ora 03',
+  'ranger',
+  'maverick',
+  'fiesta',
+  'ka',
+  'fox',
+  'palio',
+  'corsa',
+] as const;
+
+export type FipePresetName = 'matrix10' | 'br-market';
+
+export const FIPEX_PRESETS: Record<FipePresetName, readonly string[]> = {
+  matrix10: MATRIX10_FAMILIES,
+  'br-market': BR_MARKET_FAMILIES,
+};
+
+export interface CuratedFipeTarget {
+  fipeCode?: string | null;
+  manufacturer: string;
+  model: string;
+  versionName: string;
+  modelYear: number;
+  fuelType?: CanonicalFuelType;
+}
+
 export interface FipeXProviderConfig {
   baseUrl?: string;
   fetcher?: IngestionFetcher;
   minDelayMs?: number;
   timeoutMs?: number;
   retries?: number;
+  /** Number of most recent year_fuels entries per model (default: 4 -> zero-km + 2027 + 2026 + 2025). */
+  yearsPerModel?: number;
+  /** Specific curated entries to fetch matching FIPE models/years for real price enrichment. */
+  curatedTargets?: readonly CuratedFipeTarget[];
+  /** Optional progressive crawl of `/v1/models?limit=50&page=1..N` for incremental catalog scaling. */
+  allCarsPages?: number;
+  /** When true and `options.families` is omitted, skip default family preset (useful for pure `--all-cars-pages`). */
+  skipDefaultFamilies?: boolean;
 }
 
 function formatYearMonth(year: number, month: number): string {
@@ -143,11 +257,60 @@ function deriveModelFamilyName(fullModelName: string, searchFamily?: string): st
   if (searchFamily) {
     const trimmed = searchFamily.trim();
     if (trimmed.length > 0) {
-      return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+      return trimmed
+        .split(/\s+/)
+        .map((w) => (w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+        .join(' ');
     }
   }
   const firstToken = fullModelName.trim().split(/\s+/)[0];
   return firstToken || fullModelName.trim();
+}
+
+function tokenOverlapScore(queryText: string, candidateText: string): number {
+  const a = tokenizeVersion(queryText);
+  const b = tokenizeVersion(candidateText);
+  if (a.size === 0 || b.size === 0) return 0;
+  let shared = 0;
+  for (const tok of a) {
+    if (b.has(tok)) shared++;
+  }
+  return shared / Math.max(a.size, b.size);
+}
+
+function pickPreferredFuel(
+  yf: FipeXYearFuel,
+  preferredFuel?: CanonicalFuelType,
+  versionNameHint?: string,
+): FipeXYearFuel['fuels'][number] | null {
+  if (yf.fuels.length === 0) return null;
+  if (!preferredFuel || yf.fuels.length === 1) return yf.fuels[0] ?? null;
+
+  for (const fuel of yf.fuels) {
+    try {
+      const normalized = normalizeFuelType(fuel.name, { versionName: versionNameHint });
+      if (normalized === preferredFuel) return fuel;
+    } catch {
+      // Ignore unrecognized label and try next
+    }
+  }
+  return yf.fuels[0] ?? null;
+}
+
+function buildCuratedSearchQueries(target: CuratedFipeTarget): string[] {
+  const queries: string[] = [];
+  const cleanTokens = target.versionName
+    .replace(/[()]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  if (cleanTokens.length >= 2) {
+    queries.push(cleanTokens.slice(0, 3).join(' '));
+  }
+  if (cleanTokens.length >= 1) {
+    queries.push(cleanTokens.slice(0, 2).join(' '));
+  }
+  queries.push(target.model);
+  return [...new Set(queries.map((q) => q.trim()).filter((q) => q.length > 0))];
 }
 
 /**
@@ -172,13 +335,21 @@ export class FipeXProvider implements FipeDataProvider {
   private readonly minDelayMs: number;
   private readonly timeoutMs: number;
   private readonly retries: number;
+  private readonly yearsPerModel: number;
+  private readonly curatedTargets: readonly CuratedFipeTarget[];
+  private readonly allCarsPages: number;
+  private readonly skipDefaultFamilies: boolean;
 
   constructor(config: FipeXProviderConfig = {}) {
     this.baseUrl = (config.baseUrl ?? FIPEX_BASE_URL).replace(/\/+$/, '');
     this.fetcher = config.fetcher ?? safeIngestionFetch;
-    this.minDelayMs = config.minDelayMs ?? 300;
+    this.minDelayMs = config.minDelayMs ?? 150;
     this.timeoutMs = config.timeoutMs ?? 20_000;
     this.retries = config.retries ?? 3;
+    this.yearsPerModel = Math.max(1, Math.min(config.yearsPerModel ?? 4, 12));
+    this.curatedTargets = config.curatedTargets ?? [];
+    this.allCarsPages = Math.max(0, Math.min(config.allCarsPages ?? 0, 100));
+    this.skipDefaultFamilies = config.skipDefaultFamilies ?? false;
   }
 
   private async fetchJson<T>(
@@ -223,6 +394,135 @@ export class FipeXProvider implements FipeDataProvider {
     return { data: parsed.data, sha256: res.sha256, finalUrl: res.finalUrl };
   }
 
+  private async getModelDetailCached(
+    modelId: string,
+    cache: Map<string, FipeXModelDetail>,
+  ): Promise<FipeXModelDetail> {
+    const cached = cache.get(modelId);
+    if (cached) return cached;
+    const detailUrl = `${this.baseUrl}/models/${encodeURIComponent(modelId)}`;
+    const { data: detailEnvelope } = await this.fetchJson(detailUrl, FipeXModelDetailSchema);
+    cache.set(modelId, detailEnvelope.data);
+    return detailEnvelope.data;
+  }
+
+  private async searchLabelsCached(
+    query: string,
+    limit: number,
+    cache: Map<string, FipeXSearchLabel[]>,
+  ): Promise<FipeXSearchLabel[]> {
+    const cacheKey = `${query.toLowerCase()}|${limit}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return cached;
+    const searchUrl = `${this.baseUrl}/search/labels?type=model&q=${encodeURIComponent(query)}&limit=${limit}`;
+    const { data: searchRes } = await this.fetchJson(searchUrl, FipeXSearchResponseSchema);
+    cache.set(cacheKey, searchRes.data);
+    return searchRes.data;
+  }
+
+  private async fetchYearFuelHistory(params: {
+    detail: FipeXModelDetail;
+    yf: FipeXYearFuel;
+    fuel: FipeXYearFuel['fuels'][number];
+    familyHint?: string;
+    cutoffMonth: string | null;
+    processedYearKeys: Set<string>;
+    records: RawFipePriceRecord[];
+    warnings: string[];
+    expectedFipeCode?: string | null;
+  }): Promise<{ fetched: boolean; fipeCode: string | null }> {
+    const { detail, yf, fuel, familyHint, cutoffMonth, processedYearKeys, records, warnings } =
+      params;
+
+    const isZeroKm = Boolean(yf.is_zero_km) || yf.model_year == null || yf.model_year === 32000;
+    const yearParam = isZeroKm ? 'zero' : String(yf.model_year);
+    const yearKey = `${detail.id}|${fuel.id}|${yearParam}`;
+
+    if (processedYearKeys.has(yearKey)) {
+      return { fetched: false, fipeCode: null };
+    }
+
+    const priceUrl = `${this.baseUrl}/prices?model_id=${encodeURIComponent(detail.id)}&fuel_id=${encodeURIComponent(fuel.id)}&year=${encodeURIComponent(yearParam)}`;
+    const { data: latestEnvelope } = await this.fetchJson(priceUrl, FipeXPriceEnvelopeSchema);
+    const latestItem = Array.isArray(latestEnvelope.data)
+      ? latestEnvelope.data[0]
+      : latestEnvelope.data;
+
+    const fipeCode = latestItem?.fipe_code ?? latestItem?.model?.fipe_code ?? null;
+    if (!fipeCode) {
+      warnings.push(`Sem fipe_code para modelo ${detail.name} (${yearParam})`);
+      return { fetched: false, fipeCode: null };
+    }
+
+    if (params.expectedFipeCode && fipeCode !== params.expectedFipeCode) {
+      return { fetched: false, fipeCode };
+    }
+
+    processedYearKeys.add(yearKey);
+
+    const bodyType = latestItem?.body_type_name ?? null;
+    const historyUrl = `${this.baseUrl}/prices/history?model_id=${encodeURIComponent(detail.id)}&fuel_id=${encodeURIComponent(fuel.id)}&year=${encodeURIComponent(yearParam)}`;
+    const { data: historyEnvelope, sha256, finalUrl } = await this.fetchJson(
+      historyUrl,
+      FipeXHistoryResponseSchema,
+    );
+
+    const vehicleCategory = mapFipeXVehicleCategory(detail.type.slug);
+    const retrievedAt = new Date().toISOString();
+
+    for (const point of historyEnvelope.data) {
+      const refMonth = formatYearMonth(point.year, point.month);
+      if (cutoffMonth && refMonth < cutoffMonth) continue;
+
+      const priceCents = point.market_price_cents ?? point.price_cents ?? null;
+      if (!priceCents || priceCents <= 0) continue;
+
+      const evidence: Evidence = {
+        sourceId: this.providerId,
+        sourceName: this.sourceMetadata.name,
+        sourceTier: 'intermediary',
+        originalSourceId: 'fipe-official',
+        url: finalUrl,
+        licenseId: this.sourceMetadata.licenseId,
+        retrievedAt,
+        referencePeriod: refMonth,
+        methodology: 'Tabela FIPE mensal agregada via fipeX (centavos inteiros)',
+        market: 'BR',
+        contentHash: sha256,
+      };
+
+      records.push({
+        fipeCode,
+        manufacturer: detail.make.name,
+        model: deriveModelFamilyName(detail.name, familyHint),
+        versionName: detail.name,
+        modelYear: isZeroKm ? null : (yf.model_year ?? null),
+        isZeroKm,
+        fuel: fuel.name,
+        bodyType,
+        vehicleCategory,
+        referenceMonth: refMonth,
+        priceCents,
+        evidence,
+      });
+    }
+
+    return { fetched: true, fipeCode };
+  }
+
+  private selectRecentYearFuels(detail: FipeXModelDetail): FipeXYearFuel[] {
+    return [...detail.year_fuels]
+      .filter((yf) => yf.fuels.length > 0)
+      .sort((a, b) => {
+        const ay =
+          a.is_zero_km || a.model_year == null || a.model_year === 32000 ? 9999 : a.model_year;
+        const by =
+          b.is_zero_km || b.model_year == null || b.model_year === 32000 ? 9999 : b.model_year;
+        return by - ay;
+      })
+      .slice(0, this.yearsPerModel);
+  }
+
   async fetchReferencePeriods(): Promise<FipeReferencePeriod[]> {
     const periods: FipeReferencePeriod[] = [];
     let totalPages = 1;
@@ -246,8 +546,13 @@ export class FipeXProvider implements FipeDataProvider {
   }
 
   async fetchCatalogPrices(options: FipeFetchOptions): Promise<FipeBatchPayload> {
-    const families = options.families && options.families.length > 0 ? options.families : [...DEFAULT_FAMILIES];
-    const maxModelsPerFamily = Math.max(1, Math.min(options.maxModelsPerFamily ?? 3, 25));
+    const families =
+      options.families !== undefined
+        ? options.families
+        : this.skipDefaultFamilies
+          ? []
+          : [...BR_MARKET_FAMILIES];
+    const maxModelsPerFamily = Math.max(1, Math.min(options.maxModelsPerFamily ?? 3, 50));
     const windowMonths = Math.max(1, Math.min(options.windowMonths, 60));
 
     const periods = await this.fetchReferencePeriods();
@@ -259,95 +564,196 @@ export class FipeXProvider implements FipeDataProvider {
 
     const records: RawFipePriceRecord[] = [];
     const warnings: string[] = [];
+    const searchCache = new Map<string, FipeXSearchLabel[]>();
+    const modelDetailCache = new Map<string, FipeXModelDetail>();
+    const processedYearKeys = new Set<string>();
 
+    // 1. Family-driven ingestion (preset matrix10 | br-market | custom --families)
     for (const family of families) {
-      const searchUrl = `${this.baseUrl}/search/labels?type=model&q=${encodeURIComponent(family)}&limit=30`;
-      const { data: searchRes } = await this.fetchJson(searchUrl, FipeXSearchResponseSchema);
-      const selectedLabels = searchRes.data.slice(0, maxModelsPerFamily);
+      let labels: FipeXSearchLabel[];
+      try {
+        labels = await this.searchLabelsCached(family, 30, searchCache);
+      } catch (error: unknown) {
+        warnings.push(
+          `Falha ao buscar família "${family}" no fipeX: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        continue;
+      }
 
-      for (const label of selectedLabels) {
-        const detailUrl = `${this.baseUrl}/models/${encodeURIComponent(label.id)}`;
-        const { data: detailEnvelope } = await this.fetchJson(detailUrl, FipeXModelDetailSchema);
-        const detail = detailEnvelope.data;
+      let carsFetchedForFamily = 0;
+      const inspectLimit = Math.min(labels.length, Math.max(maxModelsPerFamily * 2, maxModelsPerFamily + 3));
+
+      for (let i = 0; i < inspectLimit && carsFetchedForFamily < maxModelsPerFamily; i++) {
+        const label = labels[i];
+        if (!label) continue;
+
+        let detail: FipeXModelDetail;
+        try {
+          detail = await this.getModelDetailCached(label.id, modelDetailCache);
+        } catch (error: unknown) {
+          warnings.push(
+            `Falha ao consultar detalhes do modelo ${label.name}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          continue;
+        }
+
         const vehicleCategory = mapFipeXVehicleCategory(detail.type.slug);
         if (vehicleCategory !== 'cars') continue;
 
-        // Inspect most recent non-zero-km year + zero-km if available
-        const sortedYearFuels = [...detail.year_fuels]
-          .filter((yf) => yf.fuels.length > 0)
-          .sort((a, b) => {
-            const ay = a.is_zero_km || a.model_year == null || a.model_year === 32000 ? 9999 : a.model_year;
-            const by = b.is_zero_km || b.model_year == null || b.model_year === 32000 ? 9999 : b.model_year;
-            return by - ay;
-          })
-          .slice(0, 2);
+        carsFetchedForFamily++;
+        const selectedYearFuels = this.selectRecentYearFuels(detail);
 
-        for (const yf of sortedYearFuels) {
+        for (const yf of selectedYearFuels) {
           const fuel = yf.fuels[0];
           if (!fuel) continue;
+          try {
+            await this.fetchYearFuelHistory({
+              detail,
+              yf,
+              fuel,
+              familyHint: family,
+              cutoffMonth,
+              processedYearKeys,
+              records,
+              warnings,
+            });
+          } catch (error: unknown) {
+            warnings.push(
+              `Falha ao obter histórico de ${detail.name} (${yf.is_zero_km ? 'zero' : String(yf.model_year)}): ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }
+      }
+    }
 
-          const isZeroKm = Boolean(yf.is_zero_km) || yf.model_year == null || yf.model_year === 32000;
-          const yearParam = isZeroKm ? 'zero' : String(yf.model_year);
+    // 2. Curated targets lookup (ensures curated Layer 3 vehicles also have real FIPE prices!)
+    for (const target of this.curatedTargets) {
+      try {
+        const targetMfgSlug = normalizeManufacturerName(target.manufacturer).slug;
+        const targetEngine = extractEngineSignature(
+          `${target.model} ${target.versionName}`,
+          target.fuelType,
+        );
+        const queries = buildCuratedSearchQueries(target);
+        const candidateLabelsMap = new Map<string, FipeXSearchLabel>();
 
-          const priceUrl = `${this.baseUrl}/prices?model_id=${encodeURIComponent(detail.id)}&fuel_id=${encodeURIComponent(fuel.id)}&year=${encodeURIComponent(yearParam)}`;
-          const priceSchema = z.object({
-            data: z.union([FipeXLatestPriceItemSchema, z.array(FipeXLatestPriceItemSchema)]),
-          });
-          const { data: latestEnvelope } = await this.fetchJson(priceUrl, priceSchema);
-          const latestItem = Array.isArray(latestEnvelope.data)
-            ? latestEnvelope.data[0]
-            : latestEnvelope.data;
+        for (const q of queries) {
+          const hits = await this.searchLabelsCached(q, 20, searchCache);
+          for (const h of hits) {
+            if (!candidateLabelsMap.has(h.id)) {
+              candidateLabelsMap.set(h.id, h);
+            }
+          }
+          if (candidateLabelsMap.size >= 15) break;
+        }
 
-          const fipeCode = latestItem?.fipe_code ?? latestItem?.model?.fipe_code;
-          if (!fipeCode) {
-            warnings.push(`Sem fipe_code para modelo ${detail.name} (${yearParam})`);
+        const rankedLabels = [...candidateLabelsMap.values()]
+          .map((lbl) => ({
+            label: lbl,
+            score: tokenOverlapScore(target.versionName, lbl.name),
+          }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6);
+
+        let matched = false;
+        for (const { label } of rankedLabels) {
+          const detail = await this.getModelDetailCached(label.id, modelDetailCache);
+          if (mapFipeXVehicleCategory(detail.type.slug) !== 'cars') continue;
+          if (normalizeManufacturerName(detail.make.name).slug !== targetMfgSlug) continue;
+
+          const detailEngine = extractEngineSignature(detail.name, target.fuelType);
+          if (targetEngine.isTurbo !== detailEngine.isTurbo) continue;
+          if (
+            targetEngine.displacementLiters &&
+            detailEngine.displacementLiters &&
+            targetEngine.displacementLiters !== detailEngine.displacementLiters
+          ) {
             continue;
           }
 
-          const bodyType = latestItem?.body_type_name ?? null;
-          const historyUrl = `${this.baseUrl}/prices/history?model_id=${encodeURIComponent(detail.id)}&fuel_id=${encodeURIComponent(fuel.id)}&year=${encodeURIComponent(yearParam)}`;
-          const { data: historyEnvelope, sha256, finalUrl } = await this.fetchJson(
-            historyUrl,
-            FipeXHistoryResponseSchema,
+          const yearEntry = detail.year_fuels.find(
+            (yf) => !yf.is_zero_km && yf.model_year === target.modelYear && yf.fuels.length > 0,
           );
+          if (!yearEntry) continue;
 
-          const retrievedAt = new Date().toISOString();
-          for (const point of historyEnvelope.data) {
-            const refMonth = formatYearMonth(point.year, point.month);
-            if (cutoffMonth && refMonth < cutoffMonth) continue;
+          const preferredFuel = pickPreferredFuel(yearEntry, target.fuelType, detail.name);
+          if (!preferredFuel) continue;
 
-            const priceCents = point.market_price_cents ?? point.price_cents ?? null;
-            if (!priceCents || priceCents <= 0) continue;
+          const result = await this.fetchYearFuelHistory({
+            detail,
+            yf: yearEntry,
+            fuel: preferredFuel,
+            familyHint: target.model,
+            cutoffMonth,
+            processedYearKeys,
+            records,
+            warnings,
+            expectedFipeCode: target.fipeCode ?? undefined,
+          });
 
-            const evidence: Evidence = {
-              sourceId: this.providerId,
-              sourceName: this.sourceMetadata.name,
-              sourceTier: 'intermediary',
-              originalSourceId: 'fipe-official',
-              url: finalUrl,
-              licenseId: this.sourceMetadata.licenseId,
-              retrievedAt,
-              referencePeriod: refMonth,
-              methodology: 'Tabela FIPE mensal agregada via fipeX (centavos inteiros)',
-              market: 'BR',
-              contentHash: sha256,
-            };
-
-            records.push({
-              fipeCode,
-              manufacturer: detail.make.name,
-              model: deriveModelFamilyName(detail.name, family),
-              versionName: detail.name,
-              modelYear: isZeroKm ? null : (yf.model_year ?? null),
-              isZeroKm,
-              fuel: fuel.name,
-              bodyType,
-              vehicleCategory,
-              referenceMonth: refMonth,
-              priceCents,
-              evidence,
-            });
+          if (result.fetched || (target.fipeCode && result.fipeCode === target.fipeCode)) {
+            matched = true;
+            break;
           }
+        }
+
+        if (!matched) {
+          warnings.push(
+            `Curated target sem correspondência FIPE direta no fipeX: ${target.manufacturer} ${target.versionName} (${target.modelYear}${target.fipeCode ? `, FIPE ${target.fipeCode}` : ''})`,
+          );
+        }
+      } catch (error: unknown) {
+        warnings.push(
+          `Erro ao buscar target curado ${target.versionName} (${target.modelYear}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    // 3. Optional progressive `/v1/models` pagination (`--all-cars-pages=N`) for incremental scaling
+    if (this.allCarsPages > 0) {
+      let totalRemotePages = this.allCarsPages;
+      for (let page = 1; page <= this.allCarsPages && page <= totalRemotePages; page++) {
+        try {
+          const modelsPageUrl = `${this.baseUrl}/models?limit=50&page=${page}`;
+          const { data: pageRes } = await this.fetchJson(
+            modelsPageUrl,
+            FipeXModelsPageResponseSchema,
+          );
+          if (pageRes.pagination?.pages) {
+            totalRemotePages = pageRes.pagination.pages;
+          }
+
+          for (const item of pageRes.data) {
+            if (item.type && mapFipeXVehicleCategory(item.type.slug) !== 'cars') continue;
+            const detail = await this.getModelDetailCached(item.id, modelDetailCache);
+            if (mapFipeXVehicleCategory(detail.type.slug) !== 'cars') continue;
+
+            const selectedYearFuels = this.selectRecentYearFuels(detail);
+            for (const yf of selectedYearFuels) {
+              const fuel = yf.fuels[0];
+              if (!fuel) continue;
+              try {
+                await this.fetchYearFuelHistory({
+                  detail,
+                  yf,
+                  fuel,
+                  cutoffMonth,
+                  processedYearKeys,
+                  records,
+                  warnings,
+                });
+              } catch (error: unknown) {
+                warnings.push(
+                  `Falha em /models page ${page} (${detail.name}): ${error instanceof Error ? error.message : String(error)}`,
+                );
+              }
+            }
+          }
+        } catch (error: unknown) {
+          warnings.push(
+            `Falha ao paginar /v1/models página ${page}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          break;
         }
       }
     }

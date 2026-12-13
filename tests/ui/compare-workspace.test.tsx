@@ -1,0 +1,586 @@
+// @vitest-environment jsdom
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type {
+  CatalogListResponse,
+  CompareVehicleColumnData,
+  CompareVehiclesResponse,
+} from '@/shared/api-contracts';
+import type { Evidence } from '@/shared/provenance';
+import { CompareWorkspace } from '@/components/domain/compare-workspace';
+
+const mockReplace = vi.fn();
+let mockSearchParams = new URLSearchParams();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: mockReplace }),
+  usePathname: () => '/comparar',
+  useSearchParams: () => mockSearchParams,
+}));
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  mockReplace.mockReset();
+  mockSearchParams = new URLSearchParams();
+});
+
+const SAMPLE_EVIDENCE: Evidence = {
+  sourceId: 'oem-br-test',
+  sourceName: 'Ficha Oficial Montadora BR',
+  sourceTier: 'primary',
+  url: 'https://www.toyota.com.br',
+  licenseId: 'factual-oem-specifications-br',
+  retrievedAt: '2026-12-12T10:00:00.000Z',
+};
+
+const COROLLA_COL: CompareVehicleColumnData = {
+  detail: {
+    vehicle: {
+      id: 'veh-corolla-2025',
+      canonicalKey: 'toyota:corolla:xei:2025:flex',
+      manufacturer: 'Toyota',
+      manufacturerSlug: 'toyota',
+      model: 'Corolla',
+      versionName: 'XEi 2.0 Direct Shift',
+      modelYear: 2025,
+      isZeroKm: false,
+      bodyType: 'Sedan',
+      fuelType: 'Flex',
+      fipeCode: '002111-3',
+      latestFipePriceBrl: '154200.00',
+      latestFipeReferenceMonth: '2026-12',
+      fipeStatus: 'verified',
+      pbevUrbanKmL: '11.6',
+      pbevHighwayKmL: '14.1',
+      pbevEnergyMjKm: '1.68',
+      pbevFuelLabel: 'Gasolina',
+      coverageTier: 'curated_complete',
+      verifiedSpecsCount: 16,
+      photoUrl: 'https://upload.wikimedia.org/wikipedia/commons/corolla.jpg',
+      photoAttribution: 'Wikimedia Commons · CC BY-SA 4.0',
+      generationCode: 'E210',
+      market: 'BR',
+      engineSummary: 'Dynamic Force 2.0 · 1987 cm³ · naturally_aspirated · 175 cv',
+      transmissionSummary: 'CVT 10 marchas',
+    },
+    specs: [
+      {
+        key: 'power_cv',
+        label: 'Potência máxima',
+        group: 'motor',
+        value: '175',
+        unit: 'cv',
+        fuel: 'Etanol',
+        methodology: 'ABNT NBR ISO 1585',
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        key: 'torque_nm',
+        label: 'Torque máximo',
+        group: 'motor',
+        value: '209',
+        unit: 'Nm',
+        fuel: 'Etanol',
+        methodology: null,
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        key: 'acceleration_0_100_s',
+        label: 'Aceleração 0–100 km/h',
+        group: 'desempenho',
+        value: '9.2',
+        unit: 's',
+        fuel: null,
+        methodology: null,
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        key: 'top_speed_kmh',
+        label: 'Velocidade máxima',
+        group: 'desempenho',
+        value: '205',
+        unit: 'km/h',
+        fuel: null,
+        methodology: null,
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        key: 'latin_ncap_rating',
+        label: 'Latin NCAP',
+        group: 'seguranca',
+        value: '5 estrelas',
+        unit: 'estrelas',
+        fuel: null,
+        methodology: 'Latin NCAP 2019',
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    equipment: [
+      {
+        code: 'esc',
+        name: 'Controle eletrônico de estabilidade (ESC)',
+        category: 'Segurança',
+        status: 'standard',
+        notes: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        code: 'airbags_7',
+        name: '7 airbags de série',
+        category: 'Segurança',
+        status: 'standard',
+        notes: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        code: 'air_conditioning',
+        name: 'Ar-condicionado',
+        category: 'Conforto',
+        status: 'standard',
+        notes: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        code: 'acc_safety',
+        name: 'Piloto automático adaptativo (ACC)',
+        category: 'Assistência',
+        status: 'standard',
+        notes: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    consumption: [
+      {
+        fuel: 'Gasolina',
+        cycle: 'urban',
+        value: '11.6',
+        unit: 'km/l',
+        methodology: 'PBEV 2026',
+        referenceYear: 2026,
+        pbeGradeCategory: 'A',
+        pbeGradeGeneral: 'B',
+        electricRangeKm: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        fuel: 'Gasolina',
+        cycle: 'highway',
+        value: '14.1',
+        unit: 'km/l',
+        methodology: 'PBEV 2026',
+        referenceYear: 2026,
+        pbeGradeCategory: 'A',
+        pbeGradeGeneral: 'B',
+        electricRangeKm: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    coverage: {
+      tier: 'curated_complete',
+      verifiedFields: 16,
+      unknownFields: 4,
+      totalTrackedFields: 20,
+      completenessPercent: 80,
+    },
+    provenanceSummary: [SAMPLE_EVIDENCE],
+  },
+  yoy12mVariationPercent: '-3.40',
+  weightToPowerKgPerCv: '8.03',
+  costPerCvBrl: '881.14',
+};
+
+const UNO_COL: CompareVehicleColumnData = {
+  detail: {
+    vehicle: {
+      id: 'veh-uno-2013',
+      canonicalKey: 'fiat:uno:mille:2013:flex',
+      manufacturer: 'Fiat',
+      manufacturerSlug: 'fiat',
+      model: 'Uno',
+      versionName: 'Mille Fire Economy 1.0',
+      modelYear: 2013,
+      isZeroKm: false,
+      bodyType: 'Hatch',
+      fuelType: 'Flex',
+      fipeCode: '001161-4',
+      latestFipePriceBrl: '27500.00',
+      latestFipeReferenceMonth: '2026-12',
+      fipeStatus: 'verified',
+      pbevUrbanKmL: null,
+      pbevHighwayKmL: null,
+      pbevEnergyMjKm: null,
+      pbevFuelLabel: null,
+      coverageTier: 'curated_complete',
+      verifiedSpecsCount: 10,
+      photoUrl: null,
+      photoAttribution: null,
+      generationCode: '146-Mille',
+      market: 'BR',
+      engineSummary: 'Fire 1.0 8V · 999 cm³ · naturally_aspirated · 66 cv',
+      transmissionSummary: 'MANUAL 5 marchas',
+    },
+    specs: [
+      {
+        key: 'power_cv',
+        label: 'Potência máxima',
+        group: 'motor',
+        value: '66',
+        unit: 'cv',
+        fuel: 'Etanol',
+        methodology: null,
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        key: 'torque_nm',
+        label: 'Torque máximo',
+        group: 'motor',
+        value: '90.22',
+        unit: 'Nm',
+        fuel: 'Etanol',
+        methodology: null,
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    equipment: [
+      {
+        code: 'esc',
+        name: 'Controle eletrônico de estabilidade (ESC)',
+        category: 'Segurança',
+        status: 'absent',
+        notes: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+      {
+        code: 'air_conditioning',
+        name: 'Ar-condicionado',
+        category: 'Conforto',
+        status: 'optional',
+        notes: null,
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    consumption: [],
+    coverage: {
+      tier: 'curated_complete',
+      verifiedFields: 10,
+      unknownFields: 10,
+      totalTrackedFields: 20,
+      completenessPercent: 50,
+    },
+    provenanceSummary: [SAMPLE_EVIDENCE],
+  },
+  yoy12mVariationPercent: '2.15',
+  weightToPowerKgPerCv: '12.58',
+  costPerCvBrl: '416.67',
+};
+
+const DOLPHIN_CATALOG_ITEM: CatalogListResponse = {
+  data: {
+    items: [
+      {
+        id: 'veh-dolphin-2025',
+        canonicalKey: 'byd:dolphin:gs:2025:electric',
+        manufacturer: 'BYD',
+        manufacturerSlug: 'byd',
+        model: 'Dolphin',
+        versionName: 'GS 180EV',
+        modelYear: 2025,
+        isZeroKm: false,
+        bodyType: 'Hatch',
+        fuelType: 'electric',
+        fipeCode: '095007-6',
+        latestFipePriceBrl: '149800.00',
+        latestFipeReferenceMonth: '2026-12',
+        fipeStatus: 'verified',
+        pbevUrbanKmL: '51.9',
+        pbevHighwayKmL: '43.5',
+        pbevEnergyMjKm: '0.42',
+        pbevFuelLabel: 'Elétrico',
+        coverageTier: 'fipe_pbev',
+        verifiedSpecsCount: 8,
+        photoUrl: null,
+        photoAttribution: null,
+      },
+    ],
+    facets: {
+      manufacturers: [{ name: 'BYD', slug: 'byd', count: 1 }],
+      bodyTypes: [{ name: 'Hatch', count: 1 }],
+      fuels: [{ name: 'electric', count: 1 }],
+      yearRange: { min: 2025, max: 2025 },
+    },
+    pagination: { limit: 8, nextCursor: null, totalMatched: 1 },
+    databaseState: 'ready',
+  },
+  meta: {
+    requestId: 'req-cat-dolphin',
+    latestReferenceMonth: '2026-12',
+    stale: false,
+    generatedAt: '2026-12-13T01:00:00.000Z',
+  },
+};
+
+const DOLPHIN_COL: CompareVehicleColumnData = {
+  detail: {
+    vehicle: {
+      ...DOLPHIN_CATALOG_ITEM.data.items[0]!,
+      generationCode: 'EA1',
+      market: 'BR',
+      engineSummary: 'Elétrico dianteiro · 95 cv',
+      transmissionSummary: 'Redução direta 1 marcha',
+    },
+    specs: [
+      {
+        key: 'pbev_electric_range_km',
+        label: 'Autonomia elétrica',
+        group: 'consumo',
+        value: '291',
+        unit: 'km',
+        fuel: null,
+        methodology: 'PBEV 2026',
+        status: 'verified',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    equipment: [],
+    consumption: [
+      {
+        fuel: 'Elétrico',
+        cycle: 'urban',
+        value: '51.9',
+        unit: 'km/le',
+        methodology: 'PBEV 2026',
+        referenceYear: 2026,
+        pbeGradeCategory: 'A',
+        pbeGradeGeneral: 'A',
+        electricRangeKm: '291',
+        evidence: [SAMPLE_EVIDENCE],
+      },
+    ],
+    coverage: {
+      tier: 'fipe_pbev',
+      verifiedFields: 8,
+      unknownFields: 12,
+      totalTrackedFields: 20,
+      completenessPercent: 40,
+    },
+    provenanceSummary: [SAMPLE_EVIDENCE],
+  },
+  yoy12mVariationPercent: null,
+  weightToPowerKgPerCv: null,
+  costPerCvBrl: '1576.84',
+};
+
+function renderCompare() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 0 } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <CompareWorkspace />
+    </QueryClientProvider>,
+  );
+}
+
+describe('CompareWorkspace', () => {
+  it('loads vehicles from URL (?v=...), populates all 5 tabs with real data, preserves Desconhecido, and filters real differences', async () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+
+    const compareResponse: CompareVehiclesResponse = {
+      data: {
+        vehicles: [COROLLA_COL, UNO_COL],
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-cmp-1',
+        latestReferenceMonth: '2026-12',
+        generatedAt: '2026-12-13T01:00:00.000Z',
+      },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(compareResponse), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    renderCompare();
+
+    // Resumo tab populated with real values
+    expect(await screen.findByText('8,03')).toBeInTheDocument();
+    expect(screen.getByText('12,58')).toBeInTheDocument();
+    expect(screen.getByText('16/20')).toBeInTheDocument();
+    expect(screen.getByText('10/20')).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 154.200,00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('R$ 27.500,00').length).toBeGreaterThan(0);
+
+    // Licensed photo on CompareHeader slot
+    const img = screen.getByAltText(/Toyota Corolla XEi 2\.0 Direct Shift/i);
+    expect(img).toHaveAttribute('loading', 'lazy');
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
+
+    // No obsolete Phase 3 strings
+    expect(screen.queryByText(/Fase 3/i)).not.toBeInTheDocument();
+
+    // Switch to Equipamentos tab: verifies ESC (De série vs Ausente), Ar-condicionado (De série vs Opcional),
+    // union item (ACC: De série vs Desconhecido), and all-unknown rows (Central multimídia -> Desconhecido)
+    const equipTab = screen.getByRole('tab', { name: /Equipamentos/i });
+    fireEvent.mouseDown(equipTab);
+    fireEvent.click(equipTab);
+
+    const equipRegion = await screen.findByRole('region', {
+      name: 'Comparação técnica — Equipamentos',
+    });
+    expect(within(equipRegion).getByText('Controle de estabilidade (ESC)')).toBeInTheDocument();
+    expect(within(equipRegion).getByText('Piloto automático adaptativo (ACC)')).toBeInTheDocument();
+    expect(within(equipRegion).getByText('Central multimídia')).toBeInTheDocument();
+    expect(within(equipRegion).getAllByText('Desconhecido').length).toBeGreaterThan(0);
+    expect(within(equipRegion).getByText('Ausente')).toBeInTheDocument();
+    expect(within(equipRegion).getByText('Opcional')).toBeInTheDocument();
+
+    // Toggle "Somente diferenças": keeps ESC & Ar-condicionado (confirmed differences), hides all-unknown Central multimídia!
+    const diffSwitch = screen.getByRole('switch', { name: 'Somente diferenças' });
+    fireEvent.click(diffSwitch);
+
+    expect(screen.getByText('Controle de estabilidade (ESC)')).toBeInTheDocument();
+    expect(screen.getByText('Ar-condicionado')).toBeInTheDocument();
+    expect(screen.queryByText('Central multimídia')).not.toBeInTheDocument();
+
+    // Turn off filter, switch to Custos tab and check YoY + simulator link
+    fireEvent.click(diffSwitch);
+    const custosTab = screen.getByRole('tab', { name: /Custos/i });
+    fireEvent.mouseDown(custosTab);
+    fireEvent.click(custosTab);
+
+    expect(await screen.findByText('-3,40%')).toBeInTheDocument();
+    expect(screen.getByText('+2,15%')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Simular financiamento e posse/i })).toHaveAttribute(
+      'href',
+      '/simuladores',
+    );
+  });
+
+  it('supports adding up to 4 slots, searching /api/v1/catalog, updating URL, and rendering EV PBEV metrics', async () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/catalog')) {
+        return new Response(JSON.stringify(DOLPHIN_CATALOG_ITEM), { status: 200 });
+      }
+      const vehicles = url.includes('veh-dolphin-2025')
+        ? [COROLLA_COL, UNO_COL, DOLPHIN_COL]
+        : [COROLLA_COL, UNO_COL];
+      return new Response(
+        JSON.stringify({
+          data: { vehicles, databaseState: 'ready' },
+          meta: {
+            requestId: 'req-cmp-3',
+            latestReferenceMonth: '2026-12',
+            generatedAt: '2026-12-13T01:00:00.000Z',
+          },
+        } satisfies CompareVehiclesResponse),
+        { status: 200 },
+      );
+    });
+
+    renderCompare();
+
+    expect(await screen.findByText('8,03')).toBeInTheDocument();
+
+    // Add 3rd slot
+    fireEvent.click(screen.getByRole('button', { name: /\+ Adicionar veículo/i }));
+    expect(screen.getAllByText('Veículo 3').length).toBeGreaterThanOrEqual(2);
+
+    // Open picker for 3rd slot and pick BYD Dolphin
+    const selectButtons = screen.getAllByRole('button', { name: /Selecionar veículo/i });
+    fireEvent.click(selectButtons[0]!);
+
+    const listbox = await screen.findByRole('listbox', {
+      name: /Resultados do catálogo para Veículo 3/i,
+    });
+    const dolphinOpt = await within(listbox).findByRole('option', { name: /BYD Dolphin/i });
+    fireEvent.click(dolphinOpt);
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith(
+        '/comparar?v=veh-corolla-2025&v=veh-uno-2013&v=veh-dolphin-2025',
+        { scroll: false },
+      );
+    });
+
+    // Switch to Consumo tab and verify electric km/le, MJ/km and range km
+    const consumoTab = await screen.findByRole('tab', { name: /Consumo/i });
+    fireEvent.mouseDown(consumoTab);
+    fireEvent.click(consumoTab);
+
+    expect(await screen.findByText('51,9')).toBeInTheDocument();
+    expect(screen.getByText('km/le')).toBeInTheDocument();
+    expect(screen.getByText('0,42')).toBeInTheDocument();
+    expect(screen.getByText('291')).toBeInTheDocument();
+  });
+
+  it('renders honest ErrorState with retry button when /api/v1/compare returns HTTP 500', async () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'Erro ao montar comparação técnica.',
+            requestId: 'req-cmp-500',
+          },
+        }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    renderCompare();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Erro ao montar comparação técnica.');
+    expect(alert).toHaveTextContent('req-cmp-500');
+
+    fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+});
