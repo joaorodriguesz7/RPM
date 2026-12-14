@@ -241,3 +241,17 @@
   - `pnpm run build`: **PASS** (`Next.js 16.5.1`).
   - **E2E local (`next start` + Chrome headless contra Neon `6c099a60`):** `584/584` registros preservados (`view=raw: 584`), `153` cards curados (`170` grupos comerciais, `12/12` modelos distintos na página 1); redução comprovada nos 8 modelos-chave (`Dolphin 13→4`, `Song Plus 12→3`, `Onix 14→3`, `Prisma 12→4`, `Civic 12→6` em 4 gerações, `Corolla 19→6`, `Gol 9→4`, `HB20 7→5`); troca interativa no card do Onix (`R$ 83.192,00` → `Automático R$ 86.670,00` → `2025 R$ 81.061,00`) e na ficha `/explorar/[id]` com `0` erros de console.
 - **Próximo passo:** aguardar autorização do usuário para `git commit` e `git push` para `origin/main` (publicação na Vercel) e execução da validação final no ambiente de produção (`https://rpm-sigma-lime.vercel.app/`).
+
+---
+
+## Checkpoint — Expansão e Saneamento do Acervo Fotográfico (Pós-Fase 3B / Catálogo Agrupado)
+
+- **Data / escopo / modo:** 2026-12-14 / Script reutilizável de importação fotográfica em lote multi-fonte (CarImages Rights HuggingFace + CarImages.org + Wikimedia Commons + TrustCar CarAPI + Openverse) com validação visual/licença, SHA-256 + dHash perceptual 64 bits, otimização WebP e persistência transacional na branch Neon de produção (`6c099a60`), preservando integralmente a Fase 3B (`584` versões, `583` com FIPE, `0` subagentes, `R$ 0`, sem avançar para a Fase 4).
+- **Arquivos criados/atualizados:** `scripts/media/photo-matcher.ts`, `scripts/media/import-vehicle-photos.ts`, `tests/unit/photo-matcher.test.ts`, `package.json` (`media:import-photos`).
+- **Execução em 2 etapas na branch de produção Neon (`6c099a60`):**
+  1. **Simulação (`--dry-run`):** `362` válidas preservadas, `222` sinalizadas, `211` validadas, `0` escrita em banco.
+  2. **Aplicação (`--apply`):** **`212`** novos vínculos validados gravados em transação (`124` `carimages_hf`, `75` `wikimedia_commons`, `13` `openverse`; `carapi.trustcar.info` indisponível por `ENOTFOUND`), **`202`** imagens otimizadas em WebP (`114.893 KB` → `19.830 KB`, `-82,7%`), `495` assets de versão isolados (`generation_id = NULL`), armazenamento Neon Free **`17,95 MB`** (`1,75%`).
+- **Métricas antes → depois (Neon `6c099a60`):**
+  - Cobertura: `584/584` (com `60` URLs cruzando gerações) → **`574/584` (`98,29%`)** 100% compatíveis com a geração + **`10`** versões antigas sem foto compatível limpas honestamente (`Ford Ka 2010–2013`, `Chevrolet Montana 2004/2010`, `Chevrolet S10 Blazer 2000–2002`).
+  - Duplicidades/variedade: `325` → **`428`** URLs distintas (`+31,7%`); média `1,80` → **`1,34`** usos/URL (`-25,6%`); URLs cruzando gerações (≥6 anos) `60` → **`0`** (`-100%`); cross-model `0`; URLs ≥5× `0`; máximo `4×`.
+- **Qualidade:** `pnpm run lint` (`0` erros), `pnpm run typecheck` (`0` erros), `pnpm test` (**`27/27` suítes, `128/128` testes PASS**); verificado ao vivo na API de produção `https://rpm-sigma-lime.vercel.app/`.
