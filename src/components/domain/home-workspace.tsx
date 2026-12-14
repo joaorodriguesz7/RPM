@@ -138,7 +138,7 @@ function QuickCompareSlotPicker({
     queryKey: ['home-quick-compare-search', debouncedQuery],
     enabled: open,
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: '6', sort: 'fipe_desc' });
+      const params = new URLSearchParams({ limit: '6', sort: 'relevance' });
       if (debouncedQuery) {
         params.set('q', debouncedQuery);
       }
@@ -400,7 +400,7 @@ export function HomeWorkspace() {
   const featuredCatalogQuery = useQuery<CatalogListResponse, ApiClientError>({
     queryKey: ['home-featured-catalog'],
     queryFn: ({ signal }) =>
-      fetchApiJson<CatalogListResponse>('/api/v1/catalog?limit=4&sort=fipe_desc', signal),
+      fetchApiJson<CatalogListResponse>('/api/v1/catalog?limit=4&sort=relevance&view=curated', signal),
   });
 
   const radarRankingsQuery = useQuery<MarketRankingsResponse, ApiClientError>({

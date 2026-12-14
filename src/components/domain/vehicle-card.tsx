@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   CameraOff,
@@ -8,11 +8,16 @@ import {
   Fuel,
   Gauge,
   Heart,
+  Layers,
   LineChart,
   Scale,
   Tag,
 } from 'lucide-react';
-import type { CatalogVehicleSummary, CoverageTier } from '@/shared/api-contracts';
+import type {
+  CatalogVariantOption,
+  CatalogVehicleSummary,
+  CoverageTier,
+} from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
 import type { DataStatus, Evidence } from '@/shared/provenance';
 import { Badge, Card } from '@/components/ui/card';
@@ -45,6 +50,16 @@ export interface VehicleCardData {
   imageAttribution?: string | null;
   specCoverageStatus?: DataStatus;
   evidence?: Evidence | null;
+  subModel?: string | null;
+  commercialTrim?: string | null;
+  generationLabel?: string | null;
+  transmissionLabel?: string | null;
+  transmissionCategory?: 'manual' | 'automatic' | null;
+  powertrainLabel?: string | null;
+  variants?: CatalogVariantOption[];
+  familyTotalGroups?: number;
+  familyTotalVersions?: number;
+  familyHiddenGroups?: number;
 }
 
 export function mapCatalogSummaryToCardData(item: CatalogVehicleSummary): VehicleCardData {
@@ -70,7 +85,81 @@ export function mapCatalogSummaryToCardData(item: CatalogVehicleSummary): Vehicl
     imageUrl: item.photoUrl,
     imageAlt: `${item.manufacturer} ${item.model} ${item.versionName}`,
     imageAttribution: item.photoAttribution,
+    subModel: item.subModel ?? null,
+    commercialTrim: item.commercialTrim ?? null,
+    generationLabel: item.generationLabel ?? null,
+    transmissionLabel: item.transmissionLabel ?? null,
+    transmissionCategory: item.transmissionCategory ?? null,
+    powertrainLabel: item.powertrainLabel ?? null,
+    variants: item.variants,
+    familyTotalGroups: item.familyTotalGroups,
+    familyTotalVersions: item.familyTotalVersions,
+    familyHiddenGroups: item.familyHiddenGroups,
   };
+}
+
+export function formatVariantYearKey(variant: Pick<CatalogVariantOption, 'isZeroKm' | 'modelYear'>): string {
+  if (variant.isZeroKm) return '0km';
+  return variant.modelYear !== null ? String(variant.modelYear) : 'nd';
+}
+
+export function formatVariantYearLabel(variant: Pick<CatalogVariantOption, 'isZeroKm' | 'modelYear'>): string {
+  if (variant.isZeroKm) return '0 km';
+  return variant.modelYear !== null ? String(variant.modelYear) : 'N/D';
+}
+
+/**
+ * Picks the exact real variant matching a user's Year / Transmission / Powertrain click
+ * without ever synthesizing nonexistent combinations or borrowing another year's price.
+ */
+export function selectMatchingVariant(
+  variants: readonly CatalogVariantOption[],
+  current: CatalogVariantOption,
+  change: {
+    yearKey?: string;
+    transmissionCategory?: 'manual' | 'automatic';
+    powertrainLabel?: string;
+  },
+): CatalogVariantOption {
+  const targetYear = change.yearKey ?? formatVariantYearKey(current);
+  const targetTx = change.transmissionCategory ?? current.transmissionCategory;
+  const targetPower = change.powertrainLabel ?? current.powertrainLabel;
+
+  // Must strictly satisfy the dimension the user actually clicked!
+  const constrained = variants.filter((v) => {
+    if (change.yearKey !== undefined && formatVariantYearKey(v) !== change.yearKey) return false;
+    if (
+      change.transmissionCategory !== undefined &&
+      v.transmissionCategory !== change.transmissionCategory
+    ) {
+      return false;
+    }
+    if (change.powertrainLabel !== undefined && v.powertrainLabel !== change.powertrainLabel) {
+      return false;
+    }
+    return true;
+  });
+
+  if (constrained.length === 0) return current;
+  if (constrained.length === 1) return constrained[0]!;
+
+  // Among valid matches for the clicked dimension, prefer preserving the other active selections,
+  // then prefer verified FIPE + richer coverage.
+  return [...constrained].sort((a, b) => {
+    let scoreA = 0;
+    let scoreB = 0;
+    if (formatVariantYearKey(a) === targetYear) scoreA += 40;
+    if (formatVariantYearKey(b) === targetYear) scoreB += 40;
+    if (targetTx && a.transmissionCategory === targetTx) scoreA += 30;
+    if (targetTx && b.transmissionCategory === targetTx) scoreB += 30;
+    if (targetPower && a.powertrainLabel === targetPower) scoreA += 25;
+    if (targetPower && b.powertrainLabel === targetPower) scoreB += 25;
+    if (a.latestFipePriceBrl !== null) scoreA += 10;
+    if (b.latestFipePriceBrl !== null) scoreB += 10;
+    if (a.coverageTier === 'curated_complete') scoreA += 5;
+    if (b.coverageTier === 'curated_complete') scoreB += 5;
+    return scoreB - scoreA;
+  })[0]!;
 }
 
 const COVERAGE_BADGE_META: Record<
@@ -103,6 +192,7 @@ export interface VehicleCardProps {
   onToggleFavorite?: (vehicleId: string) => void;
   onSelectDetail?: (vehicleId: string) => void;
   onAddCompare?: (vehicleId: string) => void;
+  onShowAllModelVersions?: (manufacturerSlugOrName: string, model: string) => void;
   className?: string;
 }
 
@@ -115,29 +205,122 @@ export function VehicleCard({
   onToggleFavorite,
   onSelectDetail,
   onAddCompare,
+  onShowAllModelVersions,
   className,
 }: VehicleCardProps) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
-  const showPhoto = Boolean(vehicle.imageUrl && failedImageUrl !== vehicle.imageUrl);
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(vehicle.id);
 
-  const formattedPrice = vehicle.fipePriceBrl ? formatBrlDisplay(vehicle.fipePriceBrl) : null;
-  const resolvedDetailHref = detailHref ?? `/explorar/${encodeURIComponent(vehicle.id)}`;
-  const resolvedMarketHref = marketHref ?? `/mercado?v=${encodeURIComponent(vehicle.id)}`;
-  const resolvedCompareHref = compareHref ?? `/comparar?v=${encodeURIComponent(vehicle.id)}`;
+  const variants = useMemo(() => vehicle.variants ?? [], [vehicle.variants]);
 
-  const yearBadgeText = vehicle.isZeroKm
-    ? vehicle.modelYear
-      ? `0 km · ${vehicle.modelYear}`
+  const activeVariant: CatalogVariantOption | null = useMemo(() => {
+    if (variants.length === 0) return null;
+    return (
+      variants.find((v) => v.id === selectedVariantId) ??
+      variants.find((v) => v.id === vehicle.id) ??
+      variants[0] ??
+      null
+    );
+  }, [variants, selectedVariantId, vehicle.id]);
+
+  // Extract genuinely distinct selectable options (never inventing missing dimensions)
+  const yearOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const v of variants) {
+      const key = formatVariantYearKey(v);
+      if (!seen.has(key)) {
+        seen.set(key, formatVariantYearLabel(v));
+      }
+    }
+    return Array.from(seen.entries()).map(([key, label]) => ({ key, label }));
+  }, [variants]);
+
+  const transmissionOptions = useMemo(() => {
+    const categories = new Map<'manual' | 'automatic', string>();
+    for (const v of variants) {
+      if (v.transmissionCategory && !categories.has(v.transmissionCategory)) {
+        categories.set(
+          v.transmissionCategory,
+          v.transmissionCategory === 'manual' ? 'Manual' : (v.transmissionLabel ?? 'Automático'),
+        );
+      }
+    }
+    // Only render transmission toggle when both Manual and Automático/CVT genuinely exist
+    if (!categories.has('manual') || !categories.has('automatic')) return [];
+    return [
+      { category: 'manual' as const, label: 'Manual' },
+      { category: 'automatic' as const, label: categories.get('automatic') ?? 'Automático' },
+    ];
+  }, [variants]);
+
+  const powertrainOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(
+        variants
+          .map((v) => v.powertrainLabel)
+          .filter((label): label is string => Boolean(label)),
+      ),
+    );
+    return unique.length > 1 ? unique : [];
+  }, [variants]);
+
+  const hasSelectors =
+    yearOptions.length > 1 || transmissionOptions.length > 1 || powertrainOptions.length > 1;
+
+  // Resolved active fields (strictly from activeVariant when grouped, or direct vehicle props)
+  const activeId = activeVariant?.id ?? vehicle.id;
+  const activeVersionLabel = activeVariant?.versionName ?? vehicle.versionLabel;
+  const activeModelYear = activeVariant ? activeVariant.modelYear : vehicle.modelYear;
+  const activeIsZeroKm = activeVariant ? activeVariant.isZeroKm : Boolean(vehicle.isZeroKm);
+  const activeFuelType = activeVariant?.fuelType ?? vehicle.fuelType;
+  const activeFipePriceBrl = activeVariant ? activeVariant.latestFipePriceBrl : vehicle.fipePriceBrl;
+  const activeFipeRefMonth = activeVariant
+    ? activeVariant.latestFipeReferenceMonth
+    : vehicle.fipeReferenceMonth;
+  const activeFipeStatus = activeVariant ? activeVariant.fipeStatus : vehicle.fipeStatus;
+  const activePbevUrban = activeVariant ? activeVariant.pbevUrbanKmL : vehicle.pbevUrbanKmL;
+  const activePbevHighway = activeVariant ? activeVariant.pbevHighwayKmL : vehicle.pbevHighwayKmL;
+  const activePbevEnergy = activeVariant ? activeVariant.pbevEnergyMjKm : vehicle.pbevEnergyMjKm;
+  const activePbevFuelLabel = activeVariant ? activeVariant.pbevFuelLabel : vehicle.pbevFuelLabel;
+  const activeCoverageTier = activeVariant?.coverageTier ?? vehicle.coverageTier;
+  const activeImageUrl = activeVariant ? activeVariant.photoUrl : vehicle.imageUrl;
+  const activeImageAttribution = activeVariant
+    ? activeVariant.photoAttribution
+    : vehicle.imageAttribution;
+  const activeTransmissionLabel =
+    activeVariant?.transmissionLabel ?? vehicle.transmissionLabel ?? null;
+  const activePowertrainLabel = activeVariant?.powertrainLabel ?? vehicle.powertrainLabel ?? null;
+
+  const showPhoto = Boolean(activeImageUrl && failedImageUrl !== activeImageUrl);
+  const formattedPrice = activeFipePriceBrl ? formatBrlDisplay(activeFipePriceBrl) : null;
+  const resolvedDetailHref = detailHref ?? `/explorar/${encodeURIComponent(activeId)}`;
+  const resolvedMarketHref = marketHref ?? `/mercado?v=${encodeURIComponent(activeId)}`;
+  const resolvedCompareHref = compareHref ?? `/comparar?v=${encodeURIComponent(activeId)}`;
+
+  const yearBadgeText = activeIsZeroKm
+    ? activeModelYear
+      ? `0 km · ${activeModelYear}`
       : '0 km'
-    : vehicle.modelYear
-      ? String(vehicle.modelYear)
+    : activeModelYear
+      ? String(activeModelYear)
       : null;
 
-  const coverageMeta = vehicle.coverageTier ? COVERAGE_BADGE_META[vehicle.coverageTier] : null;
+  const coverageMeta = activeCoverageTier ? COVERAGE_BADGE_META[activeCoverageTier] : null;
   const CoverageIcon = coverageMeta?.icon;
-  const hasPbevKm = Boolean(vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL);
-  const hasPbev = hasPbevKm || Boolean(vehicle.pbevEnergyMjKm);
-  const pbevUnit = isElectricFuelLabel(vehicle.pbevFuelLabel, vehicle.fuelType) ? 'km/le' : 'km/l';
+  const hasPbevKm = Boolean(activePbevUrban || activePbevHighway);
+  const hasPbev = hasPbevKm || Boolean(activePbevEnergy);
+  const pbevUnit = isElectricFuelLabel(activePbevFuelLabel, activeFuelType) ? 'km/le' : 'km/l';
+
+  const displayModelTitle = vehicle.subModel && vehicle.subModel !== vehicle.model
+    ? vehicle.subModel
+    : vehicle.model;
+  const displayTrimBadge =
+    vehicle.commercialTrim && vehicle.commercialTrim !== 'Versão padrão'
+      ? vehicle.commercialTrim
+      : null;
+
+  const activeYearKey = activeVariant ? formatVariantYearKey(activeVariant) : null;
+  const hiddenModelGroups = vehicle.familyHiddenGroups ?? 0;
 
   return (
     <Card
@@ -149,15 +332,17 @@ export function VehicleCard({
     >
       {/* Media frame: authorized photo or refined Ruby Studio editorial plaque */}
       <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] bg-[radial-gradient(ellipse_at_28%_18%,rgba(140,16,37,0.16),transparent_62%),linear-gradient(145deg,#141820,#0B0D11)]">
-        {showPhoto && vehicle.imageUrl ? (
+        {showPhoto && activeImageUrl ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={vehicle.imageUrl}
-              alt={vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionLabel}`}
+              src={activeImageUrl}
+              alt={
+                vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${activeVersionLabel}`
+              }
               loading="lazy"
               referrerPolicy="no-referrer"
-              onError={() => setFailedImageUrl(vehicle.imageUrl ?? null)}
+              onError={() => setFailedImageUrl(activeImageUrl ?? null)}
               className="h-full w-full object-cover transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
             />
             <div
@@ -188,7 +373,7 @@ export function VehicleCard({
           ) : null}
           {yearBadgeText ? (
             <Badge
-              variant={vehicle.isZeroKm ? 'ruby' : 'outline'}
+              variant={activeIsZeroKm ? 'ruby' : 'outline'}
               className="bg-[#090A0C]/85 font-mono text-[10px]"
             >
               {yearBadgeText}
@@ -208,11 +393,11 @@ export function VehicleCard({
         {onToggleFavorite ? (
           <button
             type="button"
-            onClick={() => onToggleFavorite(vehicle.id)}
+            onClick={() => onToggleFavorite(activeId)}
             aria-label={
               isFavorite
-                ? `Remover ${vehicle.manufacturer} ${vehicle.model} dos favoritos`
-                : `Adicionar ${vehicle.manufacturer} ${vehicle.model} aos favoritos`
+                ? `Remover ${vehicle.manufacturer} ${displayModelTitle} dos favoritos`
+                : `Adicionar ${vehicle.manufacturer} ${displayModelTitle} aos favoritos`
             }
             aria-pressed={isFavorite}
             className={cn(
@@ -235,37 +420,209 @@ export function VehicleCard({
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#A5A9B1]">
           <span>{vehicle.manufacturer}</span>
-          {vehicle.fuelType ? (
+          {vehicle.generationLabel ? (
             <>
               <span aria-hidden="true" className="text-[#4B505A]">
                 ·
               </span>
-              <span className="normal-case tracking-normal text-[#969AA3]">{vehicle.fuelType}</span>
+              <span className="normal-case tracking-normal text-[#969AA3]">
+                {vehicle.generationLabel}
+              </span>
+            </>
+          ) : activeFuelType ? (
+            <>
+              <span aria-hidden="true" className="text-[#4B505A]">
+                ·
+              </span>
+              <span className="normal-case tracking-normal text-[#969AA3]">{activeFuelType}</span>
             </>
           ) : null}
         </div>
-        <h3 className="font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.02em] text-[#F2F1F0]">
-          {onSelectDetail ? (
-            <button
-              type="button"
-              onClick={() => onSelectDetail(vehicle.id)}
-              className="text-left hover:text-[#DC7387] transition-colors duration-[150ms] cursor-pointer"
-            >
-              {vehicle.model}
-            </button>
-          ) : (
-            <Link
-              href={resolvedDetailHref}
-              className="hover:text-[#DC7387] transition-colors duration-[150ms]"
-            >
-              {vehicle.model}
-            </Link>
-          )}
-        </h3>
-        <p className="truncate text-xs text-[#A5A9B1]" title={vehicle.versionLabel}>
-          {vehicle.versionLabel}
+
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.02em] text-[#F2F1F0] min-w-0 truncate">
+            {onSelectDetail ? (
+              <button
+                type="button"
+                onClick={() => onSelectDetail(activeId)}
+                className="text-left hover:text-[#DC7387] transition-colors duration-[150ms] cursor-pointer"
+              >
+                {displayModelTitle}
+              </button>
+            ) : (
+              <Link
+                href={resolvedDetailHref}
+                className="hover:text-[#DC7387] transition-colors duration-[150ms]"
+              >
+                {displayModelTitle}
+              </Link>
+            )}
+          </h3>
+          {displayTrimBadge ? (
+            <span className="shrink-0 rounded-[6px] border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-medium text-[#D6D8DD]">
+              {displayTrimBadge}
+            </span>
+          ) : null}
+        </div>
+
+        <p className="truncate text-xs text-[#A5A9B1]" title={activeVersionLabel}>
+          {activeVersionLabel}
         </p>
+
+        {!hasSelectors && (activePowertrainLabel || activeTransmissionLabel) ? (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-[#969AA3]">
+            {activePowertrainLabel ? <span>{activePowertrainLabel}</span> : null}
+            {activePowertrainLabel && activeTransmissionLabel ? (
+              <span aria-hidden="true" className="text-[#4B505A]">
+                ·
+              </span>
+            ) : null}
+            {activeTransmissionLabel ? <span>{activeTransmissionLabel}</span> : null}
+          </div>
+        ) : null}
       </div>
+
+      {/* Inline Dynamic Variant Selectors (Year / Transmission / Powertrain) */}
+      {hasSelectors && activeVariant ? (
+        <div
+          className="rounded-[11px] border border-white/[0.07] bg-[#0C0E12] px-2.5 py-2 space-y-2"
+          aria-label={`Configurar ${vehicle.manufacturer} ${displayModelTitle}`}
+        >
+          {yearOptions.length > 1 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#8E939E] shrink-0">
+                Ano
+              </span>
+              {yearOptions.length <= 5 ? (
+                <div
+                  role="group"
+                  aria-label={`Selecionar ano de ${displayModelTitle}`}
+                  className="flex flex-wrap justify-end gap-1"
+                >
+                  {yearOptions.map((opt) => {
+                    const isActive = activeYearKey === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          const next = selectMatchingVariant(variants, activeVariant, {
+                            yearKey: opt.key,
+                          });
+                          setSelectedVariantId(next.id);
+                        }}
+                        className={cn(
+                          'rounded-[6px] border px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums transition-colors duration-[140ms] cursor-pointer',
+                          isActive
+                            ? 'border-[#D45368]/60 bg-[#8C1025]/30 text-[#F5D3DA] font-semibold'
+                            : 'border-white/[0.08] bg-[#14171D] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <select
+                  aria-label={`Selecionar ano de ${displayModelTitle}`}
+                  value={activeYearKey ?? ''}
+                  onChange={(event) => {
+                    const next = selectMatchingVariant(variants, activeVariant, {
+                      yearKey: event.target.value,
+                    });
+                    setSelectedVariantId(next.id);
+                  }}
+                  className="h-6 rounded-[6px] border border-white/[0.1] bg-[#14171D] px-2 font-mono text-[10.5px] text-[#F2F1F0] focus:border-[#DC7387]/70 focus:outline-none cursor-pointer"
+                >
+                  {yearOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key} className="bg-[#111316]">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          ) : null}
+
+          {transmissionOptions.length > 1 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#8E939E] shrink-0">
+                Câmbio
+              </span>
+              <div
+                role="group"
+                aria-label={`Selecionar câmbio de ${displayModelTitle}`}
+                className="flex flex-wrap justify-end gap-1"
+              >
+                {transmissionOptions.map((opt) => {
+                  const isActive = activeVariant.transmissionCategory === opt.category;
+                  return (
+                    <button
+                      key={opt.category}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        const next = selectMatchingVariant(variants, activeVariant, {
+                          transmissionCategory: opt.category,
+                        });
+                        setSelectedVariantId(next.id);
+                      }}
+                      className={cn(
+                        'rounded-[6px] border px-2 py-0.5 text-[10.5px] transition-colors duration-[140ms] cursor-pointer',
+                        isActive
+                          ? 'border-[#D45368]/60 bg-[#8C1025]/30 text-[#F5D3DA] font-medium'
+                          : 'border-white/[0.08] bg-[#14171D] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {powertrainOptions.length > 1 ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#8E939E] shrink-0">
+                Motor
+              </span>
+              <div
+                role="group"
+                aria-label={`Selecionar motorização de ${displayModelTitle}`}
+                className="flex flex-wrap justify-end gap-1"
+              >
+                {powertrainOptions.map((label) => {
+                  const isActive = activeVariant.powertrainLabel === label;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        const next = selectMatchingVariant(variants, activeVariant, {
+                          powertrainLabel: label,
+                        });
+                        setSelectedVariantId(next.id);
+                      }}
+                      className={cn(
+                        'rounded-[6px] border px-2 py-0.5 text-[10.5px] transition-colors duration-[140ms] cursor-pointer',
+                        isActive
+                          ? 'border-[#D45368]/60 bg-[#8C1025]/30 text-[#F5D3DA] font-medium'
+                          : 'border-white/[0.08] bg-[#14171D] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Solid Telemetry & FIPE Reference Strip */}
       <div className="rounded-[11px] border border-white/[0.07] bg-[#0E1014] px-3 py-2.5 space-y-2">
@@ -273,7 +630,7 @@ export function VehicleCard({
           <div className="min-w-0">
             <div className="text-[11px] text-[#969AA3]">
               Referência FIPE
-              {vehicle.fipeReferenceMonth ? ` · ${vehicle.fipeReferenceMonth}` : ''}
+              {activeFipeRefMonth ? ` · ${activeFipeRefMonth}` : ''}
             </div>
             <div
               className={cn(
@@ -295,7 +652,7 @@ export function VehicleCard({
             {vehicle.evidence ? (
               <ProvenancePopover
                 evidence={vehicle.evidence}
-                status={vehicle.specCoverageStatus ?? vehicle.fipeStatus}
+                status={vehicle.specCoverageStatus ?? activeFipeStatus}
                 triggerLabel={`Origem dos dados de ${vehicle.manufacturer} ${vehicle.model}`}
               />
             ) : null}
@@ -306,78 +663,93 @@ export function VehicleCard({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2 text-[11px]">
             <span className="inline-flex items-center gap-1 text-[#A5A9B1]">
               <Fuel className="h-3 w-3 text-[#DC7387]" aria-hidden="true" />
-              <span>PBEV{vehicle.pbevFuelLabel ? ` · ${vehicle.pbevFuelLabel}` : ''}</span>
+              <span>PBEV{activePbevFuelLabel ? ` · ${activePbevFuelLabel}` : ''}</span>
             </span>
             <span className="font-mono text-[#E5E7EB] tabular-nums">
               {hasPbevKm ? (
                 <>
-                  {vehicle.pbevUrbanKmL ? `Urb. ${formatKmL(vehicle.pbevUrbanKmL)}` : ''}
-                  {vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL ? ' · ' : ''}
-                  {vehicle.pbevHighwayKmL ? `Rod. ${formatKmL(vehicle.pbevHighwayKmL)}` : ''}
+                  {activePbevUrban ? `Urb. ${formatKmL(activePbevUrban)}` : ''}
+                  {activePbevUrban && activePbevHighway ? ' · ' : ''}
+                  {activePbevHighway ? `Rod. ${formatKmL(activePbevHighway)}` : ''}
                   {` ${pbevUnit}`}
                 </>
-              ) : vehicle.pbevEnergyMjKm ? (
-                `${formatKmL(vehicle.pbevEnergyMjKm)} MJ/km`
+              ) : activePbevEnergy ? (
+                `${formatKmL(activePbevEnergy)} MJ/km`
               ) : null}
             </span>
           </div>
         ) : null}
       </div>
 
-      {showPhoto && vehicle.imageAttribution ? (
-        <p className="text-[10px] text-[#969AA3] truncate" title={vehicle.imageAttribution}>
-          Foto: {vehicle.imageAttribution}
+      {showPhoto && activeImageAttribution ? (
+        <p className="text-[10px] text-[#969AA3] truncate" title={activeImageAttribution}>
+          Foto: {activeImageAttribution}
         </p>
       ) : null}
 
       {/* Actions */}
-      <div className="mt-auto flex items-center gap-2 pt-1">
-        {onSelectDetail ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="flex-1"
-            onClick={() => onSelectDetail(vehicle.id)}
-          >
-            Ver ficha técnica
-          </Button>
-        ) : (
-          <Link href={resolvedDetailHref} className="flex-1">
-            <Button variant="secondary" size="sm" className="w-full" tabIndex={-1}>
+      <div className="mt-auto space-y-2 pt-1">
+        <div className="flex items-center gap-2">
+          {onSelectDetail ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              onClick={() => onSelectDetail(activeId)}
+            >
               Ver ficha técnica
             </Button>
-          </Link>
-        )}
+          ) : (
+            <Link href={resolvedDetailHref} className="flex-1">
+              <Button variant="secondary" size="sm" className="w-full" tabIndex={-1}>
+                Ver ficha técnica
+              </Button>
+            </Link>
+          )}
 
-        <Link
-          href={resolvedMarketHref}
-          aria-label={`Ver histórico FIPE de ${vehicle.manufacturer} ${vehicle.model}`}
-          title="Histórico FIPE"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#A5A9B1] transition-colors duration-[170ms] hover:border-white/[0.18] hover:bg-white/[0.09] hover:text-[#F2F1F0]"
-        >
-          <LineChart className="h-4 w-4" aria-hidden="true" />
-        </Link>
-
-        {onAddCompare ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9"
-            aria-label={`Comparar ${vehicle.manufacturer} ${vehicle.model}`}
-            onClick={() => onAddCompare(vehicle.id)}
-          >
-            <Scale className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        ) : (
           <Link
-            href={resolvedCompareHref}
-            aria-label={`Comparar ${vehicle.manufacturer} ${vehicle.model}`}
-            title="Abrir no Comparador"
+            href={resolvedMarketHref}
+            aria-label={`Ver histórico FIPE de ${vehicle.manufacturer} ${displayModelTitle}`}
+            title="Histórico FIPE"
             className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#A5A9B1] transition-colors duration-[170ms] hover:border-white/[0.18] hover:bg-white/[0.09] hover:text-[#F2F1F0]"
           >
-            <Scale className="h-4 w-4" aria-hidden="true" />
+            <LineChart className="h-4 w-4" aria-hidden="true" />
           </Link>
-        )}
+
+          {onAddCompare ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              aria-label={`Comparar ${vehicle.manufacturer} ${displayModelTitle}`}
+              onClick={() => onAddCompare(activeId)}
+            >
+              <Scale className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : (
+            <Link
+              href={resolvedCompareHref}
+              aria-label={`Comparar ${vehicle.manufacturer} ${displayModelTitle}`}
+              title="Abrir no Comparador"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-white/[0.04] text-[#A5A9B1] transition-colors duration-[170ms] hover:border-white/[0.18] hover:bg-white/[0.09] hover:text-[#F2F1F0]"
+            >
+              <Scale className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+
+        {hiddenModelGroups > 0 && onShowAllModelVersions ? (
+          <button
+            type="button"
+            onClick={() => onShowAllModelVersions(vehicle.manufacturer, vehicle.model)}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-[8px] py-1 text-[11px] font-medium text-[#969AA3] transition-colors duration-[150ms] hover:bg-white/[0.03] hover:text-[#DC7387] cursor-pointer"
+          >
+            <Layers className="h-3 w-3" aria-hidden="true" />
+            <span>
+              Ver todas as versões de {vehicle.model} (+{hiddenModelGroups})
+            </span>
+          </button>
+        ) : null}
       </div>
     </Card>
   );

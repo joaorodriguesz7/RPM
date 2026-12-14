@@ -351,4 +351,126 @@ describe('ExploreWorkspace', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
   });
+
+  it('switches year and transmission dynamically inside VehicleCard and supports toggling Ver todas as versões', async () => {
+    const groupedPage = makeCatalogResponse({
+      items: [
+        {
+          id: 'onix-lt-mec-25',
+          canonicalKey: 'chevrolet::onix::lt-mec::2025::flex',
+          manufacturer: 'Chevrolet',
+          manufacturerSlug: 'chevrolet',
+          model: 'Onix',
+          subModel: 'Onix',
+          commercialTrim: 'Hatch LT',
+          generationLabel: '2ª geração (2020+)',
+          versionName: 'ONIX HATCH LT 1.0 12V TB Flex 5p Mec.',
+          modelYear: 2025,
+          isZeroKm: false,
+          bodyType: 'Hatch',
+          fuelType: 'flex',
+          fipeCode: '004512-8',
+          latestFipePriceBrl: '81650.00',
+          latestFipeReferenceMonth: '2026-12',
+          fipeStatus: 'verified',
+          pbevUrbanKmL: null,
+          pbevHighwayKmL: null,
+          pbevEnergyMjKm: null,
+          pbevFuelLabel: null,
+          coverageTier: 'curated_complete',
+          verifiedSpecsCount: 8,
+          photoUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/onix-mec.jpg/960px-onix-mec.jpg',
+          photoAttribution: 'Wikimedia Commons',
+          transmissionLabel: 'Manual',
+          transmissionCategory: 'manual',
+          powertrainLabel: '1.0 Turbo Flex',
+          familyHiddenGroups: 2,
+          variants: [
+            {
+              id: 'onix-lt-mec-25',
+              canonicalKey: 'chevrolet::onix::lt-mec::2025::flex',
+              versionName: 'ONIX HATCH LT 1.0 12V TB Flex 5p Mec.',
+              modelYear: 2025,
+              isZeroKm: false,
+              fuelType: 'flex',
+              transmissionLabel: 'Manual',
+              transmissionCategory: 'manual',
+              powertrainLabel: '1.0 Turbo Flex',
+              fipeCode: '004512-8',
+              latestFipePriceBrl: '81650.00',
+              latestFipeReferenceMonth: '2026-12',
+              fipeStatus: 'verified',
+              pbevUrbanKmL: null,
+              pbevHighwayKmL: null,
+              pbevEnergyMjKm: null,
+              pbevFuelLabel: null,
+              coverageTier: 'curated_complete',
+              verifiedSpecsCount: 8,
+              photoUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/onix-mec.jpg/960px-onix-mec.jpg',
+              photoAttribution: 'Wikimedia Commons',
+            },
+            {
+              id: 'onix-lt-aut-26',
+              canonicalKey: 'chevrolet::onix::lt-aut::2026::flex',
+              versionName: 'ONIX HATCH LT 1.0 12V TB Flex 5p Aut.',
+              modelYear: 2026,
+              isZeroKm: false,
+              fuelType: 'flex',
+              transmissionLabel: 'Automático',
+              transmissionCategory: 'automatic',
+              powertrainLabel: '1.0 Turbo Flex',
+              fipeCode: '004514-4',
+              latestFipePriceBrl: '88914.00',
+              latestFipeReferenceMonth: '2026-12',
+              fipeStatus: 'verified',
+              pbevUrbanKmL: null,
+              pbevHighwayKmL: null,
+              pbevEnergyMjKm: null,
+              pbevFuelLabel: null,
+              coverageTier: 'fipe_only',
+              verifiedSpecsCount: 0,
+              photoUrl: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/onix-aut.jpg/960px-onix-aut.jpg',
+              photoAttribution: 'Wikimedia Commons',
+            },
+          ],
+        },
+      ],
+      pagination: {
+        limit: 24,
+        nextCursor: null,
+        totalMatched: 1,
+        totalRawVersions: 2,
+      },
+      viewMode: 'curated',
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(groupedPage), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    renderExplore();
+
+    expect(await screen.findByText('R$ 81.650,00')).toBeInTheDocument();
+    expect(screen.getByText('2 registros FIPE agrupados')).toBeInTheDocument();
+
+    // Switch to Automático -> updates FIPE price and version name dynamically
+    fireEvent.click(screen.getByRole('button', { name: 'Automático' }));
+    expect(await screen.findByText('R$ 88.914,00')).toBeInTheDocument();
+    expect(screen.getByText('ONIX HATCH LT 1.0 12V TB Flex 5p Aut.')).toBeInTheDocument();
+
+    // Switch back to 2025 -> restores 2025 Manual variant exact FIPE
+    fireEvent.click(screen.getByRole('button', { name: '2025' }));
+    expect(await screen.findByText('R$ 81.650,00')).toBeInTheDocument();
+
+    // Click discrete "Ver todas as versões" toggle -> requests view=raw
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todas as versões' }));
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(([callUrl]) => String(callUrl).includes('view=raw')),
+      ).toBe(true);
+    });
+  });
 });

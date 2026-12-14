@@ -518,11 +518,16 @@ export function AppShell({ children }: AppShellProps) {
                               <span className="min-w-0 flex-1">
                                 <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-[#F2F1F0]">
                                   <span className="truncate">
-                                    {item.manufacturer} {item.model}
+                                    {item.manufacturer} {item.subModel ?? item.model}
                                   </span>
                                   {yearTag ? (
                                     <span className="font-mono text-[11px] text-[#A5A9B1]">
                                       · {yearTag}
+                                    </span>
+                                  ) : null}
+                                  {item.variants && item.variants.length > 1 ? (
+                                    <span className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0 font-mono text-[9.5px] text-[#C8CCD4]">
+                                      {item.variants.length} opções
                                     </span>
                                   ) : null}
                                 </span>

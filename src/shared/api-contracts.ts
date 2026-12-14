@@ -9,12 +9,15 @@ import type { DataStatus, EquipmentStatus, Evidence } from './provenance';
  */
 
 export type CatalogSort =
+  | 'relevance'
   | 'name_asc'
   | 'name_desc'
   | 'year_desc'
   | 'year_asc'
   | 'fipe_desc'
   | 'fipe_asc';
+
+export type CatalogViewMode = 'curated' | 'all_groups' | 'raw';
 
 export type MarketPeriod = '6m' | '1y' | '3y' | '5y' | 'max';
 
@@ -27,6 +30,40 @@ export type MarketRankingMetric =
 export type MarketRankingPeriod = '1m' | '6m' | '1y';
 
 export type CoverageTier = 'fipe_only' | 'fipe_pbev' | 'curated_complete';
+
+export interface CatalogVariantOption {
+  id: string;
+  canonicalKey: string;
+  versionName: string;
+  modelYear: number | null;
+  isZeroKm: boolean;
+  fuelType: string;
+  transmissionLabel: string | null;
+  transmissionCategory: 'manual' | 'automatic' | null;
+  powertrainLabel: string | null;
+  fipeCode: string | null;
+  latestFipePriceBrl: string | null;
+  latestFipeReferenceMonth: string | null;
+  fipeStatus: DataStatus;
+  pbevUrbanKmL: string | null;
+  pbevHighwayKmL: string | null;
+  pbevEnergyMjKm: string | null;
+  pbevFuelLabel: string | null;
+  coverageTier: CoverageTier;
+  verifiedSpecsCount: number;
+  photoUrl: string | null;
+  photoAttribution: string | null;
+}
+
+export interface CatalogRelatedTrim {
+  id: string;
+  label: string;
+  generationLabel: string | null;
+  subModel: string | null;
+  yearRangeLabel: string | null;
+  latestFipePriceBrl: string | null;
+  variantCount: number;
+}
 
 export interface CatalogVehicleSummary {
   id: string;
@@ -51,6 +88,18 @@ export interface CatalogVehicleSummary {
   verifiedSpecsCount: number;
   photoUrl: string | null;
   photoAttribution: string | null;
+  /** Optional curated catalog grouping & selector metadata (additive, backward-compatible). */
+  subModel?: string | null;
+  commercialTrim?: string | null;
+  generationLabel?: string | null;
+  transmissionLabel?: string | null;
+  transmissionCategory?: 'manual' | 'automatic' | null;
+  powertrainLabel?: string | null;
+  groupKey?: string;
+  variants?: CatalogVariantOption[];
+  familyTotalGroups?: number;
+  familyTotalVersions?: number;
+  familyHiddenGroups?: number;
 }
 
 export interface CatalogFacets {
@@ -68,7 +117,10 @@ export interface CatalogListResponse {
       limit: number;
       nextCursor: string | null;
       totalMatched: number;
+      totalRawVersions?: number;
+      totalAllGroups?: number;
     };
+    viewMode?: CatalogViewMode;
     databaseState: 'ready' | 'empty' | 'not_configured';
   };
   meta: {
@@ -132,6 +184,10 @@ export interface VehicleDetailResponse {
       completenessPercent: number;
     };
     provenanceSummary: Evidence[];
+    /** All real active variants sharing the same commercial trim & generation (year/gearbox/powertrain). */
+    siblingVariants?: CatalogVariantOption[];
+    /** Distinct commercial trims/generations of the same model family for clean navigation. */
+    relatedTrims?: CatalogRelatedTrim[];
   };
   meta: {
     requestId: string;

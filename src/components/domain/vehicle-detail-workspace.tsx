@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BatteryCharging,
@@ -13,6 +13,7 @@ import {
   FileCheck2,
   Fuel,
   Gauge,
+  Layers,
   LineChart,
   Scale,
   ShieldCheck,
@@ -20,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type {
+  CatalogVariantOption,
   CoverageTier,
   VehicleConsumptionRecord,
   VehicleDetailResponse,
@@ -38,6 +40,11 @@ import { cn } from '@/components/ui/cn';
 import { MetricCard } from './metric-card';
 import { ProvenancePopover } from './provenance-popover';
 import { SpecTable, type SpecRow } from './spec-table';
+import {
+  formatVariantYearKey,
+  formatVariantYearLabel,
+  selectMatchingVariant,
+} from './vehicle-card';
 
 const SPEC_GROUP_LABELS: Record<VehicleSpecItem['group'], string> = {
   motor: 'Motorização e transmissão',
@@ -171,20 +178,98 @@ export interface VehicleDetailWorkspaceProps {
 }
 
 export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProps) {
+  const [selectedOverride, setSelectedOverride] = useState<{
+    baseId: string;
+    selectedId: string;
+  } | null>(null);
   const [equipmentFilter, setEquipmentFilter] = useState<'all' | EquipmentStatus>('all');
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
+  const activeVehicleId =
+    selectedOverride && selectedOverride.baseId === vehicleId
+      ? selectedOverride.selectedId
+      : vehicleId;
+
+  function handleSelectVariant(nextId: string) {
+    if (!nextId || nextId === activeVehicleId) return;
+    setSelectedOverride({ baseId: vehicleId, selectedId: nextId });
+    setFailedPhotoUrl(null);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState(null, '', `/explorar/${encodeURIComponent(nextId)}`);
+    }
+  }
+
   const detailQuery = useQuery<VehicleDetailResponse, ApiClientError>({
-    queryKey: ['vehicle-detail', vehicleId],
+    queryKey: ['vehicle-detail', activeVehicleId],
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       fetchApiJson<VehicleDetailResponse>(
-        `/api/v1/vehicles/${encodeURIComponent(vehicleId)}`,
+        `/api/v1/vehicles/${encodeURIComponent(activeVehicleId)}`,
         signal,
       ),
   });
 
   const detailData = detailQuery.data?.data;
   const meta = detailQuery.data?.meta;
+
+  const siblingVariants = useMemo(
+    () => detailData?.siblingVariants ?? [],
+    [detailData?.siblingVariants],
+  );
+  const relatedTrims = useMemo(
+    () => detailData?.relatedTrims ?? [],
+    [detailData?.relatedTrims],
+  );
+
+  const currentSiblingVariant: CatalogVariantOption | null = useMemo(() => {
+    if (siblingVariants.length === 0) return null;
+    const resolvedId = detailData?.vehicle.id ?? activeVehicleId;
+    return (
+      siblingVariants.find((v) => v.id === resolvedId) ??
+      siblingVariants[0] ??
+      null
+    );
+  }, [siblingVariants, detailData?.vehicle.id, activeVehicleId]);
+
+  const yearOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const v of siblingVariants) {
+      const key = formatVariantYearKey(v);
+      if (!seen.has(key)) seen.set(key, formatVariantYearLabel(v));
+    }
+    return Array.from(seen.entries()).map(([key, label]) => ({ key, label }));
+  }, [siblingVariants]);
+
+  const transmissionOptions = useMemo(() => {
+    const categories = new Map<'manual' | 'automatic', string>();
+    for (const v of siblingVariants) {
+      if (v.transmissionCategory && !categories.has(v.transmissionCategory)) {
+        categories.set(
+          v.transmissionCategory,
+          v.transmissionCategory === 'manual' ? 'Manual' : (v.transmissionLabel ?? 'Automático'),
+        );
+      }
+    }
+    if (!categories.has('manual') || !categories.has('automatic')) return [];
+    return [
+      { category: 'manual' as const, label: 'Manual' },
+      { category: 'automatic' as const, label: categories.get('automatic') ?? 'Automático' },
+    ];
+  }, [siblingVariants]);
+
+  const powertrainOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(
+        siblingVariants
+          .map((v) => v.powertrainLabel)
+          .filter((label): label is string => Boolean(label)),
+      ),
+    );
+    return unique.length > 1 ? unique : [];
+  }, [siblingVariants]);
+
+  const hasVariantSelectors =
+    yearOptions.length > 1 || transmissionOptions.length > 1 || powertrainOptions.length > 1;
 
   const specsByGroup = useMemo(() => {
     const groups = new Map<VehicleSpecItem['group'], VehicleSpecItem[]>();
@@ -483,13 +568,163 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             </div>
 
             <div className="space-y-1.5">
-              <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-[32px] font-semibold tracking-[-0.03em] text-[#F2F1F0] leading-[1.14]">
-                {vehicle.manufacturer} {vehicle.model}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-[32px] font-semibold tracking-[-0.03em] text-[#F2F1F0] leading-[1.14]">
+                  {vehicle.manufacturer} {vehicle.subModel ?? vehicle.model}
+                </h1>
+                {vehicle.generationLabel ? (
+                  <Badge variant="outline" className="text-[11px]">
+                    {vehicle.generationLabel}
+                  </Badge>
+                ) : null}
+              </div>
               <p className="text-sm sm:text-[15px] text-[#C8CCD4] leading-snug">
                 {vehicle.versionName}
               </p>
             </div>
+
+            {/* Dynamic Variant Configuration Bar (Year / Transmission / Powertrain) */}
+            {hasVariantSelectors && currentSiblingVariant ? (
+              <div
+                aria-label="Configurar combinação de ano, câmbio e motorização"
+                className="rounded-[12px] border border-white/[0.09] bg-[#0D0F13] p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DC7387]">
+                    Configurar versão
+                  </span>
+                  {detailQuery.isFetching ? (
+                    <span className="text-[10.5px] text-[#969AA3]">Atualizando FIPE e ficha...</span>
+                  ) : (
+                    <span className="font-mono text-[10px] text-[#969AA3]">
+                      {siblingVariants.length} combinações reais
+                    </span>
+                  )}
+                </div>
+
+                {yearOptions.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-20 text-[11px] text-[#A5A9B1]">Ano-modelo</span>
+                    <div role="group" aria-label="Selecionar ano-modelo" className="flex flex-wrap gap-1.5">
+                      {yearOptions.map((opt) => {
+                        const isActive = formatVariantYearKey(currentSiblingVariant) === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => {
+                              const next = selectMatchingVariant(
+                                siblingVariants,
+                                currentSiblingVariant,
+                                { yearKey: opt.key },
+                              );
+                              handleSelectVariant(next.id);
+                            }}
+                            className={cn(
+                              'rounded-[7px] border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors duration-[140ms] cursor-pointer',
+                              isActive
+                                ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-semibold'
+                                : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.2] hover:text-[#F2F1F0]',
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {transmissionOptions.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-20 text-[11px] text-[#A5A9B1]">Câmbio</span>
+                    <div role="group" aria-label="Selecionar câmbio" className="flex flex-wrap gap-1.5">
+                      {transmissionOptions.map((opt) => {
+                        const isActive = currentSiblingVariant.transmissionCategory === opt.category;
+                        return (
+                          <button
+                            key={opt.category}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => {
+                              const next = selectMatchingVariant(
+                                siblingVariants,
+                                currentSiblingVariant,
+                                { transmissionCategory: opt.category },
+                              );
+                              handleSelectVariant(next.id);
+                            }}
+                            className={cn(
+                              'rounded-[7px] border px-2.5 py-1 text-xs transition-colors duration-[140ms] cursor-pointer',
+                              isActive
+                                ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
+                                : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.2] hover:text-[#F2F1F0]',
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {powertrainOptions.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-20 text-[11px] text-[#A5A9B1]">Motorização</span>
+                    <div role="group" aria-label="Selecionar motorização" className="flex flex-wrap gap-1.5">
+                      {powertrainOptions.map((label) => {
+                        const isActive = currentSiblingVariant.powertrainLabel === label;
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => {
+                              const next = selectMatchingVariant(
+                                siblingVariants,
+                                currentSiblingVariant,
+                                { powertrainLabel: label },
+                              );
+                              handleSelectVariant(next.id);
+                            }}
+                            className={cn(
+                              'rounded-[7px] border px-2.5 py-1 text-xs transition-colors duration-[140ms] cursor-pointer',
+                              isActive
+                                ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
+                                : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.2] hover:text-[#F2F1F0]',
+                            )}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {relatedTrims.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 text-[#8E939E] mr-1">
+                  <Layers className="h-3 w-3" aria-hidden="true" />
+                  Outras versões de {vehicle.model}:
+                </span>
+                {relatedTrims.slice(0, 5).map((trim) => (
+                  <button
+                    key={trim.id}
+                    type="button"
+                    onClick={() => handleSelectVariant(trim.id)}
+                    className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[#C8CCD4] transition-colors duration-[140ms] hover:border-[#DC7387]/45 hover:text-[#F2F1F0] cursor-pointer"
+                  >
+                    {trim.label}
+                    {trim.yearRangeLabel ? ` (${trim.yearRangeLabel})` : ''}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             {(vehicle.engineSummary || vehicle.transmissionSummary || vehicle.fipeCode || vehicle.generationCode) ? (
               <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 rounded-[12px] border border-white/[0.07] bg-[#0D0F13] p-3 text-xs">

@@ -29,6 +29,13 @@ import { centsToBrl } from '@/shared/money';
 import type { DataStatus, EquipmentStatus, Evidence, SourceTier } from '@/shared/provenance';
 import { normalizeSearchText } from '@/modules/ingestion/domain/normalizer';
 import {
+  extractPowertrainLabel,
+  extractTransmissionInfo,
+  groupAndCurateCatalogItems,
+  resolveDetailSiblingContext,
+  type RawCatalogGroupCandidate,
+} from '../domain/catalog-grouper';
+import {
   isUuid,
   type CatalogListRepoParams,
   type CatalogListRepoResult,
@@ -90,6 +97,15 @@ function unaccentLowerSql(column: SQL) {
  */
 function buildSortOrderBy(sort: CatalogSort): SQL[] {
   switch (sort) {
+    case 'relevance':
+      return [
+        sql`CASE WHEN ${fipeCurrentSnapshots.priceCents} IS NOT NULL THEN 1 ELSE 0 END DESC`,
+        desc(vehicleVersions.modelYear),
+        asc(manufacturers.name),
+        asc(vehicleModels.name),
+        asc(vehicleVersions.name),
+        asc(vehicleVersions.id),
+      ];
     case 'name_asc':
       return [asc(manufacturers.name), asc(vehicleModels.name), asc(vehicleVersions.name), asc(vehicleVersions.id)];
     case 'name_desc':
@@ -150,6 +166,30 @@ function parseCycleYearFromMethodology(methodology: string): number {
   return match?.[1] ? Number.parseInt(match[1], 10) : new Date().getUTCFullYear();
 }
 
+interface BaseCatalogQueryRow {
+  id: string;
+  generationId: string;
+  generationCode: string | null;
+  canonicalKey: string;
+  manufacturer: string;
+  manufacturerSlug: string;
+  model: string;
+  versionName: string;
+  modelYear: number;
+  bodyType: string | null;
+  fuelType: string;
+  engineCode: string | null;
+  displacementCc: number | null;
+  aspiration: string | null;
+  powerCv: string | null;
+  transmissionType: string | null;
+  fipeCode: string | null;
+  isZeroKm: boolean | null;
+  snapshotModelYear: number | null;
+  priceCents: bigint | null;
+  referenceMonth: string | null;
+}
+
 export class DrizzleCatalogRepository implements CatalogRepository {
   private readonly getDbClient: () => DatabaseClient;
 
@@ -157,116 +197,10 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     this.getDbClient = getDbClient;
   }
 
-  async listVehicles(params: CatalogListRepoParams): Promise<CatalogListRepoResult> {
-    const db = this.getDbClient();
-    const conditions: SQL[] = [eq(vehicleVersions.status, 'active')];
-
-    if (params.q) {
-      const tokens = tokenizeCatalogSearchQuery(params.q);
-      if (tokens.length > 0) {
-        const searchHaystack = unaccentLowerSql(
-          sql`(${manufacturers.name} || ' ' || ${vehicleModels.name} || ' ' || ${vehicleVersions.name} || ' ' || ${vehicleVersions.modelYear}::text || ' ' || COALESCE(${fipeCurrentSnapshots.fipeCode}, '') || CASE WHEN COALESCE(${fipeCurrentSnapshots.isZeroKm}, false) THEN ' 0 km zero km 0km' ELSE '' END)`,
-        );
-        for (const token of tokens) {
-          const escapedToken = token.replace(/([%_\\])/g, '\\$1');
-          const pattern = `%${escapedToken}%`;
-          conditions.push(sql`${searchHaystack} LIKE ${pattern} ESCAPE '\\'`);
-        }
-      }
-    }
-
-    if (params.manufacturer) {
-      const mfgNorm = normalizeSearchText(params.manufacturer);
-      conditions.push(
-        sql`(lower(${manufacturers.slug}) = ${mfgNorm} OR ${unaccentLowerSql(sql`${manufacturers.name}`)} = ${mfgNorm})`,
-      );
-    }
-
-    if (params.bodyType) {
-      const bodyNorm = normalizeSearchText(params.bodyType);
-      conditions.push(sql`${unaccentLowerSql(sql`COALESCE(${vehicleGenerations.bodyStyle}, '')`)} = ${bodyNorm}`);
-    }
-
-    if (params.fuel) {
-      const dbFuel = params.fuel === 'plug_in_hybrid' ? 'hybrid' : params.fuel;
-      conditions.push(eq(vehicleVersions.fuelType, dbFuel));
-    }
-
-    if (params.yearMin !== undefined) {
-      conditions.push(gte(vehicleVersions.modelYear, params.yearMin));
-    }
-
-    if (params.yearMax !== undefined) {
-      conditions.push(lte(vehicleVersions.modelYear, params.yearMax));
-    }
-
-    if (params.priceMinCents !== undefined) {
-      conditions.push(gte(fipeCurrentSnapshots.priceCents, params.priceMinCents));
-    }
-
-    if (params.priceMaxCents !== undefined) {
-      conditions.push(lte(fipeCurrentSnapshots.priceCents, params.priceMaxCents));
-    }
-
-    if (params.onlyComplete) {
-      conditions.push(
-        sql`(
-          EXISTS (
-            SELECT 1 FROM vehicle_specs vs
-            WHERE vs.version_id = ${vehicleVersions.id}
-              AND vs.status = 'verified'
-              AND vs.attribute_key NOT LIKE 'pbev_%'
-          )
-        )`,
-      );
-    }
-
-    const whereExpr = and(...conditions);
-
-    // 1. Fetch paginated vehicles (+1 to determine hasMore accurately)
-    const rows = await db
-      .select({
-        id: vehicleVersions.id,
-        generationId: vehicleVersions.generationId,
-        canonicalKey: vehicleVersions.canonicalSlug,
-        manufacturer: manufacturers.name,
-        manufacturerSlug: manufacturers.slug,
-        model: vehicleModels.name,
-        versionName: vehicleVersions.name,
-        modelYear: vehicleVersions.modelYear,
-        bodyType: vehicleGenerations.bodyStyle,
-        fuelType: vehicleVersions.fuelType,
-        fipeCode: fipeCurrentSnapshots.fipeCode,
-        isZeroKm: fipeCurrentSnapshots.isZeroKm,
-        snapshotModelYear: fipeCurrentSnapshots.modelYear,
-        priceCents: fipeCurrentSnapshots.priceCents,
-        referenceMonth: fipeCurrentSnapshots.referenceMonth,
-      })
-      .from(vehicleVersions)
-      .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
-      .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
-      .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
-      .leftJoin(fipeCurrentSnapshots, eq(fipeCurrentSnapshots.versionId, vehicleVersions.id))
-      .where(whereExpr)
-      .orderBy(...buildSortOrderBy(params.sort))
-      .limit(params.limit + 1)
-      .offset(params.offset);
-
-    const hasMore = rows.length > params.limit;
-    const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
-
-    // 2. Total matched count
-    const countRows = await db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(vehicleVersions)
-      .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
-      .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
-      .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
-      .leftJoin(fipeCurrentSnapshots, eq(fipeCurrentSnapshots.versionId, vehicleVersions.id))
-      .where(whereExpr);
-    const totalMatched = Number(countRows[0]?.total ?? 0);
-
-    // 3. Enrich page rows with PBEV consumption, verified specs count, and licensed photos (no N+1!)
+  private async enrichRawCandidates(
+    db: DatabaseClient,
+    pageRows: readonly BaseCatalogQueryRow[],
+  ): Promise<RawCatalogGroupCandidate[]> {
     const versionIds = pageRows.map((r) => r.id);
     const generationIds = [...new Set(pageRows.map((r) => r.generationId))];
     const consumptionByVersion = new Map<
@@ -342,7 +276,6 @@ export class DrizzleCatalogRepository implements CatalogRepository {
           highway: null,
           fuelLabel: null,
         };
-        // Prefer gasoline or diesel or ethanol if urban/highway not set yet
         const prefer = c.fuelType === 'gasoline' || c.fuelType === 'diesel' || !current.fuelLabel;
         if (prefer && c.value) {
           if (c.cycle === 'urban') current.urban = c.value;
@@ -380,7 +313,7 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       }
     }
 
-    const items: CatalogVehicleSummary[] = pageRows.map((row) => {
+    return pageRows.map((row) => {
       const cons = consumptionByVersion.get(row.id);
       const specMeta = specMetricsByVersion.get(row.id);
       const photo = photoByVersion.get(row.id) ?? photoByGeneration.get(row.generationId);
@@ -394,6 +327,15 @@ export class DrizzleCatalogRepository implements CatalogRepository {
             : 'fipe_only';
 
       const isZeroKm = Boolean(row.isZeroKm);
+      const dbEngineSummary = formatEngineSummary({
+        code: row.engineCode,
+        displacementCc: row.displacementCc,
+        aspiration: row.aspiration,
+        powerCv: row.powerCv,
+      });
+      const tx = extractTransmissionInfo(row.versionName, row.transmissionType, row.fuelType);
+      const powertrainLabel = extractPowertrainLabel(row.versionName, row.fuelType, dbEngineSummary);
+
       return {
         id: row.id,
         canonicalKey: row.canonicalKey,
@@ -417,8 +359,203 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         verifiedSpecsCount,
         photoUrl: photo?.url ?? null,
         photoAttribution: photo?.attribution ?? null,
+        transmissionLabel: tx.label,
+        transmissionCategory: tx.category,
+        powertrainLabel,
+        generationCode: row.generationCode,
+        dbTransmissionType: row.transmissionType,
+        dbEngineSummary,
       };
     });
+  }
+
+  async listVehicles(params: CatalogListRepoParams): Promise<CatalogListRepoResult> {
+    const db = this.getDbClient();
+    const conditions: SQL[] = [eq(vehicleVersions.status, 'active')];
+    const queryTokens = params.q ? tokenizeCatalogSearchQuery(params.q) : [];
+
+    if (queryTokens.length > 0) {
+      const searchHaystack = unaccentLowerSql(
+        sql`(${manufacturers.name} || ' ' || ${vehicleModels.name} || ' ' || ${vehicleVersions.name} || ' ' || ${vehicleVersions.modelYear}::text || ' ' || COALESCE(${fipeCurrentSnapshots.fipeCode}, '') || CASE WHEN COALESCE(${fipeCurrentSnapshots.isZeroKm}, false) THEN ' 0 km zero km 0km' ELSE '' END)`,
+      );
+      for (const token of queryTokens) {
+        const escapedToken = token.replace(/([%_\\])/g, '\\$1');
+        const pattern = `%${escapedToken}%`;
+        conditions.push(sql`${searchHaystack} LIKE ${pattern} ESCAPE '\\'`);
+      }
+    }
+
+    if (params.manufacturer) {
+      const mfgNorm = normalizeSearchText(params.manufacturer);
+      conditions.push(
+        sql`(lower(${manufacturers.slug}) = ${mfgNorm} OR ${unaccentLowerSql(sql`${manufacturers.name}`)} = ${mfgNorm})`,
+      );
+    }
+
+    if (params.model) {
+      const modelNorm = normalizeSearchText(params.model);
+      conditions.push(sql`${unaccentLowerSql(sql`${vehicleModels.name}`)} = ${modelNorm}`);
+    }
+
+    if (params.bodyType) {
+      const bodyNorm = normalizeSearchText(params.bodyType);
+      conditions.push(sql`${unaccentLowerSql(sql`COALESCE(${vehicleGenerations.bodyStyle}, '')`)} = ${bodyNorm}`);
+    }
+
+    if (params.fuel) {
+      const dbFuel = params.fuel === 'plug_in_hybrid' ? 'hybrid' : params.fuel;
+      conditions.push(eq(vehicleVersions.fuelType, dbFuel));
+    }
+
+    if (params.yearMin !== undefined) {
+      conditions.push(gte(vehicleVersions.modelYear, params.yearMin));
+    }
+
+    if (params.yearMax !== undefined) {
+      conditions.push(lte(vehicleVersions.modelYear, params.yearMax));
+    }
+
+    if (params.priceMinCents !== undefined) {
+      conditions.push(gte(fipeCurrentSnapshots.priceCents, params.priceMinCents));
+    }
+
+    if (params.priceMaxCents !== undefined) {
+      conditions.push(lte(fipeCurrentSnapshots.priceCents, params.priceMaxCents));
+    }
+
+    if (params.onlyComplete) {
+      conditions.push(
+        sql`(
+          EXISTS (
+            SELECT 1 FROM vehicle_specs vs
+            WHERE vs.version_id = ${vehicleVersions.id}
+              AND vs.status = 'verified'
+              AND vs.attribute_key NOT LIKE 'pbev_%'
+          )
+        )`,
+      );
+    }
+
+    const whereExpr = and(...conditions);
+    const viewMode = params.viewMode ?? 'curated';
+
+    const baseSelect = {
+      id: vehicleVersions.id,
+      generationId: vehicleVersions.generationId,
+      generationCode: vehicleGenerations.generationCode,
+      canonicalKey: vehicleVersions.canonicalSlug,
+      manufacturer: manufacturers.name,
+      manufacturerSlug: manufacturers.slug,
+      model: vehicleModels.name,
+      versionName: vehicleVersions.name,
+      modelYear: vehicleVersions.modelYear,
+      bodyType: vehicleGenerations.bodyStyle,
+      fuelType: vehicleVersions.fuelType,
+      engineCode: engines.code,
+      displacementCc: engines.displacementCc,
+      aspiration: engines.aspiration,
+      powerCv: engines.powerCv,
+      transmissionType: transmissions.type,
+      fipeCode: fipeCurrentSnapshots.fipeCode,
+      isZeroKm: fipeCurrentSnapshots.isZeroKm,
+      snapshotModelYear: fipeCurrentSnapshots.modelYear,
+      priceCents: fipeCurrentSnapshots.priceCents,
+      referenceMonth: fipeCurrentSnapshots.referenceMonth,
+    };
+
+    let items: CatalogVehicleSummary[];
+    let totalMatched: number;
+    let totalRawVersions: number;
+    let totalAllGroups: number | undefined;
+    let hasMore: boolean;
+
+    if (viewMode === 'raw') {
+      const [rows, countRows] = await Promise.all([
+        db
+          .select(baseSelect)
+          .from(vehicleVersions)
+          .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
+          .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
+          .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
+          .leftJoin(engines, eq(vehicleVersions.engineId, engines.id))
+          .leftJoin(transmissions, eq(vehicleVersions.transmissionId, transmissions.id))
+          .leftJoin(fipeCurrentSnapshots, eq(fipeCurrentSnapshots.versionId, vehicleVersions.id))
+          .where(whereExpr)
+          .orderBy(...buildSortOrderBy(params.sort))
+          .limit(params.limit + 1)
+          .offset(params.offset),
+        db
+          .select({ total: sql<number>`count(*)::int` })
+          .from(vehicleVersions)
+          .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
+          .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
+          .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
+          .leftJoin(fipeCurrentSnapshots, eq(fipeCurrentSnapshots.versionId, vehicleVersions.id))
+          .where(whereExpr),
+      ]);
+
+      hasMore = rows.length > params.limit;
+      const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+      totalMatched = Number(countRows[0]?.total ?? 0);
+      totalRawVersions = totalMatched;
+      const enriched = await this.enrichRawCandidates(db, pageRows);
+      items = enriched.map((candidate) => ({
+        id: candidate.id,
+        canonicalKey: candidate.canonicalKey,
+        manufacturer: candidate.manufacturer,
+        manufacturerSlug: candidate.manufacturerSlug,
+        model: candidate.model,
+        versionName: candidate.versionName,
+        modelYear: candidate.modelYear,
+        isZeroKm: candidate.isZeroKm,
+        bodyType: candidate.bodyType,
+        fuelType: candidate.fuelType,
+        fipeCode: candidate.fipeCode,
+        latestFipePriceBrl: candidate.latestFipePriceBrl,
+        latestFipeReferenceMonth: candidate.latestFipeReferenceMonth,
+        fipeStatus: candidate.fipeStatus,
+        pbevUrbanKmL: candidate.pbevUrbanKmL,
+        pbevHighwayKmL: candidate.pbevHighwayKmL,
+        pbevEnergyMjKm: candidate.pbevEnergyMjKm,
+        pbevFuelLabel: candidate.pbevFuelLabel,
+        coverageTier: candidate.coverageTier,
+        verifiedSpecsCount: candidate.verifiedSpecsCount,
+        photoUrl: candidate.photoUrl,
+        photoAttribution: candidate.photoAttribution,
+        transmissionLabel: candidate.transmissionLabel,
+        transmissionCategory: candidate.transmissionCategory,
+        powertrainLabel: candidate.powertrainLabel,
+      }));
+    } else {
+      // Curated or all_groups mode: group raw active versions by manufacturer/model/generation/commercialTrim
+      // without deleting any DB row; every version stays selectable inside its group's `variants[]`.
+      const allRows = await db
+        .select(baseSelect)
+        .from(vehicleVersions)
+        .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
+        .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
+        .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
+        .leftJoin(engines, eq(vehicleVersions.engineId, engines.id))
+        .leftJoin(transmissions, eq(vehicleVersions.transmissionId, transmissions.id))
+        .leftJoin(fipeCurrentSnapshots, eq(fipeCurrentSnapshots.versionId, vehicleVersions.id))
+        .where(whereExpr)
+        .orderBy(...buildSortOrderBy(params.sort));
+
+      const enriched = await this.enrichRawCandidates(db, allRows);
+      const isScopedQuery = Boolean(params.q || params.model);
+      const grouped = groupAndCurateCatalogItems(enriched, {
+        viewMode,
+        sort: params.sort,
+        queryTokens,
+        isScopedQuery,
+      });
+
+      totalMatched = grouped.items.length;
+      totalRawVersions = grouped.totalRawVersions;
+      totalAllGroups = grouped.totalAllGroups;
+      hasMore = params.offset + params.limit < grouped.items.length;
+      items = grouped.items.slice(params.offset, params.offset + params.limit);
+    }
 
     // 4. Facets & latest reference month
     const [mfgFacets, bodyFacets, fuelFacets, yearRangeRows, latestMonthRows] = await Promise.all([
@@ -492,6 +629,8 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       items,
       facets,
       totalMatched,
+      totalRawVersions,
+      ...(totalAllGroups !== undefined ? { totalAllGroups } : {}),
       hasMore,
       latestReferenceMonth: latestMonthRows[0]?.latest ?? null,
     };
@@ -507,6 +646,7 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       .select({
         id: vehicleVersions.id,
         generationId: vehicleVersions.generationId,
+        modelId: vehicleModels.id,
         canonicalKey: vehicleVersions.canonicalSlug,
         manufacturer: manufacturers.name,
         manufacturerSlug: manufacturers.slug,
@@ -548,7 +688,7 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     const base = rows[0];
     if (!base) return null;
 
-    const [specRows, equipRows, consRows, photoRows, fipeLinkRows] = await Promise.all([
+    const [specRows, equipRows, consRows, photoRows, fipeLinkRows, sameModelRows] = await Promise.all([
       db
         .select({
           attributeKey: vehicleSpecs.attributeKey,
@@ -616,6 +756,38 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         .from(fipeVersionLinks)
         .where(eq(fipeVersionLinks.versionId, base.id))
         .limit(5),
+      db
+        .select({
+          id: vehicleVersions.id,
+          generationId: vehicleVersions.generationId,
+          generationCode: vehicleGenerations.generationCode,
+          canonicalKey: vehicleVersions.canonicalSlug,
+          manufacturer: manufacturers.name,
+          manufacturerSlug: manufacturers.slug,
+          model: vehicleModels.name,
+          versionName: vehicleVersions.name,
+          modelYear: vehicleVersions.modelYear,
+          bodyType: vehicleGenerations.bodyStyle,
+          fuelType: vehicleVersions.fuelType,
+          engineCode: engines.code,
+          displacementCc: engines.displacementCc,
+          aspiration: engines.aspiration,
+          powerCv: engines.powerCv,
+          transmissionType: transmissions.type,
+          fipeCode: fipeCurrentSnapshots.fipeCode,
+          isZeroKm: fipeCurrentSnapshots.isZeroKm,
+          snapshotModelYear: fipeCurrentSnapshots.modelYear,
+          priceCents: fipeCurrentSnapshots.priceCents,
+          referenceMonth: fipeCurrentSnapshots.referenceMonth,
+        })
+        .from(vehicleVersions)
+        .innerJoin(vehicleGenerations, eq(vehicleVersions.generationId, vehicleGenerations.id))
+        .innerJoin(vehicleModels, eq(vehicleGenerations.modelId, vehicleModels.id))
+        .innerJoin(manufacturers, eq(vehicleModels.manufacturerId, manufacturers.id))
+        .leftJoin(engines, eq(vehicleVersions.engineId, engines.id))
+        .leftJoin(transmissions, eq(vehicleVersions.transmissionId, transmissions.id))
+        .leftJoin(fipeCurrentSnapshots, eq(fipeCurrentSnapshots.versionId, vehicleVersions.id))
+        .where(and(eq(vehicleModels.id, base.modelId), eq(vehicleVersions.status, 'active'))),
     ]);
 
     const evidenceIds = [
@@ -792,6 +964,9 @@ export class DrizzleCatalogRepository implements CatalogRepository {
           : 'fipe_only';
 
     const isZeroKm = Boolean(base.isZeroKm);
+    const enrichedModelCandidates =
+      sameModelRows.length > 0 ? await this.enrichRawCandidates(db, sameModelRows) : [];
+    const siblingContext = resolveDetailSiblingContext(base.id, enrichedModelCandidates);
 
     return {
       vehicle: {
@@ -817,6 +992,13 @@ export class DrizzleCatalogRepository implements CatalogRepository {
         verifiedSpecsCount,
         photoUrl: bestPhoto?.url ?? null,
         photoAttribution: bestPhoto?.authorAttribution ?? null,
+        subModel: siblingContext.subModel,
+        commercialTrim: siblingContext.commercialTrim,
+        generationLabel: siblingContext.generationLabel,
+        transmissionLabel: siblingContext.transmissionLabel,
+        transmissionCategory: siblingContext.transmissionCategory,
+        powertrainLabel: siblingContext.powertrainLabel,
+        ...(siblingContext.groupKey ? { groupKey: siblingContext.groupKey } : {}),
         generationCode: base.generationCode,
         market: base.market,
         engineSummary: formatEngineSummary({
@@ -835,6 +1017,8 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       equipment,
       consumption,
       provenanceSummary: [...evidenceMap.values()],
+      siblingVariants: siblingContext.siblingVariants,
+      relatedTrims: siblingContext.relatedTrims,
       latestReferenceMonth: base.referenceMonth,
     };
   }

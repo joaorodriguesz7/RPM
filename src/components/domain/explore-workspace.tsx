@@ -8,12 +8,13 @@ import {
   Calculator,
   Database,
   FilterX,
+  Layers,
   Search,
   SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
-import type { CatalogListResponse, CatalogSort } from '@/shared/api-contracts';
+import type { CatalogListResponse, CatalogSort, CatalogViewMode } from '@/shared/api-contracts';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { Badge, Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ import { mapCatalogSummaryToCardData, VehicleCard } from './vehicle-card';
 const DEFAULT_BODY_OPTIONS = ['Hatch', 'Sedan', 'SUV', 'Picape', 'Coupé'] as const;
 
 const SORT_OPTIONS: readonly { value: CatalogSort; label: string }[] = [
+  { value: 'relevance', label: 'Curadoria inteligente' },
   { value: 'name_asc', label: 'Nome (A–Z)' },
   { value: 'name_desc', label: 'Nome (Z–A)' },
   { value: 'year_desc', label: 'Ano mais recente' },
@@ -34,35 +36,43 @@ const SORT_OPTIONS: readonly { value: CatalogSort; label: string }[] = [
 ] as const;
 
 const VALID_SORTS = new Set<CatalogSort>(SORT_OPTIONS.map((opt) => opt.value));
+const VALID_VIEWS = new Set<CatalogViewMode>(['curated', 'all_groups', 'raw']);
 
 interface ExploreFiltersState {
   q: string;
   bodyType: string;
   manufacturer: string;
+  model: string;
   fuel: string;
   yearFrom: string;
   yearTo: string;
   minFipeBrl: string;
   maxFipeBrl: string;
   sort: CatalogSort;
+  view: CatalogViewMode;
   onlyComplete: boolean;
 }
 
 function parseFiltersFromSearchParams(params: { get: (key: string) => string | null }): ExploreFiltersState {
   const rawSort = params.get('sort');
   const sort: CatalogSort =
-    rawSort && VALID_SORTS.has(rawSort as CatalogSort) ? (rawSort as CatalogSort) : 'name_asc';
+    rawSort && VALID_SORTS.has(rawSort as CatalogSort) ? (rawSort as CatalogSort) : 'relevance';
+  const rawView = params.get('view');
+  const view: CatalogViewMode =
+    rawView && VALID_VIEWS.has(rawView as CatalogViewMode) ? (rawView as CatalogViewMode) : 'curated';
 
   return {
     q: params.get('q') ?? '',
     bodyType: params.get('bodyType') ?? '',
     manufacturer: params.get('manufacturer') ?? '',
+    model: params.get('model') ?? '',
     fuel: params.get('fuel') ?? '',
     yearFrom: params.get('yearFrom') ?? '',
     yearTo: params.get('yearTo') ?? '',
     minFipeBrl: params.get('minFipeBrl') ?? '',
     maxFipeBrl: params.get('maxFipeBrl') ?? '',
     sort,
+    view,
     onlyComplete: params.get('onlyComplete') === 'true',
   };
 }
@@ -72,12 +82,14 @@ function buildUrlSearchParams(filters: ExploreFiltersState): URLSearchParams {
   if (filters.q.trim()) params.set('q', filters.q.trim());
   if (filters.bodyType) params.set('bodyType', filters.bodyType);
   if (filters.manufacturer) params.set('manufacturer', filters.manufacturer);
+  if (filters.model) params.set('model', filters.model);
   if (filters.fuel) params.set('fuel', filters.fuel);
   if (filters.yearFrom.trim()) params.set('yearFrom', filters.yearFrom.trim());
   if (filters.yearTo.trim()) params.set('yearTo', filters.yearTo.trim());
   if (filters.minFipeBrl.trim()) params.set('minFipeBrl', filters.minFipeBrl.trim());
   if (filters.maxFipeBrl.trim()) params.set('maxFipeBrl', filters.maxFipeBrl.trim());
-  if (filters.sort !== 'name_asc') params.set('sort', filters.sort);
+  if (filters.sort !== 'relevance') params.set('sort', filters.sort);
+  if (filters.view !== 'curated') params.set('view', filters.view);
   if (filters.onlyComplete) params.set('onlyComplete', 'true');
   return params;
 }
@@ -85,6 +97,7 @@ function buildUrlSearchParams(filters: ExploreFiltersState): URLSearchParams {
 function buildCatalogApiUrl(filters: ExploreFiltersState, cursor?: string): string {
   const params = buildUrlSearchParams(filters);
   params.set('sort', filters.sort);
+  params.set('view', filters.view);
   params.set('limit', '24');
   if (cursor) params.set('cursor', cursor);
   return `/api/v1/catalog?${params.toString()}`;
@@ -176,6 +189,7 @@ export function ExploreWorkspace() {
   const databaseState = firstPage?.data.databaseState ?? 'ready';
   const facets = firstPage?.data.facets;
   const totalMatched = firstPage?.data.pagination.totalMatched ?? 0;
+  const totalRawVersions = firstPage?.data.pagination.totalRawVersions;
   const latestReferenceMonth = firstPage?.meta.latestReferenceMonth ?? null;
   const isStale = firstPage?.meta.stale ?? false;
 
@@ -199,6 +213,7 @@ export function ExploreWorkspace() {
     if (filters.q.trim()) count += 1;
     if (filters.bodyType) count += 1;
     if (filters.manufacturer) count += 1;
+    if (filters.model) count += 1;
     if (filters.fuel) count += 1;
     if (filters.yearFrom.trim()) count += 1;
     if (filters.yearTo.trim()) count += 1;
@@ -214,14 +229,24 @@ export function ExploreWorkspace() {
       q: '',
       bodyType: '',
       manufacturer: '',
+      model: '',
       fuel: '',
       yearFrom: '',
       yearTo: '',
       minFipeBrl: '',
       maxFipeBrl: '',
-      sort: 'name_asc',
+      sort: 'relevance',
+      view: 'curated',
       onlyComplete: false,
     });
+  }
+
+  function handleExpandModelVersions(_manufacturer: string, model: string) {
+    setFilters((prev) => ({
+      ...prev,
+      model,
+      view: 'all_groups',
+    }));
   }
 
   const coverageSummary = useMemo(() => {
@@ -554,6 +579,23 @@ export function ExploreWorkspace() {
                       ? 'versão no catálogo'
                       : 'versões no catálogo'}
                 </span>
+                {typeof totalRawVersions === 'number' && totalRawVersions > totalMatched ? (
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {formatIntegerPtBr(totalRawVersions)} registros FIPE agrupados
+                  </Badge>
+                ) : null}
+                {filters.model ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({ ...prev, model: '', view: 'curated' }))
+                    }
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D45368]/45 bg-[#8C1025]/20 px-2.5 py-0.5 text-[10.5px] font-medium text-[#F5D3DA] hover:bg-[#8C1025]/35 cursor-pointer"
+                  >
+                    <span>Modelo: {filters.model}</span>
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                ) : null}
                 {!filters.onlyComplete && items.length > 0 ? (
                   <Badge variant="outline" className="text-[10px]">
                     Nesta página: {formatIntegerPtBr(coverageSummary.curated)} ficha verificada ·{' '}
@@ -571,12 +613,38 @@ export function ExploreWorkspace() {
             )}
           </div>
 
-          {activeFilterCount > 0 ? (
-            <Button variant="ghost" size="sm" onClick={resetAllFilters} className="h-8 text-xs">
-              <FilterX className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
-              <span>Limpar filtros ({activeFilterCount})</span>
-            </Button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {databaseState === 'ready' ? (
+              <button
+                type="button"
+                aria-pressed={filters.view === 'raw'}
+                onClick={() =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    view: prev.view === 'raw' ? 'curated' : 'raw',
+                  }))
+                }
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-[11px] font-medium transition-colors duration-[150ms] cursor-pointer',
+                  filters.view === 'raw'
+                    ? 'border-[#D45368]/50 bg-[#8C1025]/22 text-[#F5D3DA]'
+                    : 'border-white/[0.08] bg-white/[0.02] text-[#A5A9B1] hover:border-white/[0.16] hover:text-[#F2F1F0]',
+                )}
+              >
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {filters.view === 'raw' ? 'Voltar ao catálogo agrupado' : 'Ver todas as versões'}
+                </span>
+              </button>
+            ) : null}
+
+            {activeFilterCount > 0 ? (
+              <Button variant="ghost" size="sm" onClick={resetAllFilters} className="h-8 text-xs">
+                <FilterX className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <span>Limpar filtros ({activeFilterCount})</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
       </Card>
 
@@ -652,7 +720,15 @@ export function ExploreWorkspace() {
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {items.map((item) => (
-              <VehicleCard key={item.id} vehicle={mapCatalogSummaryToCardData(item)} />
+              <VehicleCard
+                key={item.id}
+                vehicle={mapCatalogSummaryToCardData(item)}
+                onShowAllModelVersions={
+                  filters.view === 'curated' && !filters.model
+                    ? handleExpandModelVersions
+                    : undefined
+                }
+              />
             ))}
           </div>
 

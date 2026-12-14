@@ -947,7 +947,7 @@ export function CompareWorkspace() {
             slotIndex,
             vehicleId: v.id,
             manufacturer: v.manufacturer,
-            model: v.model,
+            model: v.subModel ?? v.model,
             versionLabel: v.versionName,
             modelYear: v.modelYear,
             isZeroKm: v.isZeroKm,
@@ -956,6 +956,7 @@ export function CompareWorkspace() {
             coverageTier: col.detail.coverage.tier,
             photoUrl: v.photoUrl,
             photoAttribution: v.photoAttribution,
+            siblingVariants: col.detail.siblingVariants,
           };
         }
         const cached = id ? cachedSummaries[id] : undefined;

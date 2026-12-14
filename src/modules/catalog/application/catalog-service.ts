@@ -99,6 +99,7 @@ export class CatalogService {
     const repoResult = await this.repository.listVehicles({
       q: query.q,
       manufacturer: query.manufacturer,
+      model: query.model,
       bodyType: query.bodyType,
       fuel: query.fuel,
       yearMin: effYearMin,
@@ -106,6 +107,7 @@ export class CatalogService {
       priceMinCents: effPriceMin !== undefined ? brlToCents(effPriceMin) : undefined,
       priceMaxCents: effPriceMax !== undefined ? brlToCents(effPriceMax) : undefined,
       onlyComplete: query.onlyComplete,
+      viewMode: query.view,
       sort: query.sort,
       limit: query.limit,
       offset,
@@ -127,7 +129,14 @@ export class CatalogService {
           limit: query.limit,
           nextCursor,
           totalMatched: repoResult.totalMatched,
+          ...(repoResult.totalRawVersions !== undefined
+            ? { totalRawVersions: repoResult.totalRawVersions }
+            : {}),
+          ...(repoResult.totalAllGroups !== undefined
+            ? { totalAllGroups: repoResult.totalAllGroups }
+            : {}),
         },
+        viewMode: query.view,
         databaseState,
       },
       meta: {
@@ -187,6 +196,8 @@ export class CatalogService {
         consumption: record.consumption,
         coverage,
         provenanceSummary: record.provenanceSummary,
+        ...(record.siblingVariants ? { siblingVariants: record.siblingVariants } : {}),
+        ...(record.relatedTrims ? { relatedTrims: record.relatedTrims } : {}),
       },
       meta: {
         requestId,

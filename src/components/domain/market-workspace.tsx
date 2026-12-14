@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type {
   CatalogListResponse,
+  CatalogVariantOption,
   CatalogVehicleSummary,
   MarketHistoryResponse,
   MarketHistorySeries,
@@ -29,6 +30,7 @@ import type {
   MarketRankingMetric,
   MarketRankingPeriod,
   MarketRankingsResponse,
+  VehicleDetailResponse,
 } from '@/shared/api-contracts';
 import { formatBrlDisplay, formatPercentDisplay, toDecimal } from '@/shared/money';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
@@ -41,6 +43,11 @@ import { cn } from '@/components/ui/cn';
 import { MetricCard, type MetricDeltaDirection } from './metric-card';
 import { PeriodSelector, type MarketPeriodKey, type PeriodOption } from './period-selector';
 import { ProvenancePopover } from './provenance-popover';
+import {
+  formatVariantYearKey,
+  formatVariantYearLabel,
+  selectMatchingVariant,
+} from './vehicle-card';
 
 const MAX_COMPARE_SERIES = 4;
 
@@ -228,17 +235,85 @@ export function MarketWorkspace() {
     }
   }, [pathname, period, router, searchParams, selectedIds]);
 
-  // 1. Real Catalog Picker Query
+  // 1. Real Catalog Picker Query (curated relevance order)
   const catalogPickerQuery = useQuery<CatalogListResponse, ApiClientError>({
     queryKey: ['market-catalog-picker', debouncedPickerQuery],
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: '10', sort: 'name_asc' });
+      const params = new URLSearchParams({ limit: '10', sort: 'relevance' });
       if (debouncedPickerQuery) {
         params.set('q', debouncedPickerQuery);
       }
       return fetchApiJson<CatalogListResponse>(`/api/v1/catalog?${params.toString()}`, signal);
     },
   });
+
+  // 1b. Primary Vehicle Sibling Variants (allows switching Year/Gearbox/Engine right inside /mercado)
+  const primaryVehicleId = selectedIds[0] ?? null;
+  const primaryDetailQuery = useQuery<VehicleDetailResponse, ApiClientError>({
+    queryKey: ['market-primary-siblings', primaryVehicleId],
+    enabled: Boolean(primaryVehicleId),
+    retry: false,
+    queryFn: ({ signal }) =>
+      fetchApiJson<VehicleDetailResponse>(
+        `/api/v1/vehicles/${encodeURIComponent(primaryVehicleId!)}`,
+        signal,
+      ),
+  });
+
+  const primarySiblings = useMemo(
+    () => primaryDetailQuery.data?.data.siblingVariants ?? [],
+    [primaryDetailQuery.data?.data.siblingVariants],
+  );
+  const currentPrimarySibling: CatalogVariantOption | null = useMemo(() => {
+    if (!primaryVehicleId || primarySiblings.length === 0) return null;
+    return primarySiblings.find((v) => v.id === primaryVehicleId) ?? primarySiblings[0] ?? null;
+  }, [primaryVehicleId, primarySiblings]);
+
+  const primaryYearOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const v of primarySiblings) {
+      const key = formatVariantYearKey(v);
+      if (!seen.has(key)) seen.set(key, formatVariantYearLabel(v));
+    }
+    return Array.from(seen.entries()).map(([key, label]) => ({ key, label }));
+  }, [primarySiblings]);
+
+  const primaryTxOptions = useMemo(() => {
+    const cats = new Map<'manual' | 'automatic', string>();
+    for (const v of primarySiblings) {
+      if (v.transmissionCategory && !cats.has(v.transmissionCategory)) {
+        cats.set(
+          v.transmissionCategory,
+          v.transmissionCategory === 'manual' ? 'Manual' : (v.transmissionLabel ?? 'Automático'),
+        );
+      }
+    }
+    if (!cats.has('manual') || !cats.has('automatic')) return [];
+    return [
+      { category: 'manual' as const, label: 'Manual' },
+      { category: 'automatic' as const, label: cats.get('automatic') ?? 'Automático' },
+    ];
+  }, [primarySiblings]);
+
+  const primaryPowerOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(
+        primarySiblings
+          .map((v) => v.powertrainLabel)
+          .filter((label): label is string => Boolean(label)),
+      ),
+    );
+    return unique.length > 1 ? unique : [];
+  }, [primarySiblings]);
+
+  function replacePrimaryVariant(nextVariant: CatalogVariantOption) {
+    if (!nextVariant.id || nextVariant.id === primaryVehicleId) return;
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return [nextVariant.id];
+      const rest = prev.slice(1).filter((id) => id !== nextVariant.id);
+      return [nextVariant.id, ...rest];
+    });
+  }
 
   // 2. Multi-Series History Queries (1 primary + up to 3 comparisons = 4 series max)
   const historyQueries = useQueries({
@@ -528,6 +603,110 @@ export function MarketWorkspace() {
               <Scale className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
               <span>Comparar selecionados</span>
             </Link>
+          </div>
+        ) : null}
+
+        {currentPrimarySibling &&
+        (primaryYearOptions.length > 1 ||
+          primaryTxOptions.length > 1 ||
+          primaryPowerOptions.length > 1) ? (
+          <div
+            aria-label="Alternar ano, câmbio ou motorização da série principal"
+            className="flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-3 text-xs"
+          >
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#DC7387]">
+              Série principal:
+            </span>
+            {primaryYearOptions.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Ano da série principal">
+                <span className="text-[11px] text-[#8E939E] mr-1">Ano</span>
+                {primaryYearOptions.map((opt) => {
+                  const active = formatVariantYearKey(currentPrimarySibling) === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        replacePrimaryVariant(
+                          selectMatchingVariant(primarySiblings, currentPrimarySibling, {
+                            yearKey: opt.key,
+                          }),
+                        )
+                      }
+                      className={cn(
+                        'rounded-[6px] border px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors duration-[140ms] cursor-pointer',
+                        active
+                          ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-semibold'
+                          : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {primaryTxOptions.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Câmbio da série principal">
+                <span className="text-[11px] text-[#8E939E] mr-1">Câmbio</span>
+                {primaryTxOptions.map((opt) => {
+                  const active = currentPrimarySibling.transmissionCategory === opt.category;
+                  return (
+                    <button
+                      key={opt.category}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        replacePrimaryVariant(
+                          selectMatchingVariant(primarySiblings, currentPrimarySibling, {
+                            transmissionCategory: opt.category,
+                          }),
+                        )
+                      }
+                      className={cn(
+                        'rounded-[6px] border px-2 py-0.5 text-[11px] transition-colors duration-[140ms] cursor-pointer',
+                        active
+                          ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
+                          : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {primaryPowerOptions.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Motorização da série principal">
+                <span className="text-[11px] text-[#8E939E] mr-1">Motor</span>
+                {primaryPowerOptions.map((label) => {
+                  const active = currentPrimarySibling.powertrainLabel === label;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        replacePrimaryVariant(
+                          selectMatchingVariant(primarySiblings, currentPrimarySibling, {
+                            powertrainLabel: label,
+                          }),
+                        )
+                      }
+                      className={cn(
+                        'rounded-[6px] border px-2 py-0.5 text-[11px] transition-colors duration-[140ms] cursor-pointer',
+                        active
+                          ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
+                          : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Card>

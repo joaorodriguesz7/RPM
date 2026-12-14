@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {
   CatalogListResponse,
+  CatalogVariantOption,
   CatalogVehicleSummary,
   CoverageTier,
 } from '@/shared/api-contracts';
@@ -56,6 +57,7 @@ export interface CompareSlot {
   coverageTier?: CoverageTier;
   photoUrl?: string | null;
   photoAttribution?: string | null;
+  siblingVariants?: CatalogVariantOption[];
   isLoading?: boolean;
 }
 
@@ -115,7 +117,7 @@ function CompareSlotCard({
     queryKey: ['compare-slot-catalog-search', debouncedQuery],
     enabled: pickerOpen,
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: '8', sort: 'fipe_desc' });
+      const params = new URLSearchParams({ limit: '8', sort: 'relevance' });
       if (debouncedQuery) {
         params.set('q', debouncedQuery);
       }
@@ -237,6 +239,66 @@ function CompareSlotCard({
                 </span>
               ) : null}
             </div>
+            {slot.siblingVariants && slot.siblingVariants.length > 1 && onPickVehicle ? (
+              <div className="pt-1.5">
+                <label className="sr-only" htmlFor={`compare-slot-variant-${slot.slotIndex}`}>
+                  Trocar ano ou configuração de {slot.manufacturer} {slot.model}
+                </label>
+                <select
+                  id={`compare-slot-variant-${slot.slotIndex}`}
+                  aria-label={`Trocar ano ou configuração de ${slot.manufacturer} ${slot.model}`}
+                  value={slot.vehicleId ?? ''}
+                  onChange={(event) => {
+                    const chosen = slot.siblingVariants?.find((v) => v.id === event.target.value);
+                    if (!chosen) return;
+                    onPickVehicle(slot.slotIndex, {
+                      id: chosen.id,
+                      canonicalKey: chosen.canonicalKey,
+                      manufacturer: slot.manufacturer ?? '',
+                      manufacturerSlug: (slot.manufacturer ?? '').toLowerCase(),
+                      model: slot.model ?? '',
+                      versionName: chosen.versionName,
+                      modelYear: chosen.modelYear,
+                      isZeroKm: chosen.isZeroKm,
+                      bodyType: null,
+                      fuelType: chosen.fuelType,
+                      fipeCode: chosen.fipeCode,
+                      latestFipePriceBrl: chosen.latestFipePriceBrl,
+                      latestFipeReferenceMonth: chosen.latestFipeReferenceMonth,
+                      fipeStatus: chosen.fipeStatus,
+                      pbevUrbanKmL: chosen.pbevUrbanKmL,
+                      pbevHighwayKmL: chosen.pbevHighwayKmL,
+                      pbevEnergyMjKm: chosen.pbevEnergyMjKm,
+                      pbevFuelLabel: chosen.pbevFuelLabel,
+                      coverageTier: chosen.coverageTier,
+                      verifiedSpecsCount: chosen.verifiedSpecsCount,
+                      photoUrl: chosen.photoUrl,
+                      photoAttribution: chosen.photoAttribution,
+                    });
+                  }}
+                  className="h-7 w-full rounded-[7px] border border-white/[0.1] bg-[#0E1014] px-2 font-mono text-[10.5px] text-[#E5E7EB] focus:border-[#DC7387]/65 focus:outline-none cursor-pointer"
+                >
+                  {slot.siblingVariants.map((v) => {
+                    const yLabel = v.isZeroKm ? '0 km' : (v.modelYear ? String(v.modelYear) : 'N/D');
+                    const extras = [v.transmissionLabel, v.powertrainLabel].filter(Boolean).join(' · ');
+                    const takenElsewhere =
+                      v.id !== slot.vehicleId && selectedVehicleIds.includes(v.id);
+                    return (
+                      <option
+                        key={v.id}
+                        value={v.id}
+                        disabled={takenElsewhere}
+                        className="bg-[#111316]"
+                      >
+                        {yLabel}
+                        {extras ? ` · ${extras}` : ''}
+                        {v.latestFipePriceBrl ? ` (${formatBrlDisplay(v.latestFipePriceBrl)})` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : (

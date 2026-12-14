@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import type {
   CatalogFacets,
+  CatalogRelatedTrim,
   CatalogSort,
+  CatalogVariantOption,
   CatalogVehicleSummary,
+  CatalogViewMode,
   CoverageTier,
   VehicleConsumptionRecord,
   VehicleEquipmentItem,
@@ -15,6 +18,7 @@ export const CATALOG_MAX_LIMIT = 50;
 export const CATALOG_DEFAULT_LIMIT = 20;
 
 export const ALLOWED_CATALOG_SORTS = [
+  'relevance',
   'name_asc',
   'name_desc',
   'year_desc',
@@ -22,6 +26,8 @@ export const ALLOWED_CATALOG_SORTS = [
   'fipe_desc',
   'fipe_asc',
 ] as const;
+
+export const ALLOWED_CATALOG_VIEWS = ['curated', 'all_groups', 'raw'] as const;
 
 export const ALLOWED_FUEL_FILTERS = [
   'gasoline',
@@ -34,6 +40,7 @@ export const ALLOWED_FUEL_FILTERS = [
 ] as const;
 
 export const CatalogSortSchema = z.enum(ALLOWED_CATALOG_SORTS);
+export const CatalogViewSchema = z.enum(ALLOWED_CATALOG_VIEWS);
 
 export const CatalogQuerySchema = z
   .strictObject({
@@ -43,6 +50,12 @@ export const CatalogQuerySchema = z
       .trim()
       .max(80)
       .regex(/^[a-zA-Z0-9\s._-]+$/, 'Fabricante contém caracteres inválidos.')
+      .optional(),
+    model: z
+      .string()
+      .trim()
+      .max(80)
+      .regex(/^[a-zA-ZÀ-ÿ0-9\s._/-]+$/, 'Modelo contém caracteres inválidos.')
       .optional(),
     bodyType: z
       .string()
@@ -63,7 +76,8 @@ export const CatalogQuerySchema = z
       .enum(['true', 'false'])
       .transform((v) => v === 'true')
       .optional(),
-    sort: CatalogSortSchema.default('name_asc'),
+    view: CatalogViewSchema.default('curated'),
+    sort: CatalogSortSchema.default('relevance'),
     limit: z.coerce
       .number()
       .int('Limite deve ser um número inteiro.')
@@ -171,6 +185,7 @@ export function decodeCatalogCursor(rawCursor: string, expectedSort: CatalogSort
 export interface CatalogListRepoParams {
   q?: string;
   manufacturer?: string;
+  model?: string;
   bodyType?: string;
   fuel?: string;
   yearMin?: number;
@@ -178,6 +193,7 @@ export interface CatalogListRepoParams {
   priceMinCents?: bigint;
   priceMaxCents?: bigint;
   onlyComplete?: boolean;
+  viewMode?: CatalogViewMode;
   sort: CatalogSort;
   limit: number;
   offset: number;
@@ -187,6 +203,8 @@ export interface CatalogListRepoResult {
   items: CatalogVehicleSummary[];
   facets: CatalogFacets;
   totalMatched: number;
+  totalRawVersions?: number;
+  totalAllGroups?: number;
   hasMore: boolean;
   latestReferenceMonth: string | null;
 }
@@ -202,6 +220,8 @@ export interface VehicleDetailRepoRecord {
   equipment: VehicleEquipmentItem[];
   consumption: VehicleConsumptionRecord[];
   provenanceSummary: Evidence[];
+  siblingVariants?: CatalogVariantOption[];
+  relatedTrims?: CatalogRelatedTrim[];
   latestReferenceMonth: string | null;
 }
 
