@@ -9,6 +9,12 @@ import type {
   CompareVehiclesResponse,
 } from '@/shared/api-contracts';
 import type { Evidence } from '@/shared/provenance';
+import { compareVehicleVersions } from '@/modules/comparison/domain/comparison-engine';
+import {
+  buildComparisonCsv,
+  buildComparisonMarkdown,
+  neutralizeCsvFormula,
+} from '@/components/domain/compare-export';
 import { CompareWorkspace } from '@/components/domain/compare-workspace';
 
 const mockReplace = vi.fn();
@@ -492,7 +498,7 @@ describe('CompareWorkspace', () => {
     expect(screen.getByText('+2,15%')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Simular financiamento e posse/i })).toHaveAttribute(
       'href',
-      '/simuladores',
+      '/simuladores?v=veh-corolla-2025',
     );
   });
 
@@ -581,6 +587,325 @@ describe('CompareWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('renders engineAnalysis derived indicators with factual deltas, comparability summary, and methodological incompatibility badge', async () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+
+    const engineAnalysis = compareVehicleVersions([
+      {
+        versionId: 'veh-corolla-2025',
+        displayName: 'Toyota Corolla XEi 2.0 Direct Shift (2025)',
+        manufacturer: 'Toyota',
+        model: 'Corolla',
+        modelYear: 2025,
+        fuelType: 'flex',
+        fipePrice: { valueBrl: '154200.00', referenceMonth: '2026-12', status: 'verified' },
+        coreMetrics: {
+          curbWeightKg: { value: '1405', unit: 'kg', status: 'verified' },
+          power: { value: '175', unit: 'cv', status: 'verified' },
+          torque: { value: '209', unit: 'Nm', status: 'verified' },
+          displacementCc: { value: '1987', unit: 'cc', status: 'verified' },
+        },
+        specs: [
+          {
+            key: 'power_cv',
+            label: 'Potência máxima',
+            group: 'motor',
+            value: '175',
+            unit: 'cv',
+            status: 'verified',
+          },
+          {
+            key: 'latin_ncap_rating',
+            label: 'Avaliação Latin NCAP',
+            group: 'seguranca',
+            value: '5 estrelas',
+            unit: 'estrelas',
+            methodology: 'Latin NCAP 2019',
+            status: 'verified',
+          },
+        ],
+        equipment: [],
+      },
+      {
+        versionId: 'veh-uno-2013',
+        displayName: 'Fiat Uno Mille Fire Economy 1.0 (2013)',
+        manufacturer: 'Fiat',
+        model: 'Uno',
+        modelYear: 2013,
+        fuelType: 'flex',
+        fipePrice: { valueBrl: '27500.00', referenceMonth: '2026-12', status: 'verified' },
+        coreMetrics: {
+          curbWeightKg: { value: '830', unit: 'kg', status: 'verified' },
+          power: { value: '66', unit: 'cv', status: 'verified' },
+          torque: { value: '90.22', unit: 'Nm', status: 'verified' },
+          displacementCc: { value: '999', unit: 'cc', status: 'verified' },
+        },
+        specs: [
+          {
+            key: 'power_cv',
+            label: 'Potência máxima',
+            group: 'motor',
+            value: '66',
+            unit: 'cv',
+            status: 'verified',
+          },
+          {
+            key: 'latin_ncap_rating',
+            label: 'Avaliação Latin NCAP',
+            group: 'seguranca',
+            value: '0 estrelas',
+            unit: 'estrelas',
+            methodology: 'Latin NCAP 2011',
+            status: 'verified',
+          },
+        ],
+        equipment: [],
+      },
+    ]);
+
+    const compareResponse: CompareVehiclesResponse = {
+      data: {
+        vehicles: [
+          { ...COROLLA_COL, specificPowerCvPerLiter: '88.07', specificTorqueNmPerLiter: '105.18' },
+          { ...UNO_COL, specificPowerCvPerLiter: '66.07', specificTorqueNmPerLiter: '90.31' },
+        ],
+        engineAnalysis,
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-cmp-engine',
+        latestReferenceMonth: '2026-12',
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(compareResponse), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    renderCompare();
+
+    // Derived indicators table populated from ComparisonEngine with factual deltaNote
+    const derivedRegion = await screen.findByRole('region', {
+      name: 'Indicadores derivados (ComparisonEngine)',
+    });
+    expect(within(derivedRegion).getByText('Relação peso-potência (kg/cv)')).toBeInTheDocument();
+    expect(within(derivedRegion).getByText('Potência específica (cv/L)')).toBeInTheDocument();
+    expect(within(derivedRegion).getByText('Torque específico (Nm/L)')).toBeInTheDocument();
+    expect(within(derivedRegion).getByText('Custo por cv (R$/cv)')).toBeInTheDocument();
+    expect(within(derivedRegion).getByText('88,07')).toBeInTheDocument();
+    expect(within(derivedRegion).getByText('105,18')).toBeInTheDocument();
+    expect(within(derivedRegion).getAllByText('Menor valor').length).toBeGreaterThan(0);
+    expect(within(derivedRegion).getAllByText(/\+.*% vs menor/).length).toBeGreaterThan(0);
+
+    // Comparability summary strip (factual counts & policy, no global winner)
+    expect(screen.getByText('Resumo de comparabilidade')).toBeInTheDocument();
+    expect(screen.getByText('1 comparáveis')).toBeInTheDocument();
+    expect(screen.getByText('1 metodologia incompatível')).toBeInTheDocument();
+    expect(screen.getByText(engineAnalysis.editorialPolicy)).toBeInTheDocument();
+
+    // Switch to Equipamentos tab to verify Latin NCAP methodological incompatibility badge
+    const equipTab = screen.getByRole('tab', { name: /Equipamentos/i });
+    fireEvent.mouseDown(equipTab);
+    fireEvent.click(equipTab);
+
+    const equipRegion = await screen.findByRole('region', {
+      name: 'Comparação técnica — Equipamentos',
+    });
+    expect(within(equipRegion).getByText('Metodologia incompatível')).toBeInTheDocument();
+    expect(
+      within(equipRegion).getByText(/Sem delta numérico: metodologias\/protocolos distintos\./i),
+    ).toBeInTheDocument();
+  });
+
+  it('copies shareable comparison link and triggers CSV and Markdown exports from the toolbar', async () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            vehicles: [COROLLA_COL, UNO_COL],
+            databaseState: 'ready',
+          },
+          meta: {
+            requestId: 'req-cmp-export',
+            latestReferenceMonth: '2026-12',
+            generatedAt: '2026-12-14T12:00:00.000Z',
+          },
+        } satisfies CompareVehiclesResponse),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    const createObjectUrlMock = vi.fn().mockReturnValue('blob:mock-rpm-export');
+    const revokeObjectUrlMock = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: createObjectUrlMock,
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: revokeObjectUrlMock,
+      configurable: true,
+    });
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    renderCompare();
+
+    expect(await screen.findByText('8,03')).toBeInTheDocument();
+
+    // Copy link
+    fireEvent.click(screen.getByRole('button', { name: /Copiar link/i }));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+    });
+    expect(writeTextMock.mock.calls[0]?.[0]).toContain(
+      '/comparar?v=veh-corolla-2025&v=veh-uno-2013',
+    );
+    expect(await screen.findByText('Link copiado')).toBeInTheDocument();
+
+    // Export CSV & Markdown
+    fireEvent.click(screen.getByRole('button', { name: /Exportar CSV/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Exportar Markdown/i }));
+
+    expect(createObjectUrlMock).toHaveBeenCalledTimes(2);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(2);
+    expect(revokeObjectUrlMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('neutralizes OWASP CSV formula injection payloads and builds complete CSV & Markdown reports', () => {
+    expect(neutralizeCsvFormula('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+    expect(neutralizeCsvFormula('+1+1')).toBe("'+1+1");
+    expect(neutralizeCsvFormula('-3,40%')).toBe("'-3,40%");
+    expect(neutralizeCsvFormula('@CMD')).toBe("'@CMD");
+    expect(neutralizeCsvFormula('\t=1+1')).toBe("'\t=1+1");
+    expect(neutralizeCsvFormula('\r=1+1')).toBe("'\r=1+1");
+    expect(neutralizeCsvFormula('  =HYPERLINK("http://x")')).toBe('\'  =HYPERLINK("http://x")');
+    expect(neutralizeCsvFormula('Toyota Corolla')).toBe('Toyota Corolla');
+
+    const maliciousCol: CompareVehicleColumnData = {
+      ...COROLLA_COL,
+      detail: {
+        ...COROLLA_COL.detail,
+        vehicle: {
+          ...COROLLA_COL.detail.vehicle,
+          versionName: '=HYPERLINK("http://evil.example","Oferta")',
+        },
+      },
+    };
+
+    const csv = buildComparisonCsv([maliciousCol, UNO_COL], null);
+    // UTF-8 BOM for pt-BR Excel compatibility
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    // Formula prefix neutralized AND quotes doubled per RFC-4180
+    expect(csv).toContain('"\'=HYPERLINK(""http://evil.example"",""Oferta"")"');
+    // Explicit provenance labels preserved
+    expect(csv).toContain('De série');
+    expect(csv).toContain('Ausente');
+    expect(csv).toContain('Opcional');
+    expect(csv).toContain('Desconhecido');
+    expect(csv).toContain('Desconhecido ≠ Ausente');
+    expect(csv).toContain('Sem vencedor global arbitrário');
+
+    const md = buildComparisonMarkdown([COROLLA_COL, UNO_COL], null);
+    expect(md).toContain('# Comparação técnica — RPM');
+    expect(md).toContain('002111-3');
+    expect(md).toContain('2026-12');
+    expect(md).toContain('Relação peso-potência (kg/cv)');
+    expect(md).toContain('Desconhecido ≠ Ausente');
+  });
+
+  it('resolves real dynamic comparison presets in empty state and hides incomplete pairs', async () => {
+    mockSearchParams = new URLSearchParams();
+
+    const civicItem = {
+      ...COROLLA_COL.detail.vehicle,
+      id: 'veh-civic-2025',
+      canonicalKey: 'honda:civic:touring:2025:hybrid',
+      manufacturer: 'Honda',
+      manufacturerSlug: 'honda',
+      model: 'Civic',
+      versionName: 'e:HEV Touring',
+      latestFipePriceBrl: '245000.00',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/catalog')) {
+        const parsed = new URL(url, 'http://localhost');
+        const q = (parsed.searchParams.get('q') ?? '').toLowerCase();
+        const items =
+          q === 'corolla'
+            ? [COROLLA_COL.detail.vehicle]
+            : q === 'civic'
+              ? [civicItem]
+              : q === 'onix'
+                ? [{ ...UNO_COL.detail.vehicle, id: 'veh-onix-2025', manufacturer: 'Chevrolet', model: 'Onix' }]
+                : [];
+        return new Response(
+          JSON.stringify({
+            data: {
+              items,
+              facets: {
+                manufacturers: [],
+                bodyTypes: [],
+                fuels: [],
+                yearRange: { min: 2025, max: 2025 },
+              },
+              pagination: { limit: 5, nextCursor: null, totalMatched: items.length },
+              databaseState: 'ready',
+            },
+            meta: {
+              requestId: 'req-preset',
+              latestReferenceMonth: '2026-12',
+              stale: false,
+              generatedAt: '2026-12-14T12:00:00.000Z',
+            },
+          } satisfies CatalogListResponse),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: { vehicles: [COROLLA_COL], databaseState: 'ready' },
+          meta: {
+            requestId: 'req-cmp-preset',
+            latestReferenceMonth: '2026-12',
+            generatedAt: '2026-12-14T12:00:00.000Z',
+          },
+        } satisfies CompareVehiclesResponse),
+        { status: 200 },
+      );
+    });
+
+    renderCompare();
+
+    // Only Corolla vs Civic resolved BOTH real DB items; Onix vs HB20 (missing HB20) must NOT render
+    const presetButton = await screen.findByRole('button', { name: /Corolla vs Civic/i });
+    expect(presetButton).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Onix vs HB20/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Dolphin vs Song Plus/i })).not.toBeInTheDocument();
+
+    fireEvent.click(presetButton);
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith(
+        '/comparar?v=veh-corolla-2025&v=veh-civic-2025',
+        { scroll: false },
+      );
     });
   });
 });

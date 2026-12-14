@@ -1,4 +1,5 @@
 import type { DataStatus, EquipmentStatus, Evidence } from './provenance';
+import type { ComparisonResult } from '@/modules/comparison/domain/comparison-engine';
 
 /**
  * Shared HTTP v1 contracts for Phase 3 modules:
@@ -315,11 +316,19 @@ export interface CompareVehicleColumnData {
   yoy12mVariationPercent: string | null;
   weightToPowerKgPerCv: string | null;
   costPerCvBrl: string | null;
+  specificPowerCvPerLiter?: string | null;
+  specificTorqueNmPerLiter?: string | null;
+}
+
+export interface ComparePostRequest {
+  ids: string[];
+  onlyDifferences?: boolean;
 }
 
 export interface CompareVehiclesResponse {
   data: {
     vehicles: CompareVehicleColumnData[];
+    engineAnalysis?: ComparisonResult | null;
     databaseState: 'ready' | 'empty' | 'not_configured';
   };
   meta: {

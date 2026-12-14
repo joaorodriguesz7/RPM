@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BatteryCharging,
+  Calculator,
   CameraOff,
   CheckCircle2,
   ChevronRight,
@@ -776,6 +777,12 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 <Button variant="secondary" size="md" tabIndex={-1}>
                   <Scale className="h-4 w-4" aria-hidden="true" />
                   <span>Comparar este veículo</span>
+                </Button>
+              </Link>
+              <Link href={`/simuladores?v=${encodeURIComponent(vehicle.id)}`}>
+                <Button variant="ghost" size="md" tabIndex={-1}>
+                  <Calculator className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />
+                  <span>Simular custos</span>
                 </Button>
               </Link>
             </div>

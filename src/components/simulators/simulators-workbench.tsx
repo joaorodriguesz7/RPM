@@ -1,16 +1,28 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Calculator,
+  Car,
   ChevronDown,
   ChevronUp,
+  Database,
   FileSpreadsheet,
+  Fuel,
   Info,
+  RefreshCw,
   RotateCcw,
+  Search,
   ShieldAlert,
   Sparkles,
+  X,
 } from 'lucide-react';
+import { VehicleIdParamSchema } from '@/modules/catalog/domain/catalog-contracts';
+import type {
+  CatalogListResponse,
+  CatalogVehicleSummary,
+  VehicleDetailResponse,
+} from '@/shared/api-contracts';
 import type { ApiErrorEnvelope } from '@/shared/errors';
 import { formatBrlDisplay } from '@/shared/money';
 import { FINANCIAL_DISCLAIMER } from '@/shared/provenance';
@@ -31,6 +43,19 @@ import type {
   OwnershipPayload,
   SimulatorType,
 } from './types';
+
+export interface SimulatorsWorkbenchProps {
+  initialVehicleId?: string;
+}
+
+interface PbevFuelOption {
+  id: string;
+  label: string;
+  fuelType: FuelType;
+  unit: ConsumptionUnit;
+  value: string;
+  referenceYear?: number;
+}
 
 const SIMULATOR_TABS: readonly { id: SimulatorType; label: string; subtitle: string }[] = [
   {
@@ -209,7 +234,110 @@ function optionalDecimalOrNull(raw: string): string | null {
   return norm.length > 0 ? norm : null;
 }
 
-export function SimulatorsWorkbench() {
+function normalizeTag(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim();
+}
+
+function isElectricLabel(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const norm = normalizeTag(value);
+  return norm.includes('eletric') || norm.includes('electric');
+}
+
+function mapFuelLabelToType(fuelLabel: string, unit: ConsumptionUnit): FuelType {
+  const norm = normalizeTag(fuelLabel);
+  if (unit === 'kWh/100km' || norm.includes('eletric') || norm.includes('electric')) {
+    return unit === 'kWh/100km' ? 'electric' : 'hybrid';
+  }
+  if (norm.includes('etanol') || norm.includes('ethanol')) return 'ethanol';
+  if (norm.includes('diesel')) return 'diesel';
+  if (norm.includes('hibrid') || norm.includes('hybrid')) return 'hybrid';
+  return 'gasoline';
+}
+
+function formatYearTag(modelYear: number | null, isZeroKm: boolean): string {
+  if (isZeroKm) {
+    return modelYear ? `0 km · ${modelYear}` : '0 km';
+  }
+  return modelYear ? String(modelYear) : 'Ano N/D';
+}
+
+const PBEV_CYCLE_LABELS: Record<'urban' | 'highway' | 'combined', string> = {
+  urban: 'urbano',
+  highway: 'rodoviário',
+  combined: 'combinado',
+};
+
+function extractPbevFuelOptions(detail: VehicleDetailResponse['data']): PbevFuelOption[] {
+  const options: PbevFuelOption[] = [];
+  const seen = new Set<string>();
+
+  for (const rec of detail.consumption) {
+    if (rec.unit !== 'km/l' && rec.unit !== 'kWh/100km') continue;
+    if (!isPositiveDecimal(rec.value)) continue;
+    const fuelType = mapFuelLabelToType(rec.fuel, rec.unit);
+    const key = `${fuelType}|${rec.cycle}|${rec.unit}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({
+      id: key,
+      label: `${rec.fuel} · ${PBEV_CYCLE_LABELS[rec.cycle]} (${rec.value.replace('.', ',')} ${rec.unit})`,
+      fuelType,
+      unit: rec.unit,
+      value: normalizeDecimalInput(rec.value),
+      referenceYear: rec.referenceYear,
+    });
+  }
+
+  // Fallback to summary PBEV fields ONLY when detailed consumption records are absent
+  // and vehicle uses liquid fuel (never mixing km/le from EV/PHEV into km/l)
+  const v = detail.vehicle;
+  if (
+    options.length === 0 &&
+    detail.consumption.length === 0 &&
+    !isElectricLabel(v.fuelType) &&
+    !isElectricLabel(v.pbevFuelLabel)
+  ) {
+    const fuelName = v.pbevFuelLabel || 'Gasolina';
+    const fuelType = mapFuelLabelToType(fuelName, 'km/l');
+    if (v.pbevUrbanKmL && isPositiveDecimal(v.pbevUrbanKmL)) {
+      options.push({
+        id: `${fuelType}|urban|km/l`,
+        label: `${fuelName} · urbano (${v.pbevUrbanKmL.replace('.', ',')} km/l)`,
+        fuelType,
+        unit: 'km/l',
+        value: normalizeDecimalInput(v.pbevUrbanKmL),
+      });
+    }
+    if (v.pbevHighwayKmL && isPositiveDecimal(v.pbevHighwayKmL)) {
+      options.push({
+        id: `${fuelType}|highway|km/l`,
+        label: `${fuelName} · rodoviário (${v.pbevHighwayKmL.replace('.', ',')} km/l)`,
+        fuelType,
+        unit: 'km/l',
+        value: normalizeDecimalInput(v.pbevHighwayKmL),
+      });
+    }
+  }
+
+  // Sort deterministically: urban gasoline first, then other urban, then highway
+  return options.sort((a, b) => {
+    const score = (opt: PbevFuelOption) => {
+      let s = 0;
+      if (opt.id.includes('|urban|')) s -= 4;
+      if (opt.fuelType === 'gasoline') s -= 2;
+      if (opt.fuelType === 'ethanol') s -= 1;
+      return s;
+    };
+    return score(a) - score(b);
+  });
+}
+
+export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchProps = {}) {
   const [activeTab, setActiveTab] = useState<SimulatorType>('finance');
   const [finance, setFinance] = useState<FinanceFormState>(INITIAL_FINANCE);
   const [amortization, setAmortization] = useState<AmortizationFormState>(INITIAL_AMORTIZATION);
@@ -224,6 +352,271 @@ export function SimulatorsWorkbench() {
     Partial<Record<SimulatorType, NormalizedSimulationResult>>
   >({});
   const [showFullSchedule, setShowFullSchedule] = useState(false);
+
+  // Defense-in-depth: validate initialVehicleId against canonical schema before any fetch
+  const safeInitialVehicleId = useMemo(() => {
+    if (!initialVehicleId) return undefined;
+    const parsed = VehicleIdParamSchema.safeParse(initialVehicleId.trim());
+    return parsed.success ? parsed.data : undefined;
+  }, [initialVehicleId]);
+
+  // Real catalog vehicle pre-fill state (strictly zero fetches unless valid initialVehicleId or user opens picker)
+  const [loadedVehicle, setLoadedVehicle] = useState<VehicleDetailResponse['data'] | null>(null);
+  const [vehicleLoading, setVehicleLoading] = useState<boolean>(Boolean(safeInitialVehicleId));
+  const [vehicleError, setVehicleError] = useState<RequestErrorState | null>(null);
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [catalogQueryText, setCatalogQueryText] = useState('');
+  const [catalogItems, setCatalogItems] = useState<CatalogVehicleSummary[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogDbState, setCatalogDbState] = useState<'ready' | 'empty' | 'not_configured'>(
+    'ready',
+  );
+
+  const catalogAbortRef = useRef<AbortController | null>(null);
+  const vehicleAbortRef = useRef<AbortController | null>(null);
+  const searchTimerRef = useRef<number | null>(null);
+  const pickerInputId = useId();
+  const pickerListboxId = useId();
+
+  const loadedPbevOptions = useMemo(
+    () => (loadedVehicle ? extractPbevFuelOptions(loadedVehicle) : []),
+    [loadedVehicle],
+  );
+
+  const applyLoadedVehicleDetail = useCallback((detail: VehicleDetailResponse['data']) => {
+    setLoadedVehicle(detail);
+    setVehicleError(null);
+    setFieldErrors({});
+
+    const verifiedFipe =
+      detail.vehicle.latestFipePriceBrl && isPositiveDecimal(detail.vehicle.latestFipePriceBrl)
+        ? normalizeDecimalInput(detail.vehicle.latestFipePriceBrl)
+        : null;
+
+    // Always synchronize (or clear) FIPE-derived fields so switching vehicles never leaks stale values
+    const nextPrice = verifiedFipe ?? '';
+    setFinance((s) => ({ ...s, vehiclePriceBrl: nextPrice }));
+    setConsortium((s) => ({ ...s, creditAmountBrl: nextPrice }));
+    setOwnership((s) =>
+      s.accountingMode === 'cashflow' ? { ...s, acquisitionOutflowTotalBrl: nextPrice } : s,
+    );
+
+    const pbevOptions = extractPbevFuelOptions(detail);
+    if (pbevOptions.length > 0) {
+      const primary = pbevOptions[0]!;
+      setFuel((s) => ({
+        ...s,
+        fuelType: primary.fuelType,
+        consumptionUnit: primary.unit,
+        consumptionValue: primary.value,
+      }));
+    } else if (isElectricLabel(detail.vehicle.fuelType)) {
+      setFuel((s) => ({
+        ...s,
+        fuelType: 'electric',
+        consumptionUnit: 'kWh/100km',
+        consumptionValue: '',
+      }));
+    } else {
+      setFuel((s) => ({
+        ...s,
+        fuelType: mapFuelLabelToType(detail.vehicle.fuelType, 'km/l'),
+        consumptionUnit: 'km/l',
+        consumptionValue: '',
+      }));
+    }
+  }, []);
+
+  // Auto-fetch ONLY when a validated initialVehicleId is explicitly supplied (e.g., via /simuladores?v=...)
+  useEffect(() => {
+    if (!safeInitialVehicleId) return;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    fetch(`/api/v1/vehicles/${encodeURIComponent(safeInitialVehicleId)}`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (response) => {
+        const body: unknown = await response.json().catch(() => null);
+        if (cancelled) return;
+        if (!response.ok) {
+          const envelope = body as Partial<ApiErrorEnvelope> | null;
+          setVehicleError({
+            message:
+              envelope?.error?.message ??
+              'Não foi possível carregar os dados do veículo informado na URL.',
+            requestId: envelope?.error?.requestId,
+          });
+          return;
+        }
+        const detail = (body as VehicleDetailResponse | null)?.data;
+        if (detail?.vehicle) {
+          applyLoadedVehicleDetail(detail);
+        } else {
+          setVehicleError({
+            message: 'Resposta inválida ao carregar premissas do veículo.',
+          });
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) return;
+        setVehicleError({
+          message: 'Falha de conexão ao carregar os dados reais do veículo.',
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setVehicleLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [safeInitialVehicleId, applyLoadedVehicleDetail]);
+
+  // Cleanup active timers and abort controllers on unmount
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current !== null) {
+        window.clearTimeout(searchTimerRef.current);
+      }
+      catalogAbortRef.current?.abort();
+      vehicleAbortRef.current?.abort();
+    };
+  }, []);
+
+  async function runCatalogSearch(query: string) {
+    catalogAbortRef.current?.abort();
+    const controller = new AbortController();
+    catalogAbortRef.current = controller;
+
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      const params = new URLSearchParams({ limit: '6', sort: 'relevance' });
+      if (query) {
+        params.set('q', query);
+      }
+      const response = await fetch(`/api/v1/catalog?${params.toString()}`, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (controller.signal.aborted) return;
+
+      if (!response.ok) {
+        const envelope = body as Partial<ApiErrorEnvelope> | null;
+        setCatalogError(
+          envelope?.error?.message ?? 'Não foi possível consultar o catálogo de veículos.',
+        );
+        setCatalogItems([]);
+        return;
+      }
+
+      const payload = body as CatalogListResponse | null;
+      setCatalogDbState(payload?.data?.databaseState ?? 'ready');
+      setCatalogItems(payload?.data?.items ?? []);
+    } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
+      setCatalogError('Falha de conexão ao pesquisar o catálogo.');
+      setCatalogItems([]);
+    } finally {
+      if (!controller.signal.aborted) {
+        setCatalogLoading(false);
+      }
+    }
+  }
+
+  async function handleSelectCatalogVehicle(vehicleId: string) {
+    vehicleAbortRef.current?.abort();
+    const controller = new AbortController();
+    vehicleAbortRef.current = controller;
+
+    setPickerOpen(false);
+    setVehicleLoading(true);
+    setVehicleError(null);
+
+    try {
+      const response = await fetch(`/api/v1/vehicles/${encodeURIComponent(vehicleId)}`, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (controller.signal.aborted) return;
+
+      if (!response.ok) {
+        const envelope = body as Partial<ApiErrorEnvelope> | null;
+        setVehicleError({
+          message:
+            envelope?.error?.message ?? 'Não foi possível carregar os dados do veículo escolhido.',
+          requestId: envelope?.error?.requestId,
+        });
+        return;
+      }
+
+      const detail = (body as VehicleDetailResponse | null)?.data;
+      if (detail?.vehicle) {
+        applyLoadedVehicleDetail(detail);
+      } else {
+        setVehicleError({
+          message: 'Resposta inválida ao carregar premissas do veículo.',
+        });
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
+      setVehicleError({
+        message: 'Falha de conexão ao carregar os dados reais do veículo.',
+      });
+    } finally {
+      if (!controller.signal.aborted) {
+        setVehicleLoading(false);
+      }
+    }
+  }
+
+  function handleOpenPicker() {
+    setPickerOpen(true);
+    setCatalogQueryText('');
+    void runCatalogSearch('');
+  }
+
+  function handleClosePicker() {
+    setPickerOpen(false);
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    catalogAbortRef.current?.abort();
+  }
+
+  function handleCatalogQueryChange(nextValue: string) {
+    setCatalogQueryText(nextValue);
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+    }
+    searchTimerRef.current = window.setTimeout(() => {
+      searchTimerRef.current = null;
+      void runCatalogSearch(nextValue.trim());
+    }, 180);
+  }
+
+  function handleClearLoadedVehicle() {
+    vehicleAbortRef.current?.abort();
+    setLoadedVehicle(null);
+    setVehicleError(null);
+    setVehicleLoading(false);
+    setFinance((s) => ({ ...s, vehiclePriceBrl: '' }));
+    setConsortium((s) => ({ ...s, creditAmountBrl: '' }));
+    setOwnership((s) => ({ ...s, acquisitionOutflowTotalBrl: '' }));
+    setFuel((s) => ({ ...s, consumptionValue: '' }));
+  }
 
   const activeResult = resultsByTab[activeTab] ?? null;
 
@@ -584,16 +977,276 @@ export function SimulatorsWorkbench() {
       : [];
 
   return (
-    <Tabs
-      value={activeTab}
-      onValueChange={(next) => {
-        setActiveTab(next as SimulatorType);
-        setFieldErrors({});
-        setRequestError(null);
-        setShowFullSchedule(false);
-      }}
-      className="space-y-5"
-    >
+    <div className="space-y-5">
+      {/* Real Catalog Vehicle Pre-fill Bar */}
+      <Card className="bg-[#111316] p-4 sm:p-5 space-y-3.5">
+        {vehicleLoading ? (
+          <div
+            role="status"
+            aria-label="Carregando premissas reais do veículo"
+            className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="space-y-1.5 flex-1">
+              <Skeleton className="h-3.5 w-48" />
+              <Skeleton className="h-5 w-72 max-w-full" />
+            </div>
+            <Skeleton className="h-9 w-36 rounded-[10px]" />
+          </div>
+        ) : loadedVehicle ? (
+          <div className="space-y-2.5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="ruby" className="text-[10.5px]">
+                    <Database className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Base real RPM</span>
+                  </Badge>
+                  <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                    {formatYearTag(loadedVehicle.vehicle.modelYear, loadedVehicle.vehicle.isZeroKm)}
+                  </span>
+                  {loadedVehicle.vehicle.fipeCode ? (
+                    <span className="font-mono text-[11px] text-[#969AA3] tabular-nums">
+                      FIPE {loadedVehicle.vehicle.fipeCode}
+                    </span>
+                  ) : null}
+                  {loadedVehicle.vehicle.latestFipeReferenceMonth ? (
+                    <span className="font-mono text-[11px] text-[#969AA3] tabular-nums">
+                      Ref. {loadedVehicle.vehicle.latestFipeReferenceMonth}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="font-[family-name:var(--font-display)] text-base font-semibold text-[#F2F1F0] leading-snug">
+                  {loadedVehicle.vehicle.manufacturer} {loadedVehicle.vehicle.model}{' '}
+                  <span className="font-normal text-[#C8CCD4]">
+                    {loadedVehicle.vehicle.versionName}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <span className="font-mono tabular-nums text-[#F2F1F0]">
+                    {loadedVehicle.vehicle.latestFipePriceBrl &&
+                    isPositiveDecimal(loadedVehicle.vehicle.latestFipePriceBrl) ? (
+                      <>
+                        FIPE:{' '}
+                        <strong className="font-semibold text-[#F2F1F0]">
+                          {formatBrlDisplay(loadedVehicle.vehicle.latestFipePriceBrl)}
+                        </strong>
+                      </>
+                    ) : (
+                      <span className="text-[#F7CA7A]">FIPE indisponível</span>
+                    )}
+                  </span>
+
+                  {loadedPbevOptions.length > 0 ? (
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#A5A9B1]">
+                      <Fuel className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                      <span>PBEV: {loadedPbevOptions[0]!.label}</span>
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button variant="ghost" size="sm" onClick={handleOpenPicker}>
+                  <Search className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                  <span>Trocar veículo</span>
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleClearLoadedVehicle}>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Limpar veículo</span>
+                </Button>
+              </div>
+            </div>
+
+            <p className="rounded-[10px] border border-white/[0.07] bg-[#0D0F13] px-3 py-2 text-[11px] text-[#A5A9B1] leading-relaxed">
+              Premissas iniciais carregadas da base real do RPM. Taxas de juros, seguro, IPVA e
+              demais parâmetros permanecem editáveis.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#D45368]/30 bg-[#8C1025]/20 text-[#DC7387]">
+                <Car className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <SectionEyebrow>Carregar premissas de um veículo real</SectionEyebrow>
+                <p className="mt-1 text-xs text-[#A5A9B1] leading-relaxed">
+                  Importe valor FIPE e consumo PBEV verificados do catálogo para preencher os campos
+                  editáveis sem inventar taxas ou seguros.
+                </p>
+              </div>
+            </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={pickerOpen ? handleClosePicker : handleOpenPicker}
+              className="shrink-0"
+            >
+              <Search className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+              <span>
+                {pickerOpen ? 'Fechar busca' : 'Selecionar veículo do catálogo'}
+              </span>
+            </Button>
+          </div>
+        )}
+
+        {vehicleError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#F27482]/35 bg-[#1B1215] px-3.5 py-2.5 text-xs text-[#E4C7CC]"
+          >
+            <div className="space-y-0.5">
+              <p>{vehicleError.message}</p>
+              {vehicleError.requestId ? (
+                <p className="font-mono text-[10.5px] text-[#A5A9B1]">
+                  Ref.: {vehicleError.requestId}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-2">
+              {initialVehicleId ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleSelectCatalogVehicle(initialVehicleId)}
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <span>Tentar novamente</span>
+                </Button>
+              ) : null}
+              <Button variant="ghost" size="sm" onClick={() => setVehicleError(null)}>
+                Fechar
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {pickerOpen ? (
+          <div className="rounded-[12px] border border-[#DC7387]/35 bg-[#0E1014] p-3.5 space-y-3">
+            <div className="flex items-center gap-2">
+              <label htmlFor={pickerInputId} className="sr-only">
+                Buscar veículo real no catálogo
+              </label>
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#DC7387]"
+                  aria-hidden="true"
+                />
+                <input
+                  id={pickerInputId}
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-controls={pickerListboxId}
+                  aria-expanded={pickerOpen}
+                  aria-label="Buscar veículo real no catálogo"
+                  value={catalogQueryText}
+                  autoFocus
+                  onChange={(e) => handleCatalogQueryChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') handleClosePicker();
+                  }}
+                  placeholder="Digite fabricante, modelo, versão, ano ou código FIPE..."
+                  className="h-10 w-full rounded-[9px] border border-white/[0.12] bg-[#16191F] pl-9 pr-3 text-xs text-[#F2F1F0] placeholder:text-[#8E939E] focus:border-[#DC7387]/70 focus:outline-none"
+                />
+              </div>
+              <Button variant="ghost" size="sm" onClick={handleClosePicker}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Fechar</span>
+              </Button>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto">
+              {catalogLoading ? (
+                <div className="space-y-1.5" role="status" aria-label="Buscando veículos reais">
+                  <Skeleton className="h-11 w-full rounded-[8px]" />
+                  <Skeleton className="h-11 w-full rounded-[8px]" />
+                  <Skeleton className="h-11 w-full rounded-[8px]" />
+                </div>
+              ) : catalogError ? (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-2 text-xs text-[#F27482]">
+                  <span>{catalogError}</span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void runCatalogSearch(catalogQueryText.trim())}
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                    <span>Tentar novamente</span>
+                  </Button>
+                </div>
+              ) : catalogDbState !== 'ready' ? (
+                <p className="p-2 text-xs text-[#A5A9B1]">
+                  {catalogDbState === 'not_configured'
+                    ? 'Banco PostgreSQL não conectado neste ambiente.'
+                    : 'Catálogo sem versões ativas no momento.'}
+                </p>
+              ) : catalogItems.length === 0 ? (
+                <p className="p-2 text-xs text-[#A5A9B1]">
+                  Nenhum veículo encontrado para &ldquo;{catalogQueryText.trim()}&rdquo;.
+                </p>
+              ) : (
+                <ul
+                  id={pickerListboxId}
+                  role="listbox"
+                  aria-label="Resultados do catálogo para pré-preenchimento"
+                  className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
+                >
+                  {catalogItems.map((item) => (
+                    <li key={item.id} role="none">
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={loadedVehicle?.vehicle.id === item.id}
+                        onClick={() => void handleSelectCatalogVehicle(item.id)}
+                        className="flex w-full items-start justify-between gap-2 rounded-[9px] border border-white/[0.07] bg-[#15181F] px-3 py-2.5 text-left text-xs transition-colors duration-[150ms] hover:border-[#DC7387]/50 hover:bg-[#1B1F28] cursor-pointer"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium text-[#F2F1F0]">
+                            {item.manufacturer} {item.model}{' '}
+                            <span className="font-mono text-[10.5px] text-[#A5A9B1]">
+                              ({formatYearTag(item.modelYear, item.isZeroKm)})
+                            </span>
+                          </div>
+                          <div className="truncate text-[11px] text-[#969AA3]">
+                            {item.versionName}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right font-mono text-[11px] tabular-nums">
+                          <div className="text-[#F2F1F0]">
+                            {item.latestFipePriceBrl
+                              ? formatBrlDisplay(item.latestFipePriceBrl)
+                              : 'Sem FIPE'}
+                          </div>
+                          {item.pbevUrbanKmL ? (
+                            <div className="text-[10px] text-[#A5A9B1]">
+                              PBEV {item.pbevUrbanKmL.replace('.', ',')}
+                            </div>
+                          ) : null}
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </Card>
+
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => {
+          setActiveTab(next as SimulatorType);
+          setFieldErrors({});
+          setRequestError(null);
+          setShowFullSchedule(false);
+        }}
+        className="space-y-5"
+      >
       <div className="rounded-[15px] border border-white/[0.08] bg-[#111316] p-2">
         <TabsList aria-label="Tipos de simuladores automotivos">
           {SIMULATOR_TABS.map((tab) => (
@@ -983,6 +1636,44 @@ export function SimulatorsWorkbench() {
                         hint="Unidade alinhada ao combustível"
                       />
                     </div>
+                    {loadedPbevOptions.length > 0 ? (
+                      <div className="rounded-[10px] border border-white/[0.08] bg-[#0E1014] p-3 space-y-2">
+                        <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#DC7387]">
+                          Ciclos PBEV verificados do veículo carregado
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {loadedPbevOptions.map((opt) => {
+                            const isSelected =
+                              fuel.fuelType === opt.fuelType &&
+                              fuel.consumptionUnit === opt.unit &&
+                              normalizeDecimalInput(fuel.consumptionValue) === opt.value;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() =>
+                                  setFuel((s) => ({
+                                    ...s,
+                                    fuelType: opt.fuelType,
+                                    consumptionUnit: opt.unit,
+                                    consumptionValue: opt.value,
+                                  }))
+                                }
+                                className={
+                                  isSelected
+                                    ? 'rounded-[8px] border border-[#D45368]/65 bg-[#8C1025]/30 px-2.5 py-1 font-mono text-[11px] text-[#F5D3DA] tabular-nums cursor-pointer'
+                                    : 'rounded-[8px] border border-white/[0.09] bg-[#16191F] px-2.5 py-1 font-mono text-[11px] text-[#A5A9B1] tabular-nums hover:border-white/[0.2] hover:text-[#F2F1F0] cursor-pointer'
+                                }
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <SimulatorInput
                         label="Consumo declarado"
@@ -1480,6 +2171,7 @@ export function SimulatorsWorkbench() {
           </div>
         </TabsContent>
       ))}
-    </Tabs>
+      </Tabs>
+    </div>
   );
 }

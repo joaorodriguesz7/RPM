@@ -1,6 +1,8 @@
 'use client';
 
+import { AlertTriangle } from 'lucide-react';
 import type { DataStatus, EquipmentStatus, Evidence } from '@/shared/provenance';
+import { Badge } from '@/components/ui/card';
 import { EmptyState, StatusPill } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
 import { ProvenancePopover } from './provenance-popover';
@@ -10,12 +12,15 @@ export interface SpecCell {
   unit?: string;
   status?: DataStatus | EquipmentStatus;
   note?: string;
+  deltaNote?: string | null;
 }
 
 export interface SpecRow {
   id: string;
   label: string;
   methodologyNote?: string;
+  comparabilityStatus?: 'comparable' | 'incompatible_methodology';
+  incompatibilityNote?: string | null;
   cells: SpecCell[];
   hasDifference?: boolean;
   evidence?: Evidence | null;
@@ -108,12 +113,15 @@ export function SpecTable({
           <tbody>
             {visibleRows.map((row) => {
               const differs = rowHasDifference(row);
+              const isIncompatible = row.comparabilityStatus === 'incompatible_methodology';
               return (
                 <tr
                   key={row.id}
                   className={cn(
                     'border-b border-white/[0.07] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.02]',
-                    differs && 'bg-[#8C1025]/[0.06]',
+                    isIncompatible
+                      ? 'bg-[#F0B454]/[0.05]'
+                      : differs && 'bg-[#8C1025]/[0.06]',
                   )}
                 >
                   <th
@@ -122,14 +130,31 @@ export function SpecTable({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span>{row.label}</span>
-                          {differs ? (
+                          {isIncompatible ? (
+                            <Badge
+                              variant="warning"
+                              className="px-1.5 py-0 text-[10px]"
+                              title={
+                                row.incompatibilityNote ??
+                                'Unidade, combustível ou metodologia distintos entre versões.'
+                              }
+                            >
+                              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>Metodologia incompatível</span>
+                            </Badge>
+                          ) : differs ? (
                             <span className="rounded bg-[#8C1025]/30 px-1.5 py-0.5 text-[10px] font-medium text-[#F3BAC4]">
                               Difere
                             </span>
                           ) : null}
                         </div>
+                        {isIncompatible && row.incompatibilityNote ? (
+                          <div className="mt-0.5 text-[11px] font-normal text-[#F7CA7A]">
+                            {row.incompatibilityNote}
+                          </div>
+                        ) : null}
                         {row.methodologyNote ? (
                           <div className="mt-0.5 text-[11px] font-normal text-[#969AA3]">
                             {row.methodologyNote}
@@ -160,6 +185,11 @@ export function SpecTable({
                                 </span>
                               ) : null}
                             </span>
+                            {cell?.deltaNote ? (
+                              <span className="font-mono tabular-nums text-[11px] text-[var(--rpm-text-muted)]">
+                                {cell.deltaNote}
+                              </span>
+                            ) : null}
                             {cell?.note ? (
                               <span className="text-[10px] text-[#969AA3]">{cell.note}</span>
                             ) : null}

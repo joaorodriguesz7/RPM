@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { CatalogListResponse, VehicleDetailResponse } from '@/shared/api-contracts';
 import { FINANCIAL_DISCLAIMER } from '@/shared/provenance';
 import { SimulatorsWorkbench } from '@/components/simulators/simulators-workbench';
 
@@ -262,5 +263,444 @@ describe('SimulatorsWorkbench', () => {
 
     expect(await screen.findByText('R$ 12.000,00')).toBeInTheDocument();
     expect(screen.getByText('Excluído pelo modo contábil (evita dupla contagem)')).toBeInTheDocument();
+  });
+
+  it('pre-fills editable FIPE and PBEV premises across tabs when initialVehicleId is provided and supports clearing', async () => {
+    const vehicleDetailFixture: VehicleDetailResponse = {
+      data: {
+        vehicle: {
+          id: 'veh-corolla-2025',
+          canonicalKey: 'toyota:corolla:xei:2025:flex',
+          manufacturer: 'Toyota',
+          manufacturerSlug: 'toyota',
+          model: 'Corolla',
+          versionName: 'XEi 2.0 Direct Shift',
+          modelYear: 2025,
+          isZeroKm: false,
+          bodyType: 'Sedan',
+          fuelType: 'Flex',
+          fipeCode: '002111-3',
+          latestFipePriceBrl: '154200.00',
+          latestFipeReferenceMonth: '2026-12',
+          fipeStatus: 'verified',
+          pbevUrbanKmL: '11.6',
+          pbevHighwayKmL: '14.1',
+          pbevEnergyMjKm: '1.68',
+          pbevFuelLabel: 'Gasolina',
+          coverageTier: 'curated_complete',
+          verifiedSpecsCount: 16,
+          photoUrl: null,
+          photoAttribution: null,
+          generationCode: 'E210',
+          market: 'BR',
+          engineSummary: '2.0 16V Dynamic Force',
+          transmissionSummary: 'CVT 10 marchas',
+        },
+        specs: [],
+        equipment: [],
+        consumption: [
+          {
+            fuel: 'Gasolina',
+            cycle: 'urban',
+            value: '11.6',
+            unit: 'km/l',
+            methodology: 'PBEV 2026',
+            referenceYear: 2026,
+            pbeGradeCategory: 'A',
+            pbeGradeGeneral: 'B',
+            electricRangeKm: null,
+            evidence: [],
+          },
+          {
+            fuel: 'Etanol',
+            cycle: 'urban',
+            value: '8.2',
+            unit: 'km/l',
+            methodology: 'PBEV 2026',
+            referenceYear: 2026,
+            pbeGradeCategory: 'A',
+            pbeGradeGeneral: 'B',
+            electricRangeKm: null,
+            evidence: [],
+          },
+        ],
+        coverage: {
+          tier: 'curated_complete',
+          verifiedFields: 16,
+          unknownFields: 4,
+          totalTrackedFields: 20,
+          completenessPercent: 80,
+        },
+        provenanceSummary: [],
+      },
+      meta: {
+        requestId: 'req-veh-sim-1',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => vehicleDetailFixture,
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<SimulatorsWorkbench initialVehicleId="veh-corolla-2025" />);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/vehicles/veh-corolla-2025');
+
+    // Loaded vehicle banner with FIPE code, reference month, price and explicit disclosure
+    expect(await screen.findByText(/Toyota Corolla/i)).toBeInTheDocument();
+    expect(screen.getByText(/FIPE 002111-3/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ref\. 2026-12/i)).toBeInTheDocument();
+    expect(screen.getByText('R$ 154.200,00')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Premissas iniciais carregadas da base real do RPM. Taxas de juros, seguro, IPVA e demais parâmetros permanecem editáveis.',
+      ),
+    ).toBeInTheDocument();
+
+    // Financiamento input pre-filled & editable
+    const vehiclePriceInput = screen.getByLabelText('Valor do veículo') as HTMLInputElement;
+    expect(vehiclePriceInput.value).toBe('154200.00');
+    fireEvent.change(vehiclePriceInput, { target: { value: '150000.00' } });
+    expect(vehiclePriceInput.value).toBe('150000.00');
+
+    // Consórcio tab pre-filled with FIPE price
+    const consortiumTab = screen.getByRole('tab', { name: 'Consórcio' });
+    fireEvent.mouseDown(consortiumTab);
+    fireEvent.click(consortiumTab);
+    expect((await screen.findByLabelText('Carta de crédito') as HTMLInputElement).value).toBe(
+      '154200.00',
+    );
+
+    // Custo de propriedade tab pre-filled in cashflow mode
+    const ownershipTab = screen.getByRole('tab', { name: 'Custo de propriedade' });
+    fireEvent.mouseDown(ownershipTab);
+    fireEvent.click(ownershipTab);
+    expect(
+      (await screen.findByLabelText('Aquisição / parcelas no período') as HTMLInputElement).value,
+    ).toBe('154200.00');
+
+    // Combustível tab pre-filled with verified urban gasoline PBEV and switches to verified ethanol PBEV chip
+    const fuelTab = screen.getByRole('tab', { name: 'Combustível' });
+    fireEvent.mouseDown(fuelTab);
+    fireEvent.click(fuelTab);
+    const consumptionInput = (await screen.findByLabelText('Consumo declarado')) as HTMLInputElement;
+    expect(consumptionInput.value).toBe('11.6');
+
+    fireEvent.click(screen.getByRole('button', { name: /Etanol · urbano \(8,2 km\/l\)/i }));
+    expect(consumptionInput.value).toBe('8.2');
+
+    // Clearing vehicle detaches banner and returns catalog selector trigger
+    fireEvent.click(screen.getByRole('button', { name: /Limpar veículo/i }));
+    expect(
+      screen.getByRole('button', { name: /Selecionar veículo do catálogo/i }),
+    ).toBeInTheDocument();
+    expect(consumptionInput.value).toBe('');
+  });
+
+  it('opens lazy catalog picker only on user click, fetches /api/v1/catalog, and loads chosen vehicle', async () => {
+    const catalogFixture: CatalogListResponse = {
+      data: {
+        items: [
+          {
+            id: 'veh-corolla-2025',
+            canonicalKey: 'toyota:corolla:xei:2025:flex',
+            manufacturer: 'Toyota',
+            manufacturerSlug: 'toyota',
+            model: 'Corolla',
+            versionName: 'XEi 2.0 Direct Shift',
+            modelYear: 2025,
+            isZeroKm: false,
+            bodyType: 'Sedan',
+            fuelType: 'Flex',
+            fipeCode: '002111-3',
+            latestFipePriceBrl: '154200.00',
+            latestFipeReferenceMonth: '2026-12',
+            fipeStatus: 'verified',
+            pbevUrbanKmL: '11.6',
+            pbevHighwayKmL: '14.1',
+            pbevEnergyMjKm: '1.68',
+            pbevFuelLabel: 'Gasolina',
+            coverageTier: 'curated_complete',
+            verifiedSpecsCount: 16,
+            photoUrl: null,
+            photoAttribution: null,
+          },
+        ],
+        facets: {
+          manufacturers: [],
+          bodyTypes: [],
+          fuels: [],
+          yearRange: { min: 2025, max: 2025 },
+        },
+        pagination: { limit: 6, nextCursor: null, totalMatched: 1 },
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-cat-sim-1',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    const detailFixture: VehicleDetailResponse = {
+      data: {
+        vehicle: {
+          ...catalogFixture.data.items[0]!,
+          generationCode: 'E210',
+          market: 'BR',
+          engineSummary: '2.0 16V',
+          transmissionSummary: 'CVT',
+        },
+        specs: [],
+        equipment: [],
+        consumption: [],
+        coverage: {
+          tier: 'curated_complete',
+          verifiedFields: 16,
+          unknownFields: 4,
+          totalTrackedFields: 20,
+          completenessPercent: 80,
+        },
+        provenanceSummary: [],
+      },
+      meta: {
+        requestId: 'req-veh-sim-2',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/catalog')) {
+        return { ok: true, status: 200, json: async () => catalogFixture };
+      }
+      return { ok: true, status: 200, json: async () => detailFixture };
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<SimulatorsWorkbench />);
+
+    // Zero unprompted fetches on initial mount
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Open lazy picker
+    fireEvent.click(screen.getByRole('button', { name: /Selecionar veículo do catálogo/i }));
+
+    const listbox = await screen.findByRole('listbox', {
+      name: /Resultados do catálogo para pré-preenchimento/i,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/api/v1/catalog?limit=6');
+
+    const option = await within(listbox).findByRole('option', { name: /Toyota Corolla/i });
+    fireEvent.click(option);
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe('/api/v1/vehicles/veh-corolla-2025');
+    expect((screen.getByLabelText('Valor do veículo') as HTMLInputElement).value).toBe('154200.00');
+  });
+
+  it('clears stale FIPE and PBEV values when switching to an EV without FIPE or compatible kWh/100km, and ignores invalid dot-segment initialVehicleId', async () => {
+    const noopFetch = vi.fn();
+    globalThis.fetch = noopFetch as unknown as typeof fetch;
+
+    // Dot-segment IDs must never trigger /api/v1/vehicles/..
+    render(<SimulatorsWorkbench initialVehicleId=".." />);
+    expect(noopFetch).not.toHaveBeenCalled();
+    cleanup();
+
+    const corollaDetail: VehicleDetailResponse = {
+      data: {
+        vehicle: {
+          id: 'veh-corolla-2025',
+          canonicalKey: 'toyota:corolla:xei:2025:flex',
+          manufacturer: 'Toyota',
+          manufacturerSlug: 'toyota',
+          model: 'Corolla',
+          versionName: 'XEi 2.0 Direct Shift',
+          modelYear: 2025,
+          isZeroKm: false,
+          bodyType: 'Sedan',
+          fuelType: 'Flex',
+          fipeCode: '002111-3',
+          latestFipePriceBrl: '154200.00',
+          latestFipeReferenceMonth: '2026-12',
+          fipeStatus: 'verified',
+          pbevUrbanKmL: '11.6',
+          pbevHighwayKmL: '14.1',
+          pbevEnergyMjKm: '1.68',
+          pbevFuelLabel: 'Gasolina',
+          coverageTier: 'curated_complete',
+          verifiedSpecsCount: 16,
+          photoUrl: null,
+          photoAttribution: null,
+          generationCode: 'E210',
+          market: 'BR',
+          engineSummary: '2.0 16V',
+          transmissionSummary: 'CVT',
+        },
+        specs: [],
+        equipment: [],
+        consumption: [
+          {
+            fuel: 'Gasolina',
+            cycle: 'urban',
+            value: '11.6',
+            unit: 'km/l',
+            methodology: 'PBEV 2026',
+            referenceYear: 2026,
+            pbeGradeCategory: 'A',
+            pbeGradeGeneral: 'B',
+            electricRangeKm: null,
+            evidence: [],
+          },
+        ],
+        coverage: {
+          tier: 'curated_complete',
+          verifiedFields: 16,
+          unknownFields: 4,
+          totalTrackedFields: 20,
+          completenessPercent: 80,
+        },
+        provenanceSummary: [],
+      },
+      meta: {
+        requestId: 'req-switch-1',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    const evNoFipeDetail: VehicleDetailResponse = {
+      data: {
+        vehicle: {
+          id: 'veh-ev-kmle-only',
+          canonicalKey: 'byd:dolphin:gs:2025:electric',
+          manufacturer: 'BYD',
+          manufacturerSlug: 'byd',
+          model: 'Dolphin',
+          versionName: 'GS EV',
+          modelYear: 2025,
+          isZeroKm: false,
+          bodyType: 'Hatch',
+          fuelType: 'electric',
+          fipeCode: null,
+          latestFipePriceBrl: null,
+          latestFipeReferenceMonth: null,
+          fipeStatus: 'unknown',
+          pbevUrbanKmL: '51.9',
+          pbevHighwayKmL: '43.5',
+          pbevEnergyMjKm: '0.42',
+          pbevFuelLabel: 'Elétrico',
+          coverageTier: 'fipe_pbev',
+          verifiedSpecsCount: 4,
+          photoUrl: null,
+          photoAttribution: null,
+          generationCode: 'EA1',
+          market: 'BR',
+          engineSummary: 'Elétrico 95 cv',
+          transmissionSummary: 'Automático',
+        },
+        specs: [],
+        equipment: [],
+        consumption: [
+          {
+            fuel: 'Elétrico',
+            cycle: 'urban',
+            value: '51.9',
+            unit: 'km/le',
+            methodology: 'PBEV 2026',
+            referenceYear: 2026,
+            pbeGradeCategory: 'A',
+            pbeGradeGeneral: 'A',
+            electricRangeKm: '291',
+            evidence: [],
+          },
+        ],
+        coverage: {
+          tier: 'fipe_pbev',
+          verifiedFields: 4,
+          unknownFields: 16,
+          totalTrackedFields: 20,
+          completenessPercent: 20,
+        },
+        provenanceSummary: [],
+      },
+      meta: {
+        requestId: 'req-switch-2',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    const catalogSwitchFixture: CatalogListResponse = {
+      data: {
+        items: [evNoFipeDetail.data.vehicle],
+        facets: {
+          manufacturers: [],
+          bodyTypes: [],
+          fuels: [],
+          yearRange: { min: 2025, max: 2025 },
+        },
+        pagination: { limit: 6, nextCursor: null, totalMatched: 1 },
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-switch-cat',
+        latestReferenceMonth: '2026-12',
+        stale: false,
+        generatedAt: '2026-12-14T12:00:00.000Z',
+      },
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/catalog')) {
+        return { ok: true, status: 200, json: async () => catalogSwitchFixture };
+      }
+      if (url.includes('veh-ev-kmle-only')) {
+        return { ok: true, status: 200, json: async () => evNoFipeDetail };
+      }
+      return { ok: true, status: 200, json: async () => corollaDetail };
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(<SimulatorsWorkbench initialVehicleId="veh-corolla-2025" />);
+    expect(await screen.findByText(/Toyota Corolla/i)).toBeInTheDocument();
+    expect((screen.getByLabelText('Valor do veículo') as HTMLInputElement).value).toBe('154200.00');
+
+    // Switch to EV with missing FIPE and km/le-only PBEV
+    fireEvent.click(screen.getByRole('button', { name: /Trocar veículo/i }));
+    const listbox = await screen.findByRole('listbox', {
+      name: /Resultados do catálogo para pré-preenchimento/i,
+    });
+    fireEvent.click(await within(listbox).findByRole('option', { name: /BYD Dolphin/i }));
+
+    expect(await screen.findByText(/BYD Dolphin/i)).toBeInTheDocument();
+    expect(screen.getByText('FIPE indisponível')).toBeInTheDocument();
+    // FIPE price from Corolla MUST be cleared (never leaked under BYD Dolphin)
+    expect((screen.getByLabelText('Valor do veículo') as HTMLInputElement).value).toBe('');
+
+    // Fuel consumption from Corolla (11.6 km/l) MUST be cleared when switching to EV kWh/100km
+    const fuelTab = screen.getByRole('tab', { name: 'Combustível' });
+    fireEvent.mouseDown(fuelTab);
+    fireEvent.click(fuelTab);
+    expect((await screen.findByLabelText('Consumo declarado') as HTMLInputElement).value).toBe('');
   });
 });

@@ -2,22 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { sanitizeErrorMessage } from '@/infrastructure/db/env';
-import { getCatalogService } from '@/modules/catalog/application/catalog-service';
 import { VehicleIdParamSchema } from '@/modules/catalog/domain/catalog-contracts';
-import { getMarketService } from '@/modules/market/application/market-service';
-import type {
-  CompareVehicleColumnData,
-  CompareVehiclesResponse,
-  VehicleDetailResponse,
-} from '@/shared/api-contracts';
-import { DomainError, createApiErrorEnvelope } from '@/shared/errors';
-import { computeCostPerCvBrl, computeWeightToPowerKgPerCv } from '@/shared/units';
+import {
+  COMPARISON_LIMITS,
+  getComparisonService,
+  isDbNotConfiguredError,
+} from '@/modules/comparison';
+import type { ComparePostRequest, CompareVehiclesResponse } from '@/shared/api-contracts';
+import { DomainError, createApiErrorEnvelope, type FieldError } from '@/shared/errors';
 
 export const dynamic = 'force-dynamic';
 
-const READY_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=3600';
-const MAX_COMPARE_IDS = 4;
-const NUMERIC_PATTERN = /^\d+(?:\.\d+)?$/;
+const READY_GET_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=3600';
+const MAX_COMPARE_IDS = COMPARISON_LIMITS.maxVersions;
+const MIN_POST_COMPARE_IDS = COMPARISON_LIMITS.minVersions;
+const MAX_POST_BODY_BYTES = 8_192;
 
 const CompareQuerySchema = z.strictObject({
   ids: z
@@ -25,12 +24,82 @@ const CompareQuerySchema = z.strictObject({
     .trim()
     .min(1, 'Informe pelo menos 1 identificador de veículo em ids.')
     .max(1024, 'Parâmetro ids excede o tamanho máximo permitido.'),
+  onlyDifferences: z
+    .enum(['true', 'false'], {
+      error: 'O parâmetro onlyDifferences deve ser "true" ou "false".',
+    })
+    .transform((value) => value === 'true')
+    .optional(),
 });
 
-function parseCompareIds(searchParams: URLSearchParams): string[] {
+const ComparePostBodySchema = z.strictObject({
+  ids: z
+    .array(VehicleIdParamSchema, {
+      error: `Informe o campo ids como uma lista com ${MIN_POST_COMPARE_IDS} a ${MAX_COMPARE_IDS} identificadores de veículos.`,
+    })
+    .min(
+      MIN_POST_COMPARE_IDS,
+      `A comparação exige entre ${MIN_POST_COMPARE_IDS} e ${MAX_COMPARE_IDS} identificadores de veículos.`,
+    )
+    .max(
+      MAX_COMPARE_IDS,
+      `A comparação aceita no máximo ${MAX_COMPARE_IDS} identificadores de veículos por requisição.`,
+    ),
+  onlyDifferences: z
+    .boolean({ error: 'O campo onlyDifferences deve ser um valor booleano.' })
+    .optional(),
+});
+
+function zodIssuesToFieldErrors(error: z.ZodError, defaultField: string): FieldError[] {
+  return error.issues.map((issue) => ({
+    field: issue.path.length > 0 ? issue.path.join('.') : defaultField,
+    message: issue.message,
+  }));
+}
+
+function deduplicatePreservingOrder(ids: readonly string[]): string[] {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      unique.push(id);
+    }
+  }
+  return unique;
+}
+
+function parseCompareQuery(searchParams: URLSearchParams): {
+  ids: string[];
+  onlyDifferences: boolean;
+} {
   const rawRecord: Record<string, string> = {};
+  const seenParams = new Set<string>();
+
   for (const [key, value] of searchParams.entries()) {
-    rawRecord[key] = value;
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        'Parâmetros de comparação inválidos.',
+        400,
+        [{ field: key, message: `Parâmetro não permitido: "${key}".` }],
+      );
+    }
+    if (seenParams.has(key)) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        `Parâmetro duplicado na consulta: "${key}".`,
+        400,
+        [{ field: key, message: `Informe o parâmetro "${key}" apenas uma vez.` }],
+      );
+    }
+    seenParams.add(key);
+    Object.defineProperty(rawRecord, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   }
 
   const parsedQuery = CompareQuerySchema.safeParse(rawRecord);
@@ -39,10 +108,7 @@ function parseCompareIds(searchParams: URLSearchParams): string[] {
       'VALIDATION_ERROR',
       'Parâmetros de comparação inválidos.',
       400,
-      parsedQuery.error.issues.map((issue) => ({
-        field: issue.path.length > 0 ? issue.path.join('.') : 'ids',
-        message: issue.message,
-      })),
+      zodIssuesToFieldErrors(parsedQuery.error, 'ids'),
     );
   }
 
@@ -56,8 +122,7 @@ function parseCompareIds(searchParams: URLSearchParams): string[] {
     );
   }
 
-  const uniqueIds: string[] = [];
-  const seen = new Set<string>();
+  const validatedIds: string[] = [];
 
   for (let idx = 0; idx < rawParts.length; idx++) {
     const rawSegment = rawParts[idx]?.trim() ?? '';
@@ -84,24 +149,17 @@ function parseCompareIds(searchParams: URLSearchParams): string[] {
 
     const validatedId = VehicleIdParamSchema.safeParse(decoded);
     if (!validatedId.success) {
-      throw new DomainError(
-        'VALIDATION_ERROR',
-        validatedId.error.issues[0]?.message ?? 'Identificador de veículo inválido.',
-        400,
-        [
-          {
-            field: `ids[${idx}]`,
-            message: validatedId.error.issues[0]?.message ?? 'Identificador inválido.',
-          },
-        ],
-      );
+      const message =
+        validatedId.error.issues[0]?.message ?? 'Identificador de veículo inválido.';
+      throw new DomainError('VALIDATION_ERROR', message, 400, [
+        { field: `ids[${idx}]`, message },
+      ]);
     }
 
-    if (!seen.has(validatedId.data)) {
-      seen.add(validatedId.data);
-      uniqueIds.push(validatedId.data);
-    }
+    validatedIds.push(validatedId.data);
   }
+
+  const uniqueIds = deduplicatePreservingOrder(validatedIds);
 
   if (uniqueIds.length < 1 || uniqueIds.length > MAX_COMPARE_IDS) {
     throw new DomainError(
@@ -117,47 +175,150 @@ function parseCompareIds(searchParams: URLSearchParams): string[] {
     );
   }
 
-  return uniqueIds;
+  return {
+    ids: uniqueIds,
+    onlyDifferences: parsedQuery.data.onlyDifferences ?? false,
+  };
 }
 
-function extractVerifiedNumericSpec(
-  detail: VehicleDetailResponse['data'],
-  keys: readonly string[],
-): string | null {
-  for (const key of keys) {
-    const found = detail.specs.find(
-      (spec) => spec.key === key && spec.status === 'verified' && spec.value !== null,
-    );
-    if (found?.value) {
-      const trimmed = found.value.trim();
-      if (NUMERIC_PATTERN.test(trimmed)) {
-        return trimmed;
+function buildPayloadTooLargeResponse(requestId: string): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: `O corpo da requisição excede o limite máximo permitido (${MAX_POST_BODY_BYTES} bytes).`,
+        requestId,
+      },
+    },
+    {
+      status: 413,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Request-Id': requestId,
+      },
+    },
+  );
+}
+
+type ReadBodyResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: 'too_large' | 'read_failed' };
+
+async function readBoundedBodyText(
+  request: Request,
+  maxBytes: number,
+): Promise<ReadBodyResult> {
+  if (!request.body) {
+    return { ok: true, text: '' };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      if (totalBytes + value.byteLength > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, reason: 'too_large' };
       }
+
+      chunks.push(value);
+      totalBytes += value.byteLength;
     }
+
+    return { ok: true, text: Buffer.concat(chunks).toString('utf8') };
+  } catch {
+    return { ok: false, reason: 'read_failed' };
   }
-  return null;
 }
 
-function extractVerifiedPowerCv(detail: VehicleDetailResponse['data']): string | null {
-  const fromSpec = extractVerifiedNumericSpec(detail, ['power_cv', 'power_cv_gasoline']);
-  if (fromSpec) return fromSpec;
-
-  const summary = detail.vehicle.engineSummary;
-  if (summary) {
-    const match = /\b(\d+(?:\.\d+)?)\s*cv\b/i.exec(summary);
-    if (match?.[1] && NUMERIC_PATTERN.test(match[1])) {
-      return match[1];
-    }
-  }
-
-  return null;
+function buildNotConfiguredResponse(requestId: string, generatedAt: string): NextResponse {
+  const payload: CompareVehiclesResponse = {
+    data: {
+      vehicles: [],
+      engineAnalysis: null,
+      databaseState: 'not_configured',
+    },
+    meta: {
+      requestId,
+      latestReferenceMonth: null,
+      generatedAt,
+    },
+  };
+  return NextResponse.json(payload, {
+    status: 200,
+    headers: {
+      'Cache-Control': 'no-store',
+      'X-Request-Id': requestId,
+    },
+  });
 }
 
-function isDbNotConfiguredError(error: unknown): boolean {
-  return (
-    error instanceof DomainError &&
-    error.code === 'SERVICE_UNAVAILABLE' &&
-    error.message.includes('DATABASE_URL ausente')
+function handleCompareRouteError(
+  error: unknown,
+  requestId: string,
+  generatedAt: string,
+): NextResponse {
+  if (isDbNotConfiguredError(error)) {
+    return buildNotConfiguredResponse(requestId, generatedAt);
+  }
+
+  if (error instanceof DomainError) {
+    if (error.status >= 500) {
+      console.error('[api/v1/compare]', {
+        requestId,
+        code: error.code,
+        status: error.status,
+        error: sanitizeErrorMessage(error),
+      });
+    }
+    const safeMessage =
+      error.status >= 500
+        ? error.status === 503
+          ? 'Serviço de banco de dados temporariamente indisponível.'
+          : 'Erro interno ao comparar os veículos solicitados.'
+        : error.message;
+
+    return NextResponse.json(
+      createApiErrorEnvelope(
+        error.code,
+        safeMessage,
+        requestId,
+        error.status < 500 ? error.fieldErrors : undefined,
+      ),
+      {
+        status: error.status,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Request-Id': requestId,
+        },
+      },
+    );
+  }
+
+  console.error('[api/v1/compare]', {
+    requestId,
+    error: sanitizeErrorMessage(error),
+  });
+
+  return NextResponse.json(
+    createApiErrorEnvelope(
+      'INTERNAL_ERROR',
+      'Erro interno ao comparar os veículos solicitados.',
+      requestId,
+    ),
+    {
+      status: 500,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Request-Id': requestId,
+      },
+    },
   );
 }
 
@@ -167,145 +328,43 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   try {
     const url = new URL(request.url);
-    const ids = parseCompareIds(url.searchParams);
+    const { ids, onlyDifferences } = parseCompareQuery(url.searchParams);
 
-    const catalogService = getCatalogService();
-    const marketService = getMarketService();
-
-    const detailResults = await Promise.all(
-      ids.map(async (id) => {
-        try {
-          return await catalogService.getVehicleDetail(id, requestId);
-        } catch (error: unknown) {
-          if (error instanceof DomainError && error.code === 'NOT_FOUND') {
-            return null;
-          }
-          throw error;
-        }
-      }),
+    const payload = await getComparisonService().compareVehicles(
+      { ids, onlyDifferences, minIds: 1 },
+      requestId,
     );
-
-    const foundDetails = detailResults.filter(
-      (res): res is VehicleDetailResponse => res !== null,
-    );
-
-    const vehicles: CompareVehicleColumnData[] = await Promise.all(
-      foundDetails.map(async (detailRes) => {
-        const detail = detailRes.data;
-
-        let yoy12mVariationPercent: string | null = null;
-        try {
-          const histRes = await marketService.getVehicleHistory(
-            detail.vehicle.id,
-            { period: '1y' },
-            requestId,
-          );
-          if (
-            histRes.data.series.observedCount >= 2 &&
-            histRes.data.series.cumulativeVariationPercent !== null
-          ) {
-            yoy12mVariationPercent = histRes.data.series.cumulativeVariationPercent;
-          }
-        } catch (error: unknown) {
-          if (!(error instanceof DomainError && error.code === 'NOT_FOUND')) {
-            console.error('[api/v1/compare:history]', {
-              requestId,
-              vehicleId: detail.vehicle.id,
-              error: sanitizeErrorMessage(error),
-            });
-          }
-        }
-
-        const curbWeightKg = extractVerifiedNumericSpec(detail, ['curb_weight_kg']);
-        const powerCv = extractVerifiedPowerCv(detail);
-        const fipePriceBrl =
-          detail.vehicle.fipeStatus === 'verified' ? detail.vehicle.latestFipePriceBrl : null;
-
-        return {
-          detail,
-          yoy12mVariationPercent,
-          weightToPowerKgPerCv: computeWeightToPowerKgPerCv(curbWeightKg, powerCv),
-          costPerCvBrl: computeCostPerCvBrl(fipePriceBrl, powerCv),
-        };
-      }),
-    );
-
-    let latestReferenceMonth: string | null = null;
-    for (const col of vehicles) {
-      const refMonth = col.detail.vehicle.latestFipeReferenceMonth;
-      if (refMonth && (!latestReferenceMonth || refMonth > latestReferenceMonth)) {
-        latestReferenceMonth = refMonth;
-      }
-    }
-
-    const databaseState: CompareVehiclesResponse['data']['databaseState'] =
-      vehicles.length > 0 ? 'ready' : 'empty';
-
-    const payload: CompareVehiclesResponse = {
-      data: {
-        vehicles,
-        databaseState,
-      },
-      meta: {
-        requestId,
-        latestReferenceMonth,
-        generatedAt,
-      },
-    };
 
     return NextResponse.json(payload, {
       status: 200,
       headers: {
-        'Cache-Control': databaseState === 'ready' ? READY_CACHE_CONTROL : 'no-store',
+        'Cache-Control':
+          payload.data.databaseState === 'ready' ? READY_GET_CACHE_CONTROL : 'no-store',
         'X-Request-Id': requestId,
       },
     });
   } catch (error: unknown) {
-    if (isDbNotConfiguredError(error)) {
-      const payload: CompareVehiclesResponse = {
-        data: {
-          vehicles: [],
-          databaseState: 'not_configured',
-        },
-        meta: {
-          requestId,
-          latestReferenceMonth: null,
-          generatedAt,
-        },
-      };
-      return NextResponse.json(payload, {
-        status: 200,
-        headers: {
-          'Cache-Control': 'no-store',
-          'X-Request-Id': requestId,
-        },
-      });
-    }
+    return handleCompareRouteError(error, requestId, generatedAt);
+  }
+}
 
-    if (error instanceof DomainError) {
-      if (error.status >= 500) {
-        console.error('[api/v1/compare]', {
-          requestId,
-          code: error.code,
-          status: error.status,
-          error: sanitizeErrorMessage(error),
-        });
-      }
-      const safeMessage =
-        error.status >= 500
-          ? error.status === 503
-            ? 'Serviço de banco de dados temporariamente indisponível.'
-            : 'Erro interno ao comparar os veículos solicitados.'
-          : error.message;
+export async function POST(request: Request): Promise<NextResponse> {
+  const requestId = randomUUID();
+  const generatedAt = new Date().toISOString();
+
+  try {
+    const rawContentType = request.headers.get('content-type') ?? '';
+    const mediaType = rawContentType.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (mediaType !== 'application/json') {
       return NextResponse.json(
         createApiErrorEnvelope(
-          error.code,
-          safeMessage,
+          'VALIDATION_ERROR',
+          'Cabeçalho Content-Type deve ser application/json.',
           requestId,
-          error.status < 500 ? error.fieldErrors : undefined,
+          [{ field: 'content-type', message: 'Utilize Content-Type: application/json.' }],
         ),
         {
-          status: error.status,
+          status: 415,
           headers: {
             'Cache-Control': 'no-store',
             'X-Request-Id': requestId,
@@ -314,24 +373,119 @@ export async function GET(request: Request): Promise<NextResponse> {
       );
     }
 
-    console.error('[api/v1/compare]', {
-      requestId,
-      error: sanitizeErrorMessage(error),
-    });
+    const contentLengthHeader = request.headers.get('content-length');
+    if (contentLengthHeader !== null) {
+      const declaredLength = Number(contentLengthHeader.trim());
+      if (Number.isFinite(declaredLength) && declaredLength > MAX_POST_BODY_BYTES) {
+        return buildPayloadTooLargeResponse(requestId);
+      }
+    }
 
-    return NextResponse.json(
-      createApiErrorEnvelope(
-        'INTERNAL_ERROR',
-        'Erro interno ao comparar os veículos solicitados.',
-        requestId,
-      ),
-      {
-        status: 500,
-        headers: {
-          'Cache-Control': 'no-store',
-          'X-Request-Id': requestId,
+    const bodyRead = await readBoundedBodyText(request, MAX_POST_BODY_BYTES);
+    if (!bodyRead.ok) {
+      if (bodyRead.reason === 'too_large') {
+        return buildPayloadTooLargeResponse(requestId);
+      }
+      return NextResponse.json(
+        createApiErrorEnvelope(
+          'VALIDATION_ERROR',
+          'Não foi possível ler o corpo da requisição.',
+          requestId,
+        ),
+        {
+          status: 400,
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Request-Id': requestId,
+          },
         },
+      );
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = JSON.parse(bodyRead.text);
+    } catch {
+      return NextResponse.json(
+        createApiErrorEnvelope(
+          'VALIDATION_ERROR',
+          'Corpo JSON inválido ou malformado.',
+          requestId,
+        ),
+        {
+          status: 400,
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Request-Id': requestId,
+          },
+        },
+      );
+    }
+
+    if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+      return NextResponse.json(
+        createApiErrorEnvelope(
+          'VALIDATION_ERROR',
+          'O corpo da requisição deve ser um objeto JSON.',
+          requestId,
+        ),
+        {
+          status: 400,
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-Request-Id': requestId,
+          },
+        },
+      );
+    }
+
+    const parsedBody = ComparePostBodySchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        'Corpo de comparação inválido.',
+        400,
+        zodIssuesToFieldErrors(parsedBody.error, 'body'),
+      );
+    }
+
+    const validatedRequest: ComparePostRequest = {
+      ids: deduplicatePreservingOrder(parsedBody.data.ids),
+      onlyDifferences: parsedBody.data.onlyDifferences ?? false,
+    };
+
+    if (validatedRequest.ids.length < MIN_POST_COMPARE_IDS) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        `Informe entre ${MIN_POST_COMPARE_IDS} e ${MAX_COMPARE_IDS} identificadores únicos de veículos para comparação.`,
+        400,
+        [
+          {
+            field: 'ids',
+            message: `Recebido ${validatedRequest.ids.length} identificador único após deduplicação; mínimo exigido é ${MIN_POST_COMPARE_IDS}.`,
+          },
+        ],
+      );
+    }
+
+    // Strictly read-only execution: zero implicit DB persistence on POST /api/v1/compare.
+    const payload = await getComparisonService().compareVehicles(
+      {
+        ids: validatedRequest.ids,
+        onlyDifferences: validatedRequest.onlyDifferences,
+        minIds: MIN_POST_COMPARE_IDS,
       },
+      requestId,
     );
+
+    return NextResponse.json(payload, {
+      status: 200,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Request-Id': requestId,
+      },
+    });
+  } catch (error: unknown) {
+    return handleCompareRouteError(error, requestId, generatedAt);
   }
 }

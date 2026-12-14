@@ -4,8 +4,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Calculator, Database, LineChart, Scale } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calculator,
+  Check,
+  CheckCircle2,
+  Copy,
+  Database,
+  Download,
+  FileText,
+  LineChart,
+  Scale,
+  ShieldCheck,
+} from 'lucide-react';
 import type {
+  CatalogListResponse,
   CatalogVehicleSummary,
   CompareVehicleColumnData,
   CompareVehiclesResponse,
@@ -14,6 +28,12 @@ import type {
   VehicleEquipmentItem,
   VehicleSpecItem,
 } from '@/shared/api-contracts';
+import type {
+  ComparisonDerivedRow,
+  ComparisonResult,
+  ComparisonSpecRow,
+  IncompatibilityReason,
+} from '@/modules/comparison/domain/comparison-engine';
 import { formatBrlDisplay, formatPercentDisplay, toDecimal } from '@/shared/money';
 import type { DataStatus, EquipmentStatus, Evidence } from '@/shared/provenance';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
@@ -22,6 +42,11 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  buildComparisonCsv,
+  buildComparisonMarkdown,
+  triggerTextDownload,
+} from './compare-export';
 import { CompareHeader, type CompareSlot } from './compare-header';
 import { DifferenceFilter } from './difference-filter';
 import { SpecTable, type SpecCell, type SpecColumn, type SpecRow } from './spec-table';
@@ -52,6 +77,55 @@ const ASPIRATION_LABELS: Record<string, string> = {
   supercharged: 'Supercharger',
   electric: 'Elétrico',
 };
+
+const INCOMPATIBILITY_REASON_LABELS: Record<IncompatibilityReason, string> = {
+  unit_mismatch: 'unidades distintas',
+  methodology_mismatch: 'metodologias/protocolos distintos',
+  fuel_context_mismatch: 'contextos de combustível distintos',
+};
+
+interface PresetDefinition {
+  key: string;
+  category: string;
+  queryA: string;
+  queryB: string;
+  matchA: string;
+  matchB: string;
+}
+
+interface ResolvedComparisonPreset {
+  key: string;
+  category: string;
+  vehicleA: CatalogVehicleSummary;
+  vehicleB: CatalogVehicleSummary;
+}
+
+const DYNAMIC_PRESET_DEFINITIONS: readonly PresetDefinition[] = [
+  {
+    key: 'sedans-medios',
+    category: 'Sedans médios',
+    queryA: 'Corolla',
+    queryB: 'Civic',
+    matchA: 'corolla',
+    matchB: 'civic',
+  },
+  {
+    key: 'hatches-compactos',
+    category: 'Hatches compactos',
+    queryA: 'Onix',
+    queryB: 'HB20',
+    matchA: 'onix',
+    matchB: 'hb20',
+  },
+  {
+    key: 'eletrificados-byd',
+    category: 'Eletrificados BYD',
+    queryA: 'Dolphin',
+    queryB: 'Song Plus',
+    matchA: 'dolphin',
+    matchB: 'song',
+  },
+] as const;
 
 function parseInitialSlotIds(searchParams: {
   getAll: (name: string) => string[];
@@ -90,20 +164,71 @@ function formatSignedPercent(value: string): string {
   }
 }
 
-function isElectricVehicle(fuelType: string): boolean {
-  const norm = fuelType
+function formatDeltaNote(
+  deltaFromMinPercent: string | null | undefined,
+  hasDifference: boolean,
+): string | null {
+  if (deltaFromMinPercent === null || deltaFromMinPercent === undefined || !hasDifference) {
+    return null;
+  }
+  const numeric = Number(deltaFromMinPercent);
+  if (!Number.isFinite(numeric)) return null;
+  if (numeric === 0) return 'Menor valor';
+  const formatted = new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(numeric));
+  return `${numeric > 0 ? '+' : '-'}${formatted}% vs menor`;
+}
+
+function formatIncompatibilityNote(reasons: readonly IncompatibilityReason[]): string {
+  if (reasons.length === 0) {
+    return 'Sem delta numérico: critérios de medição incompatíveis entre as versões.';
+  }
+  const parts = reasons.map((reason) => INCOMPATIBILITY_REASON_LABELS[reason] ?? reason);
+  return `Sem delta numérico: ${parts.join(' · ')}.`;
+}
+
+function normalizeText(value: string): string {
+  return value
     .toLowerCase()
     .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '');
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isElectricVehicle(fuelType: string): boolean {
+  const norm = normalizeText(fuelType);
   return norm === 'electric' || norm === 'eletrico';
 }
 
 function normalizeFuelName(fuel: string): string {
-  return fuel
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .trim();
+  return normalizeText(fuel);
+}
+
+function pickBestPresetCandidate(
+  items: readonly CatalogVehicleSummary[],
+  matchToken: string,
+  excludeId?: string,
+): CatalogVehicleSummary | null {
+  const matching = items.filter((item) => {
+    if (excludeId && item.id === excludeId) return false;
+    const haystack = normalizeText(
+      `${item.manufacturer} ${item.model} ${item.subModel ?? ''} ${item.versionName}`,
+    );
+    return haystack.includes(matchToken);
+  });
+
+  if (matching.length === 0) return null;
+
+  const curatedWithFipe = matching.find(
+    (item) => item.coverageTier === 'curated_complete' && Boolean(item.latestFipePriceBrl),
+  );
+  if (curatedWithFipe) return curatedWithFipe;
+
+  const withFipe = matching.find((item) => Boolean(item.latestFipePriceBrl));
+  return withFipe ?? matching[0] ?? null;
 }
 
 function findSpecByKeys(
@@ -302,15 +427,26 @@ function buildRow(
   label: string,
   cells: SpecCell[],
   populatedSlotIndices: readonly number[],
-  options?: { methodologyNote?: string; evidence?: Evidence | null },
+  options?: {
+    methodologyNote?: string;
+    evidence?: Evidence | null;
+    comparabilityStatus?: 'comparable' | 'incompatible_methodology';
+    incompatibilityNote?: string | null;
+    hasDifferenceOverride?: boolean;
+  },
 ): SpecRow {
   return {
     id,
     label,
     methodologyNote: options?.methodologyNote,
+    comparabilityStatus: options?.comparabilityStatus,
+    incompatibilityNote: options?.incompatibilityNote,
     evidence: options?.evidence ?? null,
     cells,
-    hasDifference: computeRealRowDifference(cells, populatedSlotIndices),
+    hasDifference:
+      typeof options?.hasDifferenceOverride === 'boolean'
+        ? options.hasDifferenceOverride
+        : computeRealRowDifference(cells, populatedSlotIndices),
   };
 }
 
@@ -325,10 +461,252 @@ function matchEquipmentItem(
   return equipment.find(matcher) ?? null;
 }
 
-function buildGroupRows(
+interface EngineSpecLookup {
+  byKey: Map<string, ComparisonSpecRow>;
+  byLabel: Map<string, ComparisonSpecRow>;
+  matchedKeys: Set<string>;
+}
+
+function createEngineSpecLookup(engineAnalysis?: ComparisonResult | null): EngineSpecLookup {
+  const byKey = new Map<string, ComparisonSpecRow>();
+  const byLabel = new Map<string, ComparisonSpecRow>();
+  for (const row of engineAnalysis?.specRows ?? []) {
+    byKey.set(row.key, row);
+    byLabel.set(normalizeText(row.label), row);
+  }
+  return { byKey, byLabel, matchedKeys: new Set<string>() };
+}
+
+function findMatchingEngineSpec(
+  lookup: EngineSpecLookup,
+  candidateKeys: readonly string[],
+  rowLabel: string,
+): ComparisonSpecRow | null {
+  for (const key of candidateKeys) {
+    const match = lookup.byKey.get(key);
+    if (match) return match;
+  }
+  return lookup.byLabel.get(normalizeText(rowLabel)) ?? null;
+}
+
+function enrichRowWithEngineSpec(
+  row: SpecRow,
+  candidateKeys: readonly string[],
+  slotColumns: readonly (CompareVehicleColumnData | null)[],
+  lookup: EngineSpecLookup,
+): SpecRow {
+  const engineRow = findMatchingEngineSpec(lookup, candidateKeys, row.label);
+  if (!engineRow) return row;
+
+  lookup.matchedKeys.add(engineRow.key);
+
+  if (engineRow.comparability === 'incompatible_methodology') {
+    return {
+      ...row,
+      comparabilityStatus: 'incompatible_methodology',
+      incompatibilityNote: formatIncompatibilityNote(engineRow.incompatibilityReasons),
+      hasDifference: engineRow.hasDifference,
+    };
+  }
+
+  if (engineRow.comparability === 'comparable') {
+    const cellMap = new Map(engineRow.cells.map((cell) => [cell.versionId, cell]));
+    const enrichedCells = row.cells.map((cell, idx) => {
+      const col = slotColumns[idx];
+      if (!col) return cell;
+      const engineCell =
+        cellMap.get(col.detail.vehicle.id) ?? cellMap.get(col.detail.vehicle.canonicalKey);
+      const deltaNote = formatDeltaNote(engineCell?.deltaFromMinPercent, engineRow.hasDifference);
+      return deltaNote ? { ...cell, deltaNote } : cell;
+    });
+    return {
+      ...row,
+      comparabilityStatus: 'comparable',
+      cells: enrichedCells,
+    };
+  }
+
+  return row;
+}
+
+function buildDerivedIndicatorRow(
+  id: string,
+  derivedKey: ComparisonDerivedRow['key'],
+  label: string,
+  unit: string,
+  methodologyNote: string,
   slotColumns: readonly (CompareVehicleColumnData | null)[],
   populatedIndices: readonly number[],
-): Record<CompareGroupKey, SpecRow[]> {
+  engineDerivedByKey: Map<ComparisonDerivedRow['key'], ComparisonDerivedRow>,
+  fallbackExtractor: (col: CompareVehicleColumnData | null) => SpecCell,
+): SpecRow {
+  const engineRow = engineDerivedByKey.get(derivedKey);
+
+  if (engineRow) {
+    const cellMap = new Map(engineRow.cells.map((cell) => [cell.versionId, cell]));
+    const cells: SpecCell[] = slotColumns.map((col) => {
+      if (!col) return { status: 'unknown' };
+      const engineCell =
+        cellMap.get(col.detail.vehicle.id) ?? cellMap.get(col.detail.vehicle.canonicalKey);
+      if (!engineCell) return fallbackExtractor(col);
+
+      if (engineCell.status === 'verified' && engineCell.value !== null) {
+        const deltaNote =
+          engineRow.comparability === 'comparable'
+            ? formatDeltaNote(engineCell.deltaFromMinPercent, engineRow.hasDifference)
+            : null;
+        if (derivedKey === 'cost_per_cv_brl') {
+          return {
+            value: formatBrlDisplay(engineCell.value),
+            unit: '/cv',
+            status: 'verified',
+            deltaNote,
+          };
+        }
+        return {
+          value: formatNumberPtBr(engineCell.value),
+          unit,
+          status: 'verified',
+          deltaNote,
+        };
+      }
+
+      return { status: engineCell.status };
+    });
+
+    return buildRow(id, label, cells, populatedIndices, {
+      methodologyNote,
+      comparabilityStatus: engineRow.comparability === 'comparable' ? 'comparable' : undefined,
+      hasDifferenceOverride:
+        populatedIndices.length >= 2
+          ? computeRealRowDifference(cells, populatedIndices)
+          : false,
+    });
+  }
+
+  const fallbackCells = slotColumns.map(fallbackExtractor);
+  return buildRow(id, label, fallbackCells, populatedIndices, { methodologyNote });
+}
+
+function resolveGroupForEngineSpec(group: string): CompareGroupKey {
+  const norm = normalizeText(group);
+  if (norm.includes('consum')) return 'consumo';
+  if (norm.includes('segur') || norm.includes('equip')) return 'equipamentos';
+  if (norm.includes('cust') || norm.includes('fipe')) return 'custos';
+  return 'desempenho';
+}
+
+function buildComparisonTables(
+  slotColumns: readonly (CompareVehicleColumnData | null)[],
+  populatedIndices: readonly number[],
+  engineAnalysis?: ComparisonResult | null,
+): {
+  groups: Record<CompareGroupKey, SpecRow[]>;
+  derivedRows: SpecRow[];
+} {
+  const specLookup = createEngineSpecLookup(engineAnalysis);
+  const engineDerivedByKey = new Map<ComparisonDerivedRow['key'], ComparisonDerivedRow>(
+    (engineAnalysis?.derivedRows ?? []).map((row) => [row.key, row]),
+  );
+
+  // ── DERIVED INDICATORS (ComparisonEngine) ──────────────────────────────────
+  const weightToPowerRow = buildDerivedIndicatorRow(
+    'derived-weight-power',
+    'weight_to_power_kg_per_cv',
+    'Relação peso-potência (kg/cv)',
+    'kg/cv',
+    'Derivado de peso em ordem de marcha e potência verificados da mesma versão',
+    slotColumns,
+    populatedIndices,
+    engineDerivedByKey,
+    (col) => {
+      if (!col) return { status: 'unknown' };
+      return col.weightToPowerKgPerCv
+        ? {
+            value: formatNumberPtBr(col.weightToPowerKgPerCv),
+            unit: 'kg/cv',
+            status: 'verified',
+          }
+        : { status: 'unknown' };
+    },
+  );
+
+  const specificPowerRow = buildDerivedIndicatorRow(
+    'derived-specific-power',
+    'specific_power_cv_per_liter',
+    'Potência específica (cv/L)',
+    'cv/L',
+    'Potência normalizada por litro de deslocamento — não aplicável a elétricos',
+    slotColumns,
+    populatedIndices,
+    engineDerivedByKey,
+    (col) => {
+      if (!col) return { status: 'unknown' };
+      if (isElectricVehicle(col.detail.vehicle.fuelType)) {
+        return { status: 'not_applicable' };
+      }
+      return col.specificPowerCvPerLiter
+        ? {
+            value: formatNumberPtBr(col.specificPowerCvPerLiter),
+            unit: 'cv/L',
+            status: 'verified',
+          }
+        : { status: 'unknown' };
+    },
+  );
+
+  const specificTorqueRow = buildDerivedIndicatorRow(
+    'derived-specific-torque',
+    'specific_torque_nm_per_liter',
+    'Torque específico (Nm/L)',
+    'Nm/L',
+    'Torque normalizado por litro de deslocamento — não aplicável a elétricos',
+    slotColumns,
+    populatedIndices,
+    engineDerivedByKey,
+    (col) => {
+      if (!col) return { status: 'unknown' };
+      if (isElectricVehicle(col.detail.vehicle.fuelType)) {
+        return { status: 'not_applicable' };
+      }
+      return col.specificTorqueNmPerLiter
+        ? {
+            value: formatNumberPtBr(col.specificTorqueNmPerLiter),
+            unit: 'Nm/L',
+            status: 'verified',
+          }
+        : { status: 'unknown' };
+    },
+  );
+
+  const costPerCvRow = buildDerivedIndicatorRow(
+    'derived-cost-cv',
+    'cost_per_cv_brl',
+    'Custo por cv (R$/cv)',
+    'R$/cv',
+    'Derivado de FIPE vigente e potência verificada da mesma versão',
+    slotColumns,
+    populatedIndices,
+    engineDerivedByKey,
+    (col) => {
+      if (!col) return { status: 'unknown' };
+      return col.costPerCvBrl
+        ? {
+            value: formatBrlDisplay(col.costPerCvBrl),
+            unit: '/cv',
+            status: 'verified',
+          }
+        : { status: 'unknown' };
+    },
+  );
+
+  const derivedRows: SpecRow[] = [
+    weightToPowerRow,
+    specificPowerRow,
+    specificTorqueRow,
+    costPerCvRow,
+  ];
+
   // ── 1. RESUMO ───────────────────────────────────────────────────────────────
   const fipeCells: SpecCell[] = slotColumns.map((col) => {
     if (!col) return { status: 'unknown' };
@@ -348,30 +726,6 @@ function buildGroupRows(
   const powerExtracted = slotColumns.map(extractPowerCell);
   const torqueExtracted = slotColumns.map(extractTorqueCell);
 
-  const weightToPowerCells: SpecCell[] = slotColumns.map((col) => {
-    if (!col) return { status: 'unknown' };
-    if (col.weightToPowerKgPerCv) {
-      return {
-        value: formatNumberPtBr(col.weightToPowerKgPerCv),
-        unit: 'kg/cv',
-        status: 'verified',
-      };
-    }
-    return { status: 'unknown' };
-  });
-
-  const costPerCvCells: SpecCell[] = slotColumns.map((col) => {
-    if (!col) return { status: 'unknown' };
-    if (col.costPerCvBrl) {
-      return {
-        value: formatBrlDisplay(col.costPerCvBrl),
-        unit: '/cv',
-        status: 'verified',
-      };
-    }
-    return { status: 'unknown' };
-  });
-
   const coverageCells: SpecCell[] = slotColumns.map((col) => {
     if (!col) return { status: 'unknown' };
     const { coverage } = col.detail;
@@ -387,32 +741,36 @@ function buildGroupRows(
       methodologyNote: 'Referência média mensal de mercado (BRL)',
       evidence: firstEvidence(slotColumns.map((c) => c?.detail.provenanceSummary[0])),
     }),
-    buildRow(
-      'power',
-      'Potência máxima',
-      powerExtracted.map((p) => p.cell),
-      populatedIndices,
-      {
-        methodologyNote: 'Unidade normalizada em cv (cv ≠ hp)',
-        evidence: firstEvidence(powerExtracted.map((p) => p.evidence)),
-      },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'power',
+        'Potência máxima',
+        powerExtracted.map((p) => p.cell),
+        populatedIndices,
+        {
+          methodologyNote: 'Unidade normalizada em cv (cv ≠ hp)',
+          evidence: firstEvidence(powerExtracted.map((p) => p.evidence)),
+        },
+      ),
+      ['power_cv', 'power_cv_ethanol', 'power_cv_gasoline', 'ice_power_cv_gasoline'],
+      slotColumns,
+      specLookup,
     ),
-    buildRow(
-      'torque',
-      'Torque máximo',
-      torqueExtracted.map((t) => t.cell),
-      populatedIndices,
-      {
-        methodologyNote: 'Torque documentado pela montadora (Nm)',
-        evidence: firstEvidence(torqueExtracted.map((t) => t.evidence)),
-      },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'torque',
+        'Torque máximo',
+        torqueExtracted.map((t) => t.cell),
+        populatedIndices,
+        {
+          methodologyNote: 'Torque documentado pela montadora (Nm)',
+          evidence: firstEvidence(torqueExtracted.map((t) => t.evidence)),
+        },
+      ),
+      ['torque_nm', 'torque_nm_ethanol', 'torque_nm_gasoline', 'torque_kgfm'],
+      slotColumns,
+      specLookup,
     ),
-    buildRow('weight-power', 'Relação peso-potência', weightToPowerCells, populatedIndices, {
-      methodologyNote: 'Derivado de peso em ordem de marcha e potência da mesma versão',
-    }),
-    buildRow('cost-cv', 'Custo por cv', costPerCvCells, populatedIndices, {
-      methodologyNote: 'Derivado de FIPE vigente e potência verificada da mesma versão',
-    }),
     buildRow('coverage', 'Cobertura da ficha técnica', coverageCells, populatedIndices, {
       methodologyNote: 'Atributos verificados sobre total rastreado',
     }),
@@ -473,29 +831,44 @@ function buildGroupRows(
       populatedIndices,
       { evidence: firstEvidence(driveAspExtracted.map((d) => d.evidence)) },
     ),
-    buildRow(
-      'displacement',
-      'Cilindrada',
-      displacementExtracted.map((d) => d.cell),
-      populatedIndices,
-      { evidence: firstEvidence(displacementExtracted.map((d) => d.evidence)) },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'displacement',
+        'Cilindrada',
+        displacementExtracted.map((d) => d.cell),
+        populatedIndices,
+        { evidence: firstEvidence(displacementExtracted.map((d) => d.evidence)) },
+      ),
+      ['displacement_cc'],
+      slotColumns,
+      specLookup,
     ),
-    buildRow(
-      '0-100',
-      'Aceleração 0–100 km/h',
-      accelExtracted.map((a) => a.cell),
-      populatedIndices,
-      {
-        methodologyNote: 'Comparável apenas sob mesma metodologia',
-        evidence: firstEvidence(accelExtracted.map((a) => a.evidence)),
-      },
+    enrichRowWithEngineSpec(
+      buildRow(
+        '0-100',
+        'Aceleração 0–100 km/h',
+        accelExtracted.map((a) => a.cell),
+        populatedIndices,
+        {
+          methodologyNote: 'Comparável apenas sob mesma metodologia',
+          evidence: firstEvidence(accelExtracted.map((a) => a.evidence)),
+        },
+      ),
+      ['acceleration_0_100_s', 'accel_0_100'],
+      slotColumns,
+      specLookup,
     ),
-    buildRow(
-      'top-speed',
-      'Velocidade máxima',
-      topSpeedExtracted.map((s) => s.cell),
-      populatedIndices,
-      { evidence: firstEvidence(topSpeedExtracted.map((s) => s.evidence)) },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'top-speed',
+        'Velocidade máxima',
+        topSpeedExtracted.map((s) => s.cell),
+        populatedIndices,
+        { evidence: firstEvidence(topSpeedExtracted.map((s) => s.evidence)) },
+      ),
+      ['top_speed_kmh'],
+      slotColumns,
+      specLookup,
     ),
   ];
 
@@ -546,9 +919,14 @@ function buildGroupRows(
       };
     });
     desempenhoRows.push(
-      buildRow(`spec-${key}`, label, extracted.map((e) => e.cell), populatedIndices, {
-        evidence: firstEvidence(extracted.map((e) => e.evidence)),
-      }),
+      enrichRowWithEngineSpec(
+        buildRow(`spec-${key}`, label, extracted.map((e) => e.cell), populatedIndices, {
+          evidence: firstEvidence(extracted.map((e) => e.evidence)),
+        }),
+        [key],
+        slotColumns,
+        specLookup,
+      ),
     );
   }
 
@@ -559,6 +937,7 @@ function buildGroupRows(
     cycle: 'urban' | 'highway',
     fuelMatcher: (normFuel: string) => boolean,
     allowedUnits: readonly VehicleConsumptionRecord['unit'][],
+    candidateEngineKeys: readonly string[],
     methodologyNote?: string,
   ): SpecRow => {
     const extracted = slotColumns.map((col) => {
@@ -578,10 +957,15 @@ function buildGroupRows(
       };
     });
 
-    return buildRow(id, label, extracted.map((e) => e.cell), populatedIndices, {
-      methodologyNote,
-      evidence: firstEvidence(extracted.map((e) => e.evidence)),
-    });
+    return enrichRowWithEngineSpec(
+      buildRow(id, label, extracted.map((e) => e.cell), populatedIndices, {
+        methodologyNote,
+        evidence: firstEvidence(extracted.map((e) => e.evidence)),
+      }),
+      candidateEngineKeys,
+      slotColumns,
+      specLookup,
+    );
   };
 
   const isGasoline = (f: string) => f.includes('gasolin');
@@ -653,6 +1037,27 @@ function buildGroupRows(
     return { cell: { status: 'unknown' as DataStatus }, evidence: null };
   });
 
+  const findComparableFuelCycleKey = (
+    cycle: 'urban' | 'highway',
+    expectedFuel: 'gasoline' | 'ethanol' | 'diesel' | 'electric',
+  ): string[] => {
+    const baseKey = `pbev_consumption_${cycle}`;
+    const specificKeys = [
+      `${baseKey}_${expectedFuel}`,
+      `pbev_${expectedFuel}_${cycle}`,
+      `consumption_${cycle}_${expectedFuel}`,
+    ];
+    const baseRow = specLookup.byKey.get(baseKey);
+    if (
+      baseRow &&
+      baseRow.comparability === 'comparable' &&
+      baseRow.cells.some((c) => c.fuelContext === expectedFuel)
+    ) {
+      return [...specificKeys, baseKey];
+    }
+    return specificKeys;
+  };
+
   const consumoRows: SpecRow[] = [
     buildFuelCycleRow(
       'gas-urban',
@@ -660,15 +1065,51 @@ function buildGroupRows(
       'urban',
       isGasoline,
       ['km/l'],
+      findComparableFuelCycleKey('urban', 'gasoline'),
       'Ciclo Inmetro PBEV em km/l',
     ),
-    buildFuelCycleRow('gas-hwy', 'Gasolina · rodoviário', 'highway', isGasoline, ['km/l']),
-    buildFuelCycleRow('eth-urban', 'Etanol · urbano', 'urban', isEthanol, ['km/l']),
-    buildFuelCycleRow('eth-hwy', 'Etanol · rodoviário', 'highway', isEthanol, ['km/l']),
+    buildFuelCycleRow(
+      'gas-hwy',
+      'Gasolina · rodoviário',
+      'highway',
+      isGasoline,
+      ['km/l'],
+      findComparableFuelCycleKey('highway', 'gasoline'),
+    ),
+    buildFuelCycleRow(
+      'eth-urban',
+      'Etanol · urbano',
+      'urban',
+      isEthanol,
+      ['km/l'],
+      findComparableFuelCycleKey('urban', 'ethanol'),
+    ),
+    buildFuelCycleRow(
+      'eth-hwy',
+      'Etanol · rodoviário',
+      'highway',
+      isEthanol,
+      ['km/l'],
+      findComparableFuelCycleKey('highway', 'ethanol'),
+    ),
     ...(hasAnyDiesel
       ? [
-          buildFuelCycleRow('diesel-urban', 'Diesel · urbano', 'urban', isDiesel, ['km/l']),
-          buildFuelCycleRow('diesel-hwy', 'Diesel · rodoviário', 'highway', isDiesel, ['km/l']),
+          buildFuelCycleRow(
+            'diesel-urban',
+            'Diesel · urbano',
+            'urban',
+            isDiesel,
+            ['km/l'],
+            findComparableFuelCycleKey('urban', 'diesel'),
+          ),
+          buildFuelCycleRow(
+            'diesel-hwy',
+            'Diesel · rodoviário',
+            'highway',
+            isDiesel,
+            ['km/l'],
+            findComparableFuelCycleKey('highway', 'diesel'),
+          ),
         ]
       : []),
     buildFuelCycleRow(
@@ -677,6 +1118,7 @@ function buildGroupRows(
       'urban',
       isElectricFuel,
       ['km/le', 'kWh/100km'],
+      findComparableFuelCycleKey('urban', 'electric'),
       'Unidade elétrica preservada (km/le ou kWh/100km — nunca misturada com km/l)',
     ),
     buildFuelCycleRow(
@@ -685,26 +1127,37 @@ function buildGroupRows(
       'highway',
       isElectricFuel,
       ['km/le', 'kWh/100km'],
+      findComparableFuelCycleKey('highway', 'electric'),
     ),
-    buildRow(
-      'energy-mj-km',
-      'Consumo energético',
-      energyMjCells.map((e) => e.cell),
-      populatedIndices,
-      {
-        methodologyNote: 'Consumo energético absoluto Inmetro PBEV (MJ/km)',
-        evidence: firstEvidence(energyMjCells.map((e) => e.evidence)),
-      },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'energy-mj-km',
+        'Consumo energético',
+        energyMjCells.map((e) => e.cell),
+        populatedIndices,
+        {
+          methodologyNote: 'Consumo energético absoluto Inmetro PBEV (MJ/km)',
+          evidence: firstEvidence(energyMjCells.map((e) => e.evidence)),
+        },
+      ),
+      ['pbev_energy_mj_km'],
+      slotColumns,
+      specLookup,
     ),
-    buildRow(
-      'ev-range',
-      'Autonomia elétrica',
-      electricRangeCells.map((e) => e.cell),
-      populatedIndices,
-      {
-        methodologyNote: 'Padrão Inmetro PBEV (km)',
-        evidence: firstEvidence(electricRangeCells.map((e) => e.evidence)),
-      },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'ev-range',
+        'Autonomia elétrica',
+        electricRangeCells.map((e) => e.cell),
+        populatedIndices,
+        {
+          methodologyNote: 'Padrão Inmetro PBEV (km)',
+          evidence: firstEvidence(electricRangeCells.map((e) => e.evidence)),
+        },
+      ),
+      ['pbev_electric_range_km', 'electric_range_inmetro_km'],
+      slotColumns,
+      specLookup,
     ),
     buildRow(
       'pbev-ence',
@@ -734,13 +1187,13 @@ function buildGroupRows(
         return { cell: { status: 'unknown' as EquipmentStatus }, evidence: null };
       }
       consumedEquipmentCodes.add(found.code);
-      // If it's a specific variant like "6 airbags" or "7 airbags" and status is standard, preserve label detail as note!
       const showDetailNote =
         id === 'airbags' && found.name && found.name.toLowerCase() !== 'airbags';
       return {
-        cell: showDetailNote && found.status === 'standard'
-          ? { value: found.name, status: found.status }
-          : { status: found.status, note: found.notes ?? undefined },
+        cell:
+          showDetailNote && found.status === 'standard'
+            ? { value: found.name, status: found.status }
+            : { status: found.status, note: found.notes ?? undefined },
         evidence: found.evidence[0] ?? null,
       };
     });
@@ -758,7 +1211,10 @@ function buildGroupRows(
     return {
       cell: {
         value: spec.value,
-        unit: spec.value && !spec.value.toLowerCase().includes('estrela') ? (spec.unit ?? undefined) : undefined,
+        unit:
+          spec.value && !spec.value.toLowerCase().includes('estrela')
+            ? (spec.unit ?? undefined)
+            : undefined,
         status: spec.status,
         note: spec.methodology ?? undefined,
       },
@@ -790,17 +1246,25 @@ function buildGroupRows(
     buildKeyEquipmentRow(
       'rear_camera',
       'Câmera de ré / sensores',
-      (item) => item.code === 'rear_camera' || item.code === 'rear_cam' || item.code.includes('parking_sensor'),
+      (item) =>
+        item.code === 'rear_camera' ||
+        item.code === 'rear_cam' ||
+        item.code.includes('parking_sensor'),
     ),
-    buildRow(
-      'latin-ncap',
-      'Avaliação Latin NCAP',
-      latinNcapExtracted.map((l) => l.cell),
-      populatedIndices,
-      {
-        methodologyNote: 'Ano e protocolo preservados — nunca misturar protocolos distintos',
-        evidence: firstEvidence(latinNcapExtracted.map((l) => l.evidence)),
-      },
+    enrichRowWithEngineSpec(
+      buildRow(
+        'latin-ncap',
+        'Avaliação Latin NCAP',
+        latinNcapExtracted.map((l) => l.cell),
+        populatedIndices,
+        {
+          methodologyNote: 'Ano e protocolo preservados — nunca misturar protocolos distintos',
+          evidence: firstEvidence(latinNcapExtracted.map((l) => l.evidence)),
+        },
+      ),
+      ['latin_ncap_rating', 'latin_ncap_adult_stars'],
+      slotColumns,
+      specLookup,
     ),
   ];
 
@@ -855,18 +1319,54 @@ function buildGroupRows(
     buildRow('fipe-12m', 'Variação FIPE em 12 meses (%)', yoyCells, populatedIndices, {
       methodologyNote: 'Calculada apenas com observações válidas na mesma identidade canônica',
     }),
-    buildRow('cost-per-cv', 'Custo por cv (R$/cv)', costPerCvCells, populatedIndices, {
+    {
+      ...costPerCvRow,
+      id: 'cost-per-cv',
       methodologyNote: 'Exige FIPE vigente e potência verificada da mesma versão',
-    }),
+    },
   ];
 
-  return {
+  const groups: Record<CompareGroupKey, SpecRow[]> = {
     resumo: resumoRows,
     desempenho: desempenhoRows,
     consumo: consumoRows,
     equipamentos: equipamentosRows,
     custos: custosRows,
   };
+
+  // Surface any unmatched incompatible specRows from ComparisonEngine so no warning is hidden
+  for (const engineRow of engineAnalysis?.specRows ?? []) {
+    if (
+      engineRow.comparability !== 'incompatible_methodology' ||
+      specLookup.matchedKeys.has(engineRow.key)
+    ) {
+      continue;
+    }
+    const cellMap = new Map(engineRow.cells.map((cell) => [cell.versionId, cell]));
+    const cells: SpecCell[] = slotColumns.map((col) => {
+      if (!col) return { status: 'unknown' };
+      const c = cellMap.get(col.detail.vehicle.id) ?? cellMap.get(col.detail.vehicle.canonicalKey);
+      if (!c) return { status: 'unknown' };
+      const noteParts = [c.methodology, c.fuelContext].filter(Boolean);
+      return {
+        value: c.value ? formatNumberPtBr(c.value) : null,
+        unit: c.unit ?? undefined,
+        status: c.status,
+        note: noteParts.length > 0 ? noteParts.join(' · ') : undefined,
+      };
+    });
+    const targetGroup = resolveGroupForEngineSpec(engineRow.group);
+    groups[targetGroup].push(
+      buildRow(`engine-${engineRow.key}`, engineRow.label, cells, populatedIndices, {
+        comparabilityStatus: 'incompatible_methodology',
+        incompatibilityNote: formatIncompatibilityNote(engineRow.incompatibilityReasons),
+        evidence: firstEvidence(engineRow.cells.map((c) => c.evidence)),
+        hasDifferenceOverride: engineRow.hasDifference,
+      }),
+    );
+  }
+
+  return { groups, derivedRows };
 }
 
 export function CompareWorkspace() {
@@ -880,7 +1380,18 @@ export function CompareWorkspace() {
   const [cachedSummaries, setCachedSummaries] = useState<Record<string, CatalogVehicleSummary>>({});
   const [activeGroup, setActiveGroup] = useState<CompareGroupKey>('resumo');
   const [onlyDifferences, setOnlyDifferences] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [liveStatusMessage, setLiveStatusMessage] = useState('');
   const isFirstUrlSync = useRef(true);
+  const copyResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, []);
 
   const selectedVehicleIds = useMemo(
     () => slotIds.filter((id): id is string => Boolean(id)),
@@ -915,6 +1426,60 @@ export function CompareWorkspace() {
     },
   });
 
+  // Resolve up to 3 real comparison presets dynamically from /api/v1/catalog ONLY in empty state
+  const dynamicPresetsQuery = useQuery<ResolvedComparisonPreset[]>({
+    queryKey: ['compare-dynamic-presets'],
+    enabled: selectedVehicleIds.length === 0,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const uniqueQueries = Array.from(
+        new Set(DYNAMIC_PRESET_DEFINITIONS.flatMap((def) => [def.queryA, def.queryB])),
+      );
+
+      const settled = await Promise.allSettled(
+        uniqueQueries.map(async (q) => {
+          const params = new URLSearchParams({ q, limit: '5', sort: 'relevance' });
+          const res = await fetchApiJson<CatalogListResponse>(
+            `/api/v1/catalog?${params.toString()}`,
+            signal,
+          );
+          return [q, res.data.databaseState === 'ready' ? res.data.items : []] as const;
+        }),
+      );
+
+      const resultsByQuery = new Map<string, CatalogVehicleSummary[]>();
+      for (const outcome of settled) {
+        if (outcome.status === 'fulfilled') {
+          const [q, items] = outcome.value;
+          resultsByQuery.set(q, items);
+        }
+      }
+
+      const resolved: ResolvedComparisonPreset[] = [];
+      for (const def of DYNAMIC_PRESET_DEFINITIONS) {
+        const listA = resultsByQuery.get(def.queryA) ?? [];
+        const listB = resultsByQuery.get(def.queryB) ?? [];
+        const vehicleA = pickBestPresetCandidate(listA, def.matchA);
+        const vehicleB = vehicleA
+          ? pickBestPresetCandidate(listB, def.matchB, vehicleA.id)
+          : null;
+        if (vehicleA && vehicleB && vehicleA.id !== vehicleB.id) {
+          resolved.push({
+            key: def.key,
+            category: def.category,
+            vehicleA,
+            vehicleB,
+          });
+        }
+      }
+
+      return resolved.slice(0, 3);
+    },
+  });
+
+  const engineAnalysis = compareQuery.data?.data.engineAnalysis ?? null;
+
   const comparedById = useMemo(() => {
     const map = new Map<string, CompareVehicleColumnData>();
     for (const col of compareQuery.data?.data.vehicles ?? []) {
@@ -936,6 +1501,11 @@ export function CompareWorkspace() {
     });
     return indices;
   }, [slotColumns]);
+
+  const populatedColumns = useMemo<CompareVehicleColumnData[]>(
+    () => slotColumns.filter((col): col is CompareVehicleColumnData => col !== null),
+    [slotColumns],
+  );
 
   const headerSlots: CompareSlot[] = useMemo(
     () =>
@@ -1008,9 +1578,9 @@ export function CompareWorkspace() {
     [headerSlots],
   );
 
-  const rowsByGroup = useMemo(
-    () => buildGroupRows(slotColumns, populatedSlotIndices),
-    [slotColumns, populatedSlotIndices],
+  const { groups: rowsByGroup, derivedRows } = useMemo(
+    () => buildComparisonTables(slotColumns, populatedSlotIndices, engineAnalysis),
+    [slotColumns, populatedSlotIndices, engineAnalysis],
   );
 
   const differenceCountsByGroup = useMemo(() => {
@@ -1024,8 +1594,23 @@ export function CompareWorkspace() {
     for (const tab of TAB_LABELS) {
       counts[tab.key] = rowsByGroup[tab.key].filter((r) => r.hasDifference).length;
     }
+    counts.resumo += derivedRows.filter((r) => r.hasDifference).length;
     return counts;
-  }, [rowsByGroup]);
+  }, [rowsByGroup, derivedRows]);
+
+  const comparabilitySummary = useMemo(() => {
+    if (!engineAnalysis) return null;
+    const comparableSpecRowCount = engineAnalysis.specRows.filter(
+      (r) => r.comparability === 'comparable',
+    ).length;
+    const incompatibleSpecRowCount = engineAnalysis.stats.incompatibleSpecRowCount;
+    return {
+      comparableSpecRowCount,
+      incompatibleSpecRowCount,
+      editorialPolicy: engineAnalysis.editorialPolicy,
+      formulaVersion: engineAnalysis.meta.formulaVersion,
+    };
+  }, [engineAnalysis]);
 
   const activeDifferenceCount = differenceCountsByGroup[activeGroup];
   const databaseState = compareQuery.data?.data.databaseState ?? 'ready';
@@ -1033,6 +1618,12 @@ export function CompareWorkspace() {
     selectedVehicleIds.length > 0
       ? `/mercado?v=${encodeURIComponent(selectedVehicleIds.join(','))}`
       : '/mercado';
+  const simulatorShortcutHref =
+    selectedVehicleIds.length > 0
+      ? `/simuladores?v=${encodeURIComponent(selectedVehicleIds[0]!)}`
+      : '/simuladores';
+  const canShareOrExport = populatedColumns.length >= 2;
+  const resolvedPresets = dynamicPresetsQuery.data ?? [];
 
   function handlePickVehicle(slotIndex: number, vehicle: CatalogVehicleSummary) {
     setCachedSummaries((prev) => ({ ...prev, [vehicle.id]: vehicle }));
@@ -1041,6 +1632,15 @@ export function CompareWorkspace() {
       next[slotIndex] = vehicle.id;
       return next;
     });
+  }
+
+  function handleApplyPreset(preset: ResolvedComparisonPreset) {
+    setCachedSummaries((prev) => ({
+      ...prev,
+      [preset.vehicleA.id]: preset.vehicleA,
+      [preset.vehicleB.id]: preset.vehicleB,
+    }));
+    setSlotIds([preset.vehicleA.id, preset.vehicleB.id]);
   }
 
   function handleRemoveSlot(slotIndex: number) {
@@ -1061,6 +1661,54 @@ export function CompareWorkspace() {
     });
   }
 
+  async function handleCopyLink() {
+    if (!canShareOrExport) return;
+    const params = new URLSearchParams();
+    for (const id of selectedVehicleIds) {
+      params.append('v', id);
+    }
+    const sharePath = `${pathname}?${params.toString()}`;
+    const shareUrl =
+      typeof window !== 'undefined' && window.location?.origin
+        ? `${window.location.origin}${sharePath}`
+        : sharePath;
+
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+        setLiveStatusMessage('Cópia automática indisponível neste navegador.');
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setLinkCopied(true);
+      setLiveStatusMessage('Link da comparação copiado para a área de transferência.');
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = window.setTimeout(() => {
+        setLinkCopied(false);
+        copyResetTimerRef.current = null;
+      }, 2500);
+    } catch {
+      setLiveStatusMessage('Não foi possível copiar o link automaticamente.');
+    }
+  }
+
+  function handleExportCsv() {
+    if (!canShareOrExport) return;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const csv = buildComparisonCsv(populatedColumns, engineAnalysis);
+    triggerTextDownload(`rpm-comparacao-${dateStamp}.csv`, csv, 'text/csv;charset=utf-8');
+    setLiveStatusMessage('Arquivo CSV da comparação exportado.');
+  }
+
+  function handleExportMarkdown() {
+    if (!canShareOrExport) return;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const md = buildComparisonMarkdown(populatedColumns, engineAnalysis);
+    triggerTextDownload(`rpm-comparacao-${dateStamp}.md`, md, 'text/markdown;charset=utf-8');
+    setLiveStatusMessage('Relatório Markdown da comparação exportado.');
+  }
+
   return (
     <Card className="space-y-5 p-4 sm:p-6">
       <CompareHeader
@@ -1072,7 +1720,7 @@ export function CompareWorkspace() {
         onAddSlot={handleAddSlot}
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-white/[0.08] pt-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-t border-white/[0.08] pt-4">
         <div>
           <SectionEyebrow>Matriz técnica comparativa</SectionEyebrow>
           <p className="mt-1 text-xs text-[#A5A9B1]">
@@ -1081,13 +1729,91 @@ export function CompareWorkspace() {
           </p>
         </div>
 
-        <DifferenceFilter
-          checked={onlyDifferences}
-          onChange={setOnlyDifferences}
-          differenceCount={activeDifferenceCount}
-          disabled={populatedSlotIndices.length < 2}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <DifferenceFilter
+            checked={onlyDifferences}
+            onChange={setOnlyDifferences}
+            differenceCount={activeDifferenceCount}
+            disabled={populatedSlotIndices.length < 2}
+          />
+
+          {canShareOrExport ? (
+            <div
+              role="group"
+              aria-label="Compartilhar e exportar comparação"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              <Button variant="ghost" size="sm" onClick={() => void handleCopyLink()}>
+                {linkCopied ? (
+                  <Check className="h-3.5 w-3.5 text-[#4ADE80]" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                )}
+                <span>{linkCopied ? 'Link copiado' : 'Copiar link'}</span>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleExportCsv}>
+                <Download className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <span>Exportar CSV</span>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleExportMarkdown}>
+                <FileText className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <span>Exportar Markdown</span>
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
+
+      {/* Accessible live feedback for clipboard & export actions */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveStatusMessage}
+      </div>
+
+      {/* Factual Comparability Summary Strip (ComparisonEngine) */}
+      {comparabilitySummary && populatedColumns.length >= 2 && !compareQuery.isError ? (
+        <div
+          aria-label="Resumo de comparabilidade"
+          className="rounded-[12px] border border-white/[0.08] bg-[#0E1014] px-4 py-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#E5E7EB]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                Resumo de comparabilidade
+              </span>
+              <Badge variant="outline" className="font-mono text-[10px]">
+                {comparabilitySummary.formulaVersion}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="verified" className="font-mono tabular-nums text-[10.5px]">
+                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{comparabilitySummary.comparableSpecRowCount} comparáveis</span>
+              </Badge>
+              {comparabilitySummary.incompatibleSpecRowCount > 0 ? (
+                <Badge variant="warning" className="font-mono tabular-nums text-[10.5px]">
+                  <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    {comparabilitySummary.incompatibleSpecRowCount}{' '}
+                    {comparabilitySummary.incompatibleSpecRowCount === 1
+                      ? 'metodologia incompatível'
+                      : 'metodologias incompatíveis'}
+                  </span>
+                </Badge>
+              ) : (
+                <Badge variant="neutral" className="font-mono tabular-nums text-[10.5px]">
+                  <span>0 incompatíveis</span>
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <p className="text-xs text-[#A5A9B1] leading-relaxed">
+            {comparabilitySummary.editorialPolicy}
+          </p>
+        </div>
+      ) : null}
 
       {/* API Error, Database State, Loading, or Real Comparison Matrix */}
       {compareQuery.isError ? (
@@ -1126,19 +1852,71 @@ export function CompareWorkspace() {
           icon={<Scale className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
         />
       ) : selectedVehicleIds.length === 0 ? (
-        <EmptyState
-          eyebrow="Pronto para comparar"
-          title="Selecione de 2 a 4 veículos acima para iniciar a comparação"
-          description="Use o botão 'Selecionar veículo' em cada coluna para buscar por fabricante, modelo, versão, ano ou código FIPE. Nenhuma ficha fictícia é exibida."
-          icon={<Scale className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
-          action={
-            <Link href="/explorar">
-              <Button variant="secondary" size="sm" tabIndex={-1}>
-                Explorar catálogo completo
-              </Button>
-            </Link>
-          }
-        />
+        <div className="space-y-4">
+          <EmptyState
+            eyebrow="Pronto para comparar"
+            title="Selecione de 2 a 4 veículos acima para iniciar a comparação"
+            description="Use o botão 'Selecionar veículo' em cada coluna para buscar por fabricante, modelo, versão, ano ou código FIPE. Nenhuma ficha fictícia é exibida."
+            icon={<Scale className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            action={
+              <Link href="/explorar">
+                <Button variant="secondary" size="sm" tabIndex={-1}>
+                  Explorar catálogo completo
+                </Button>
+              </Link>
+            }
+          />
+
+          {resolvedPresets.length > 0 ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SectionEyebrow>Comparações rápidas da base real</SectionEyebrow>
+                <span className="text-[11px] text-[#969AA3]">
+                  Versões resolvidas diretamente do catálogo ativo
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+                {resolvedPresets.map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() => handleApplyPreset(preset)}
+                    className="group flex flex-col justify-between gap-2.5 rounded-[12px] border border-white/[0.09] bg-[#16191F] p-3.5 text-left transition-[border-color,background-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#DC7387]/50 hover:bg-[#1A1E26] cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DC7387]">
+                        {preset.category}
+                      </span>
+                      <ArrowRight
+                        className="h-3.5 w-3.5 text-[#969AA3] transition-transform duration-[170ms] group-hover:translate-x-0.5 group-hover:text-[#F2F1F0]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <div className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0] leading-snug">
+                      {preset.vehicleA.model} vs {preset.vehicleB.model}
+                    </div>
+                    <div className="space-y-0.5 font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                      <div className="truncate">
+                        {preset.vehicleA.manufacturer} {preset.vehicleA.model}
+                        {preset.vehicleA.modelYear ? ` ${preset.vehicleA.modelYear}` : ''}
+                        {preset.vehicleA.latestFipePriceBrl
+                          ? ` · ${formatBrlDisplay(preset.vehicleA.latestFipePriceBrl)}`
+                          : ''}
+                      </div>
+                      <div className="truncate">
+                        {preset.vehicleB.manufacturer} {preset.vehicleB.model}
+                        {preset.vehicleB.modelYear ? ` ${preset.vehicleB.modelYear}` : ''}
+                        {preset.vehicleB.latestFipePriceBrl
+                          ? ` · ${formatBrlDisplay(preset.vehicleB.latestFipePriceBrl)}`
+                          : ''}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <Tabs
           value={activeGroup}
@@ -1161,7 +1939,7 @@ export function CompareWorkspace() {
           </TabsList>
 
           {TAB_LABELS.map((tab) => (
-            <TabsContent key={tab.key} value={tab.key} className="space-y-4">
+            <TabsContent key={tab.key} value={tab.key} className="space-y-5">
               <SpecTable
                 columns={tableColumns}
                 rows={rowsByGroup[tab.key]}
@@ -1179,6 +1957,25 @@ export function CompareWorkspace() {
                 }
               />
 
+              {tab.key === 'resumo' ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <SectionEyebrow>Indicadores derivados (ComparisonEngine)</SectionEyebrow>
+                    <span className="text-[11px] text-[#969AA3]">
+                      Razões calculadas exclusivamente com métricas verificadas da mesma versão
+                    </span>
+                  </div>
+                  <SpecTable
+                    columns={tableColumns}
+                    rows={derivedRows}
+                    onlyDifferences={onlyDifferences}
+                    caption="Indicadores derivados (ComparisonEngine)"
+                    emptyTitle="Nenhuma diferença verificada nos indicadores derivados"
+                    emptyDescription="Os indicadores derivados coincidem ou ainda aguardam atributos verificados em comum."
+                  />
+                </div>
+              ) : null}
+
               {tab.key === 'custos' ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#0E1014] px-4 py-3">
                   <div className="text-xs text-[#A5A9B1]">
@@ -1191,7 +1988,7 @@ export function CompareWorkspace() {
                         <span>Histórico FIPE</span>
                       </Button>
                     </Link>
-                    <Link href="/simuladores">
+                    <Link href={simulatorShortcutHref}>
                       <Button variant="secondary" size="sm" tabIndex={-1}>
                         <Calculator className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
                         <span>Simular financiamento e posse</span>
