@@ -147,22 +147,34 @@ export function VehicleCard({
         className,
       )}
     >
-      {/* Media frame: authorized photo or honest unavailable frame — NEVER a fake schematic SVG */}
-      <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] bg-[#14171D]">
+      {/* Media frame: authorized photo or refined Ruby Studio editorial plaque */}
+      <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[12px] border border-white/[0.08] bg-[radial-gradient(ellipse_at_28%_18%,rgba(140,16,37,0.16),transparent_62%),linear-gradient(145deg,#141820,#0B0D11)]">
         {showPhoto && vehicle.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={vehicle.imageUrl}
-            alt={vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionLabel}`}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setFailedImageUrl(vehicle.imageUrl ?? null)}
-            className="h-full w-full object-cover transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
-          />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={vehicle.imageUrl}
+              alt={vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionLabel}`}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() => setFailedImageUrl(vehicle.imageUrl ?? null)}
+              className="h-full w-full object-cover transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#090A0C]/80 via-[#090A0C]/25 to-transparent"
+            />
+          </>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-center">
-            <CameraOff className="h-5 w-5 text-[#7F848F]" aria-hidden="true" />
-            <span className="text-[11px] font-medium text-[#A5A9B1]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-5 text-center">
+            <div
+              aria-hidden="true"
+              className="font-[family-name:var(--font-display)] text-sm font-semibold uppercase tracking-[0.22em] text-[#DC7387]/75"
+            >
+              {vehicle.manufacturer}
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#090A0C]/65 px-2.5 py-0.5 text-[10px] font-medium text-[#A5A9B1]">
+              <CameraOff className="h-3 w-3 text-[#7F848F]" aria-hidden="true" />
               Foto licenciada indisponível
             </span>
           </div>
@@ -265,12 +277,14 @@ export function VehicleCard({
             </div>
             <div
               className={cn(
-                'mt-0.5 font-mono text-[15px] font-semibold tabular-nums',
-                formattedPrice ? 'text-[#F2F1F0]' : 'text-[#969AA3]',
+                'mt-0.5 font-mono tabular-nums',
+                formattedPrice
+                  ? 'text-[15px] font-semibold text-[#F2F1F0]'
+                  : 'text-xs font-medium text-[#969AA3]',
               )}
               aria-label={formattedPrice ? `FIPE ${formattedPrice}` : 'Sem cotação FIPE registrada'}
             >
-              {formattedPrice ?? '—'}
+              {formattedPrice ?? 'Sem cotação FIPE'}
             </div>
           </div>
 

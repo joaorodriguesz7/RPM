@@ -1003,6 +1003,18 @@ export class DrizzleIngestionRepository implements IngestionRepository {
 
             versionId = matchedFipeVersion.id;
             versionIdByCanonicalKey.set(canonicalKey, versionId);
+
+            // Deprecate any legacy orphan curated-only row sharing canonicalKey with zero FIPE links
+            await tx.execute(sql`
+              UPDATE vehicle_versions vv
+              SET status = 'deprecated', updated_at = now()
+              WHERE vv.canonical_slug = ${canonicalKey}
+                AND vv.id <> ${matchedFipeVersion.id}::uuid
+                AND vv.status = 'active'
+                AND NOT EXISTS (
+                  SELECT 1 FROM fipe_version_links fvl WHERE fvl.version_id = vv.id
+                )
+            `);
             updatedCount++;
           } else {
             const verRes = await tx
@@ -1128,19 +1140,18 @@ export class DrizzleIngestionRepository implements IngestionRepository {
     referenceMonth: string,
   ): Promise<number> {
     const res = await tx.execute(sql`
-      WITH target_month AS (
-        SELECT to_date(${referenceMonth} || '-01', 'YYYY-MM-DD') AS ref_date
-      ),
-      latest_prices AS (
-        SELECT
+      WITH latest_prices AS (
+        SELECT DISTINCT ON (fp.fipe_code, fp.is_zero_km, fp.model_year, fp.fuel_code)
           fp.fipe_code,
           fp.is_zero_km,
           fp.model_year,
           fp.fuel_code,
           fp.reference_month,
+          to_date(fp.reference_month || '-01', 'YYYY-MM-DD') AS ref_date,
           fp.price_cents
         FROM fipe_prices fp
-        WHERE fp.reference_month = ${referenceMonth}
+        WHERE fp.reference_month <= ${referenceMonth}
+        ORDER BY fp.fipe_code, fp.is_zero_km, fp.model_year, fp.fuel_code, fp.reference_month DESC
       )
       INSERT INTO fipe_current_snapshots (
         fipe_code,
@@ -1190,25 +1201,24 @@ export class DrizzleIngestionRepository implements IngestionRepository {
         ) AS version_id,
         now()
       FROM latest_prices lp
-      CROSS JOIN target_month tm
       LEFT JOIN fipe_prices p1
         ON p1.fipe_code = lp.fipe_code
        AND p1.is_zero_km = lp.is_zero_km
        AND p1.model_year IS NOT DISTINCT FROM lp.model_year
        AND p1.fuel_code = lp.fuel_code
-       AND p1.reference_month = to_char(tm.ref_date - interval '1 month', 'YYYY-MM')
+       AND p1.reference_month = to_char(lp.ref_date - interval '1 month', 'YYYY-MM')
       LEFT JOIN fipe_prices p12
         ON p12.fipe_code = lp.fipe_code
        AND p12.is_zero_km = lp.is_zero_km
        AND p12.model_year IS NOT DISTINCT FROM lp.model_year
        AND p12.fuel_code = lp.fuel_code
-       AND p12.reference_month = to_char(tm.ref_date - interval '12 months', 'YYYY-MM')
+       AND p12.reference_month = to_char(lp.ref_date - interval '12 months', 'YYYY-MM')
       LEFT JOIN fipe_prices p36
         ON p36.fipe_code = lp.fipe_code
        AND p36.is_zero_km = lp.is_zero_km
        AND p36.model_year IS NOT DISTINCT FROM lp.model_year
        AND p36.fuel_code = lp.fuel_code
-       AND p36.reference_month = to_char(tm.ref_date - interval '36 months', 'YYYY-MM')
+       AND p36.reference_month = to_char(lp.ref_date - interval '36 months', 'YYYY-MM')
       ON CONFLICT (fipe_code, is_zero_km, model_year, fuel_code)
       DO UPDATE SET
         reference_month = EXCLUDED.reference_month,

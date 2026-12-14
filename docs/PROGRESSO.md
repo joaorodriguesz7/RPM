@@ -182,3 +182,32 @@
   1. Autorizar commit e push dos 5 ajustes reais de ETL/Neon para `origin/main` (e confirmar `DATABASE_URL` nas Environment Variables da Vercel + Redeploy, com Deployment Protection ligado).
   2. Recarregar `/explorar` e `/mercado` no deploy da Vercel para conferir os **74 veículos reais** e gráficos FIPE ativos.
   3. Autorizar o início da **Fase 4 — Comparador Automotivo (lado a lado, exportação, expansão de matching PBEV/FIPE e auditoria visual/a11y)**.
+
+
+---
+
+## Checkpoint — Fase 3B (Saneamento do Catálogo, Imagens e Cobertura FIPE)
+
+- **Data / fase / objetivo:** 2026-12-14 / Fase 3B / Auditar e corrigir cobertura de imagens, duplicidade/repetição visual, qualidade de assets (removendo interiores/conceitos/corrida), cobertura de preços FIPE e vínculos `vehicle_versions` ↔ `fipe_current_snapshots` sem refatorações desnecessárias, sem subagentes, sem dados fictícios e sem avançar para a Fase 4.
+- **Branch / commit ou diff:** branch `main` sobre `44cca8d` (8 arquivos cirúrgicos alterados + atualização de `docs/PROGRESSO.md`).
+- **Causas raiz identificadas na auditoria baseline (Neon + Vercel):**
+  1. **Imagens faltando (400/577 versões, 43/60 modelos):** a API MediaWiki da Wikimedia Commons passou a servir thumbnails (`iiurlwidth=960`) em `https://thumb.wikimedia.org/wikipedia/commons/thumb/...`, enquanto `seed-verified-photos.ts` aceitava apenas `https://upload.wikimedia.org/...`, descartando fotos de alta resolução dos modelos modernos e retendo apenas 17 URLs antigas (incluindo 6 inadequadas: painel `armaturenbrett` no Uno, tela `UConnect` no Argo, conceito no Fastback, protótipo no Tiggo 5X, corrida `Motorsport` no HB20 e close de farol no Cronos).
+  2. **Repetição excessiva (média 10,41 versões/URL; pico 15×):** o seeder associava 1 única URL a todas as gerações de cada modelo sem variação por geração/versão e sem `ORDER BY` determinístico de prioridade na consulta de catálogo.
+  3. **Cobertura FIPE (27 versões sem snapshot):** (a) 24 versões curadas em `matrix-10-families-seed.json` estavam com `fipeCode: null`; (b) 2 duplicatas legadas da Run 1 permaneciam `active` sem vínculo FIPE após o merge; (c) `refreshSnapshotsInsideTx` filtrava apenas `reference_month = '2026-12'`, omitindo `GWM Haval H6 1.5 (Hibrido) 2025` (`096005-5`, último mês FIPE observado `2024-06`); (d) buscas por substring em `fipeX` geraram 4 modelos mal rotulados entre marcas (`Ferrari/Lamborghini/Maserati Strada`, `Hyundai Pulse`).
+- **Correções cirúrgicas aplicadas:**
+  - `data/curated-specs/matrix-10-families-seed.json`: adicionados 24 códigos FIPE oficiais verificados ao vivo via `fipeX` (mantendo apenas `HB20 Sense Plus 2026` como `null` por não possuir cotação FIPE para 2026).
+  - `src/modules/ingestion/infrastructure/drizzle-ingestion-repository.ts`: `refreshSnapshotsInsideTx` atualizado para `DISTINCT ON (fipe_code, is_zero_km, model_year, fuel_code) ORDER BY reference_month DESC` preservando o mês real observado; Stage 4 depreca duplicatas curadas órfãs antigas sem vínculo FIPE quando a versão FIPE equivalente é enriquecida.
+  - `src/modules/ingestion/infrastructure/fipex-provider.ts`: adicionada guarda `EXPECTED_BRAND_BY_FAMILY` (impedindo vazamento entre marcas) e busca ampliada para `curatedTargets` com `fipeCode`. Saneados os 4 modelos mal rotulados no Neon (`Ferrari 360`, `Lamborghini Gallardo`, `Maserati GranTurismo`, `Hyundai Creta`, além de `Fiat Pulse` e `Fiat Strada` reais).
+  - `scripts/db/seed-verified-photos.ts` + `next.config.ts` + `src/modules/catalog/infrastructure/drizzle-catalog-repository.ts`: suporte verificado a `https://thumb.wikimedia.org/wikipedia/commons/` (CSP `img-src` + `images.remotePatterns`), remoção de `?utm_*`, filtros estritos contra interiores/conceitos/corrida/pré-1995, pool multi-foto de até 6 exteriores distintos por modelo, regra explícita de prioridade de asset principal (`version_id` `priority: 100/90` > `generation_id` `priority: 80/60` > fallback editorial) aplicada em SQL e arquivamento dos assets legados inadequados.
+  - `src/components/domain/{vehicle-card,vehicle-detail-workspace}.tsx`: placa editorial Ruby Studio elegante para ausência real de fotografia licenciada e texto explícito `"Sem cotação FIPE"` quando sem preço.
+- **Resultados reais antes → depois (Neon Free `sa-east-1`):**
+  - **Cobertura de imagens:** `177/577 (30,7%)` → **`584/584 (100,0%)`** versões; `17/60 (28,3%)` → **`60/60 (100,0%)`** modelos; assets diretos por versão `0` → **`465` (`79,6%`)**; fotos inadequadas ativas `6` (`63` versões) → **`0`**.
+  - **Duplicidade de imagens:** `17` → **`312`** URLs distintas (`18,4×`); média `10,41` → **`1,87`** versões/URL (`-82%`); pico máximo `15×` → **`5×`** (`0` URLs ≥10×, `0` URLs compartilhadas entre modelos distintos).
+  - **Cobertura FIPE:** `550/577 (95,32%)` → **`583/584 (99,83%)`** versões com snapshot FIPE (`27` → **`1`** única pendência real: `Hyundai HB20 Sense Plus 1.0 Kappa 12V Flex Mec. 2026`); versões curadas unificadas com FIPE `17` → **`29`**; registros em `fipe_prices` `16.086` → **`17.051`**.
+  - **Armazenamento Neon Free (Gate G6):** **`17,79 MB`** (`1,74%` de `1.024 MB`, **`1.006,21 MB`** livres).
+- **Validação local:** `pnpm run lint` (0 erros), `pnpm run typecheck` (0 erros), `pnpm test` (**`25/25` arquivos, `121/121` testes PASS**, incluindo `3/3` testes ao vivo no Neon), `pnpm run build` (PASS), `pnpm audit --audit-level=moderate` (`0` vulnerabilidades).
+- **Pendências explícitas (não ocultadas):**
+  1. `Hyundai HB20 Sense Plus 1.0 Kappa 12V Flex Mec. (2026)`: sem cotação FIPE para ano-modelo `2026` (`015234-0` só existe para `2024`, `2025` e `0 km` na FIPE).
+  2. `GWM Haval H6 1.5 (Hibrido) (2025)` (`096005-5`): última referência FIPE observada em `2024-06` (exibida honestamente com mês `2024-06`).
+  3. **G1 (jurídico FIPE):** publicação aberta da FIPE continua sob bloqueio do ADR-0003; manter proteção de acesso no deploy da Vercel até resolução jurídica.
+  4. **Fase 4 (Comparador avançado / expansão para milhares de versões):** aguarda aprovação explícita do usuário.

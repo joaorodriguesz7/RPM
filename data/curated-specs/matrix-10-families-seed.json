@@ -122,7 +122,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "001161-4"
     },
     {
       "manufacturer": "Fiat",
@@ -243,7 +244,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "001305-6"
     },
     {
       "manufacturer": "Volkswagen",
@@ -364,7 +366,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "005490-9"
     },
     {
       "manufacturer": "Volkswagen",
@@ -468,7 +471,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "005502-6"
     },
     {
       "manufacturer": "Chevrolet",
@@ -589,7 +593,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004321-4"
     },
     {
       "manufacturer": "Chevrolet",
@@ -710,7 +715,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004358-3"
     },
     {
       "manufacturer": "Chevrolet",
@@ -831,7 +837,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004437-7"
     },
     {
       "manufacturer": "Honda",
@@ -955,7 +962,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "014090-2"
     },
     {
       "manufacturer": "Honda",
@@ -1039,7 +1047,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "014089-9"
     },
     {
       "manufacturer": "Honda",
@@ -1143,7 +1152,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "014112-7"
     },
     {
       "manufacturer": "Toyota",
@@ -1281,7 +1291,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "002111-3"
     },
     {
       "fipeCode": "002182-2",
@@ -1964,7 +1975,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "015245-5"
     },
     {
       "manufacturer": "Hyundai",
@@ -2122,7 +2134,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "015233-1"
     },
     {
       "manufacturer": "Fiat",
@@ -2243,7 +2256,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "001549-0"
     },
     {
       "manufacturer": "Fiat",
@@ -2364,7 +2378,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "001571-7"
     },
     {
       "fipeCode": "095007-6",
@@ -2687,7 +2702,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "095009-2"
     },
     {
       "manufacturer": "Chevrolet",
@@ -2845,7 +2861,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004499-7"
     },
     {
       "manufacturer": "Fiat",
@@ -2949,7 +2966,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "001474-5"
     },
     {
       "manufacturer": "Chevrolet",
@@ -3050,7 +3068,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004512-8"
     },
     {
       "manufacturer": "Volkswagen",
@@ -3134,7 +3153,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "005491-7"
     },
     {
       "manufacturer": "Chevrolet",
@@ -3218,7 +3238,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004318-4"
     },
     {
       "manufacturer": "Fiat",
@@ -3302,7 +3323,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "001530-0"
     },
     {
       "manufacturer": "Hyundai",
@@ -3538,7 +3560,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "002112-1"
     },
     {
       "manufacturer": "Chevrolet",
@@ -3639,7 +3662,8 @@
           "retrievedAt": "2026-12-12T23:55:00.000Z",
           "market": "BR"
         }
-      ]
+      ],
+      "fipeCode": "004434-2"
     }
   ]
 }

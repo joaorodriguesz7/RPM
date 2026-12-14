@@ -328,6 +328,11 @@ export class DrizzleCatalogRepository implements CatalogRepository {
               eq(vehicleAssets.assetType, 'photo'),
               eq(vehicleAssets.status, 'active'),
             ),
+          )
+          .orderBy(
+            sql`CASE WHEN ${vehicleAssets.versionId} IS NOT NULL THEN 1 ELSE 0 END DESC`,
+            sql`COALESCE((${vehicleAssets.variants}->>'priority')::int, 50) DESC`,
+            desc(vehicleAssets.createdAt),
           ),
       ]);
 
@@ -596,6 +601,11 @@ export class DrizzleCatalogRepository implements CatalogRepository {
             eq(vehicleAssets.assetType, 'photo'),
             eq(vehicleAssets.status, 'active'),
           ),
+        )
+        .orderBy(
+          sql`CASE WHEN ${vehicleAssets.versionId} IS NOT NULL THEN 1 ELSE 0 END DESC`,
+          sql`COALESCE((${vehicleAssets.variants}->>'priority')::int, 50) DESC`,
+          desc(vehicleAssets.createdAt),
         )
         .limit(5),
       db

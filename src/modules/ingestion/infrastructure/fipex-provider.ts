@@ -207,6 +207,72 @@ export const FIPEX_PRESETS: Record<FipePresetName, readonly string[]> = {
   'br-market': BR_MARKET_FAMILIES,
 };
 
+/**
+ * Expected canonical manufacturer slug for short/ambiguous family names so substring search
+ * (e.g. "strada" matching Ferrari "Stradale" or "pulse" matching Hyundai "Creta Pulse")
+ * never mislabels cross-brand models.
+ */
+const EXPECTED_BRAND_BY_FAMILY: Record<string, string> = {
+  uno: 'fiat',
+  strada: 'fiat',
+  argo: 'fiat',
+  mobi: 'fiat',
+  cronos: 'fiat',
+  pulse: 'fiat',
+  fastback: 'fiat',
+  toro: 'fiat',
+  palio: 'fiat',
+  gol: 'volkswagen',
+  polo: 'volkswagen',
+  virtus: 'volkswagen',
+  't-cross': 'volkswagen',
+  nivus: 'volkswagen',
+  saveiro: 'volkswagen',
+  fox: 'volkswagen',
+  celta: 'chevrolet',
+  prisma: 'chevrolet',
+  onix: 'chevrolet',
+  tracker: 'chevrolet',
+  spin: 'chevrolet',
+  montana: 'chevrolet',
+  s10: 'chevrolet',
+  corsa: 'chevrolet',
+  civic: 'honda',
+  city: 'honda',
+  'hr-v': 'honda',
+  fit: 'honda',
+  corolla: 'toyota',
+  'corolla cross': 'toyota',
+  yaris: 'toyota',
+  hilux: 'toyota',
+  hb20: 'hyundai',
+  creta: 'hyundai',
+  dolphin: 'byd',
+  'song plus': 'byd',
+  'yuan plus': 'byd',
+  'haval h6': 'gwm',
+  'ora 03': 'gwm',
+  renegade: 'jeep',
+  compass: 'jeep',
+  kwid: 'renault',
+  kardian: 'renault',
+  duster: 'renault',
+  sandero: 'renault',
+  kicks: 'nissan',
+  versa: 'nissan',
+  sentra: 'nissan',
+  '208': 'peugeot',
+  '2008': 'peugeot',
+  c3: 'citroen',
+  'tiggo 5x': 'caoa-chery',
+  'tiggo 7': 'caoa-chery',
+  'tiggo 8': 'caoa-chery',
+  ranger: 'ford',
+  maverick: 'ford',
+  fiesta: 'ford',
+  ka: 'ford',
+};
+
 export interface CuratedFipeTarget {
   fipeCode?: string | null;
   manufacturer: string;
@@ -581,7 +647,7 @@ export class FipeXProvider implements FipeDataProvider {
       }
 
       let carsFetchedForFamily = 0;
-      const inspectLimit = Math.min(labels.length, Math.max(maxModelsPerFamily * 2, maxModelsPerFamily + 3));
+      const inspectLimit = Math.min(labels.length, Math.max(maxModelsPerFamily * 6, 18));
 
       for (let i = 0; i < inspectLimit && carsFetchedForFamily < maxModelsPerFamily; i++) {
         const label = labels[i];
@@ -599,6 +665,11 @@ export class FipeXProvider implements FipeDataProvider {
 
         const vehicleCategory = mapFipeXVehicleCategory(detail.type.slug);
         if (vehicleCategory !== 'cars') continue;
+
+        const expectedBrandSlug = EXPECTED_BRAND_BY_FAMILY[family.toLowerCase().trim()];
+        if (expectedBrandSlug && normalizeManufacturerName(detail.make.name).slug !== expectedBrandSlug) {
+          continue;
+        }
 
         carsFetchedForFamily++;
         const selectedYearFuels = this.selectRecentYearFuels(detail);
@@ -638,13 +709,13 @@ export class FipeXProvider implements FipeDataProvider {
         const candidateLabelsMap = new Map<string, FipeXSearchLabel>();
 
         for (const q of queries) {
-          const hits = await this.searchLabelsCached(q, 20, searchCache);
+          const hits = await this.searchLabelsCached(q, target.fipeCode ? 40 : 20, searchCache);
           for (const h of hits) {
             if (!candidateLabelsMap.has(h.id)) {
               candidateLabelsMap.set(h.id, h);
             }
           }
-          if (candidateLabelsMap.size >= 15) break;
+          if (!target.fipeCode && candidateLabelsMap.size >= 15) break;
         }
 
         const rankedLabels = [...candidateLabelsMap.values()]
@@ -653,7 +724,7 @@ export class FipeXProvider implements FipeDataProvider {
             score: tokenOverlapScore(target.versionName, lbl.name),
           }))
           .sort((a, b) => b.score - a.score)
-          .slice(0, 6);
+          .slice(0, target.fipeCode ? 18 : 6);
 
         let matched = false;
         for (const { label } of rankedLabels) {
@@ -661,14 +732,16 @@ export class FipeXProvider implements FipeDataProvider {
           if (mapFipeXVehicleCategory(detail.type.slug) !== 'cars') continue;
           if (normalizeManufacturerName(detail.make.name).slug !== targetMfgSlug) continue;
 
-          const detailEngine = extractEngineSignature(detail.name, target.fuelType);
-          if (targetEngine.isTurbo !== detailEngine.isTurbo) continue;
-          if (
-            targetEngine.displacementLiters &&
-            detailEngine.displacementLiters &&
-            targetEngine.displacementLiters !== detailEngine.displacementLiters
-          ) {
-            continue;
+          if (!target.fipeCode) {
+            const detailEngine = extractEngineSignature(detail.name, target.fuelType);
+            if (targetEngine.isTurbo !== detailEngine.isTurbo) continue;
+            if (
+              targetEngine.displacementLiters &&
+              detailEngine.displacementLiters &&
+              targetEngine.displacementLiters !== detailEngine.displacementLiters
+            ) {
+              continue;
+            }
           }
 
           const yearEntry = detail.year_fuels.find(

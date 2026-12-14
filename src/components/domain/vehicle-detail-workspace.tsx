@@ -433,7 +433,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-center">
           {/* Authorized Photo or Honest Unavailable Surface */}
           <div className="lg:col-span-5 space-y-2">
-            <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.09] bg-[#14171D]">
+            <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.09] bg-[radial-gradient(ellipse_at_28%_18%,rgba(140,16,37,0.18),transparent_62%),linear-gradient(145deg,#141820,#0B0D11)]">
               {showPhoto && vehicle.photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -445,11 +445,17 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex flex-col items-center justify-center gap-2 px-6 text-center">
-                  <CameraOff className="h-6 w-6 text-[#7F848F]" aria-hidden="true" />
-                  <p className="text-xs font-medium text-[#C2C6CE]">
+                <div className="flex flex-col items-center justify-center gap-2.5 px-6 text-center">
+                  <span
+                    aria-hidden="true"
+                    className="font-[family-name:var(--font-display)] text-sm font-semibold uppercase tracking-[0.22em] text-[#DC7387]/80"
+                  >
+                    {vehicle.manufacturer}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#090A0C]/70 px-3 py-1 text-[11px] font-medium text-[#C2C6CE]">
+                    <CameraOff className="h-3.5 w-3.5 text-[#7F848F]" aria-hidden="true" />
                     Foto licenciada indisponível
-                  </p>
+                  </span>
                   <p className="text-[11px] text-[#8E939E] max-w-xs leading-relaxed">
                     Nenhuma ilustração genérica é exibida no lugar da fotografia real homologada desta versão.
                   </p>
