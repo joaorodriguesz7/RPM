@@ -1,8 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Calculator, CarFront, Fuel, Receipt, Wrench } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertCircle,
+  Box,
+  Calculator,
+  CalendarClock,
+  CarFront,
+  Check,
+  ExternalLink,
+  Fuel,
+  Gauge,
+  LogIn,
+  Plus,
+  Receipt,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Wrench,
+  X,
+} from 'lucide-react';
+import type {
+  CatalogListResponse,
+  CatalogVehicleSummary,
+  GarageExpenseCategory,
+  GarageListResponse,
+  GarageOdometerSource,
+  GarageQuantityUnit,
+  GarageVehicleDetailResponse,
+  GarageVehicleSummary,
+} from '@/shared/api-contracts';
+import { formatBrlDisplay } from '@/shared/money';
+import { getGateG8ShowcaseAsset } from '@/engine3d/asset-manifest';
+import { fetchApiJson } from '@/components/providers/query-provider';
+import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,14 +46,138 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/states';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useToast } from '@/components/ui/toast';
+import { cn } from '@/components/ui/cn';
 import { GarageStageFrame } from './garage-stage-frame';
 import { MetricCard } from './metric-card';
 
-type GarageTabKey = 'resumo' | 'manutencao' | 'abastecimentos' | 'despesas';
+type GarageTabKey = 'resumo' | 'manutencao' | 'abastecimentos' | 'despesas' | 'odometro';
 
-const GARAGE_TABS: readonly {
+const EXPENSE_CATEGORY_LABELS: Record<GarageExpenseCategory, string> = {
+  insurance: 'Seguro',
+  ipva: 'IPVA',
+  licensing: 'Licenciamento',
+  parking: 'Estacionamento',
+  toll: 'Pedágio',
+  fine: 'Multa',
+  wash: 'Lavagem',
+  other: 'Outros',
+};
+
+const ODOMETER_SOURCE_LABELS: Record<GarageOdometerSource, string> = {
+  manual: 'Manual',
+  service: 'Manutenção',
+  refuel: 'Abastecimento',
+  inspection: 'Vistoria',
+};
+
+const SERVICE_CATEGORY_SUGGESTIONS = [
+  'Revisão periódica',
+  'Troca de óleo e filtros',
+  'Freios',
+  'Pneus e alinhamento',
+  'Suspensão',
+  'Sistema elétrico',
+  'Outros',
+] as const;
+
+const FUEL_TYPE_OPTIONS = [
+  'Gasolina',
+  'Gasolina aditivada',
+  'Etanol',
+  'Diesel S10',
+  'Energia elétrica',
+  'GNV',
+] as const;
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatIsoDatePtBr(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return iso;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+function formatKmNumber(km: number | null | undefined): string | null {
+  if (km === null || km === undefined || !Number.isFinite(km)) return null;
+  return new Intl.NumberFormat('pt-BR').format(Math.trunc(km));
+}
+
+/**
+ * Normalizes user-typed pt-BR or dot decimals ("1.250,50", "42,5", "5.89") into canonical dot format.
+ */
+function parseFlexibleDecimal(raw: string, maxDecimals: 2 | 3): string | null {
+  const cleaned = raw.trim().replace(/^R\$\s*/i, '').replace(/\s+/g, '');
+  if (!cleaned) return null;
+
+  let normalized = cleaned;
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    // Brazilian thousands + decimal comma: "45.000,50" -> "45000.50"
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (cleaned.includes(',')) {
+    normalized = cleaned.replace(',', '.');
+  }
+
+  const regex = maxDecimals === 3 ? /^\d+(?:\.\d{1,3})?$/ : /^\d+(?:\.\d{1,2})?$/;
+  if (!regex.test(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
+function parseNonNegativeInt(raw: string): number | null {
+  const cleaned = raw.trim().replace(/\./g, '').replace(/\s+/g, '');
+  if (!cleaned || !/^\d+$/.test(cleaned)) return null;
+  const num = Number.parseInt(cleaned, 10);
+  return Number.isSafeInteger(num) && num >= 0 ? num : null;
+}
+
+function formatCatalogSubtitle(vehicle: GarageVehicleSummary): string {
+  const parts: string[] = [];
+  if (vehicle.catalogVehicle) {
+    parts.push(`${vehicle.catalogVehicle.manufacturer} ${vehicle.catalogVehicle.model}`);
+    parts.push(vehicle.catalogVehicle.versionName);
+  }
+  if (vehicle.modelYear) {
+    parts.push(String(vehicle.modelYear));
+  }
+  if (vehicle.fipeCode) {
+    parts.push(`FIPE ${vehicle.fipeCode}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'Veículo pessoal registrado na sua garagem';
+}
+
+async function fetchPrivateJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | (T & { error?: { message?: string } })
+    | { error?: { message?: string } }
+    | null;
+
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === 'object' && 'error' in payload && payload.error?.message
+        ? payload.error.message
+        : `Falha ao consultar sua garagem (HTTP ${response.status}).`;
+    throw new Error(message);
+  }
+
+  return payload as T;
+}
+
+const VISITOR_TABS: readonly {
   key: GarageTabKey;
   label: string;
   emptyTitle: string;
@@ -30,96 +188,906 @@ const GARAGE_TABS: readonly {
     label: 'Resumo',
     emptyTitle: 'Nenhum veículo pessoal vinculado nesta sessão',
     emptyDescription:
-      'Na Fase 5, após autenticação opcional, você poderá vincular sua versão real, acompanhar FIPE, quilometragem e histórico consolidado com isolamento estrito por conta.',
+      'Entre com sua conta gratuita para vincular seu automóvel a uma versão real do catálogo e acompanhar FIPE, revisões e custos consolidados.',
   },
   {
     key: 'manutencao',
     label: 'Manutenção',
     emptyTitle: 'Sem registros de manutenção ou revisões',
     emptyDescription:
-      'Registros de serviços, trocas de óleo, peças e quilometragem serão persistidos de forma privada na Fase 5.',
+      'Registre revisões, trocas de óleo, peças, quilometragem e alertas de próxima revisão com isolamento estrito por conta.',
   },
   {
     key: 'abastecimentos',
     label: 'Abastecimentos',
     emptyTitle: 'Sem abastecimentos registrados',
     emptyDescription:
-      'Acompanhe litros/kWh, preço pago e consumo real separado por combustível quando o vínculo da garagem estiver ativo.',
+      'Acompanhe litros ou kWh, preço unitário e consumo médio real separado por combustível (sem misturar unidades).',
   },
   {
     key: 'despesas',
     label: 'Despesas',
     emptyTitle: 'Sem despesas registradas',
     emptyDescription:
-      'Seguro, IPVA, licenciamento, estacionamento e pedágios serão consolidados aqui sem misturar com valores presumidos.',
+      'Consolide seguro, IPVA, licenciamento, estacionamento, pedágios e lavagens com precisão em centavos.',
+  },
+  {
+    key: 'odometro',
+    label: 'Odômetro',
+    emptyTitle: 'Sem leituras de odômetro registradas',
+    emptyDescription:
+      'Mantenha o histórico cronológico da quilometragem manual ou sincronizada a partir de revisões e abastecimentos.',
   },
 ];
 
 export function GarageWorkspace() {
+  const { authenticated, isLoading: authLoading, openAuthDialog } = useAuth();
+  const queryClient = useQueryClient();
+  const { notify } = useToast();
+
   const [activeTab, setActiveTab] = useState<GarageTabKey>('resumo');
-  const [infoDialogOpen, setInfoDialogOpen] = useState(false);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [demo3dActive, setDemo3dActive] = useState(false);
+
+  // Add Vehicle Dialog state
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [catalogResults, setCatalogResults] = useState<CatalogVehicleSummary[]>([]);
+  const [catalogSearching, setCatalogSearching] = useState(false);
+  const [selectedCatalogItem, setSelectedCatalogItem] = useState<CatalogVehicleSummary | null>(null);
+  const [vehicleNickname, setVehicleNickname] = useState('');
+  const [vehicleYear, setVehicleYear] = useState('');
+  const [vehiclePurchaseDate, setVehiclePurchaseDate] = useState('');
+  const [vehiclePurchasePrice, setVehiclePurchasePrice] = useState('');
+  const [vehicleOdometer, setVehicleOdometer] = useState('');
+  const [vehicleNotes, setVehicleNotes] = useState('');
+  const [addingVehicle, setAddingVehicle] = useState(false);
+  const [addVehicleError, setAddVehicleError] = useState<string | null>(null);
+
+  // Delete Vehicle Dialog state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingVehicle, setDeletingVehicle] = useState(false);
+
+  // Inline CRUD form states
+  const [serviceDate, setServiceDate] = useState(todayIsoDate);
+  const [serviceCategory, setServiceCategory] = useState<string>(SERVICE_CATEGORY_SUGGESTIONS[0]);
+  const [serviceDescription, setServiceDescription] = useState('');
+  const [serviceCost, setServiceCost] = useState('');
+  const [serviceOdometer, setServiceOdometer] = useState('');
+  const [serviceNextDate, setServiceNextDate] = useState('');
+  const [serviceNextKm, setServiceNextKm] = useState('');
+  const [submittingService, setSubmittingService] = useState(false);
+
+  const [refuelDate, setRefuelDate] = useState(todayIsoDate);
+  const [refuelOdometer, setRefuelOdometer] = useState('');
+  const [refuelFuelType, setRefuelFuelType] = useState<string>('Gasolina');
+  const [refuelUnit, setRefuelUnit] = useState<GarageQuantityUnit>('L');
+  const [refuelQuantity, setRefuelQuantity] = useState('');
+  const [refuelUnitPrice, setRefuelUnitPrice] = useState('');
+  const [refuelTotalCost, setRefuelTotalCost] = useState('');
+  const [refuelFullTank, setRefuelFullTank] = useState(true);
+  const [submittingRefuel, setSubmittingRefuel] = useState(false);
+
+  const [expenseDate, setExpenseDate] = useState(todayIsoDate);
+  const [expenseCategory, setExpenseCategory] = useState<GarageExpenseCategory>('insurance');
+  const [expenseDescription, setExpenseDescription] = useState('');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [submittingExpense, setSubmittingExpense] = useState(false);
+
+  const [odometerDate, setOdometerDate] = useState(todayIsoDate);
+  const [odometerValue, setOdometerValue] = useState('');
+  const [odometerSource, setOdometerSource] = useState<GarageOdometerSource>('manual');
+  const [submittingOdometer, setSubmittingOdometer] = useState(false);
+
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deletingEntryId, setDeletingEntryId] = useState<string | null>(null);
+
+  // Query 1: Garage vehicle list (authenticated only)
+  const garageListQuery = useQuery({
+    queryKey: ['garage', 'vehicles'],
+    enabled: authenticated,
+    queryFn: ({ signal }) => fetchPrivateJson<GarageListResponse>('/api/v1/me/garage', signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const vehicles = useMemo(
+    () => garageListQuery.data?.data.vehicles ?? [],
+    [garageListQuery.data?.data.vehicles],
+  );
+
+  const activeVehicleId = useMemo(() => {
+    if (vehicles.length === 0) return null;
+    if (selectedVehicleId && vehicles.some((v) => v.id === selectedVehicleId)) {
+      return selectedVehicleId;
+    }
+    return vehicles[0]?.id ?? null;
+  }, [selectedVehicleId, vehicles]);
+
+  // Query 2: Selected vehicle detailed records
+  const vehicleDetailQuery = useQuery({
+    queryKey: ['garage', 'vehicle', activeVehicleId],
+    enabled: authenticated && Boolean(activeVehicleId),
+    queryFn: ({ signal }) =>
+      fetchPrivateJson<GarageVehicleDetailResponse>(
+        `/api/v1/me/garage/${encodeURIComponent(activeVehicleId!)}`,
+        signal,
+      ),
+    staleTime: 20_000,
+    retry: false,
+  });
+
+  const activeVehicle: GarageVehicleSummary | null =
+    vehicleDetailQuery.data?.data.vehicle ??
+    vehicles.find((v) => v.id === activeVehicleId) ??
+    null;
+
+  const services = vehicleDetailQuery.data?.data.services ?? [];
+  const refuels = vehicleDetailQuery.data?.data.refuels ?? [];
+  const expenses = vehicleDetailQuery.data?.data.expenses ?? [];
+  const odometerHistory = vehicleDetailQuery.data?.data.odometerHistory ?? [];
+
+  // Debounced live catalog search inside "Adicionar veículo" dialog
+  useEffect(() => {
+    if (!addDialogOpen) return;
+    const trimmed = catalogQuery.trim();
+    if (trimmed.length < 2) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setCatalogSearching(true);
+      const params = new URLSearchParams({ q: trimmed, limit: '6' });
+      fetchApiJson<CatalogListResponse>(`/api/v1/catalog?${params.toString()}`, controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setCatalogResults(res.data.items);
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setCatalogResults([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setCatalogSearching(false);
+          }
+        });
+    }, 200);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [addDialogOpen, catalogQuery]);
+
+  async function invalidateGarageData(vehicleId?: string | null) {
+    await queryClient.invalidateQueries({ queryKey: ['garage', 'vehicles'] });
+    if (vehicleId) {
+      await queryClient.invalidateQueries({ queryKey: ['garage', 'vehicle', vehicleId] });
+    }
+  }
+
+  function resetAddVehicleForm() {
+    setCatalogQuery('');
+    setCatalogResults([]);
+    setSelectedCatalogItem(null);
+    setVehicleNickname('');
+    setVehicleYear('');
+    setVehiclePurchaseDate('');
+    setVehiclePurchasePrice('');
+    setVehicleOdometer('');
+    setVehicleNotes('');
+    setAddVehicleError(null);
+  }
+
+  function handleSelectCatalogVehicle(item: CatalogVehicleSummary) {
+    setSelectedCatalogItem(item);
+    if (!vehicleNickname.trim()) {
+      setVehicleNickname(`${item.manufacturer} ${item.model}`);
+    }
+    if (item.modelYear) {
+      setVehicleYear(String(item.modelYear));
+    }
+    setCatalogResults([]);
+    setCatalogQuery('');
+  }
+
+  async function handleAddVehicleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAddVehicleError(null);
+
+    const nickname = vehicleNickname.trim();
+    if (!nickname) {
+      setAddVehicleError('Informe um apelido para identificar o veículo na sua garagem.');
+      return;
+    }
+
+    let parsedYear: number | null = null;
+    if (vehicleYear.trim()) {
+      const y = parseNonNegativeInt(vehicleYear);
+      if (y === null || y < 1950 || y > 2100) {
+        setAddVehicleError('Ano-modelo deve estar entre 1950 e 2100.');
+        return;
+      }
+      parsedYear = y;
+    }
+
+    let parsedPrice: string | null = null;
+    if (vehiclePurchasePrice.trim()) {
+      const p = parseFlexibleDecimal(vehiclePurchasePrice, 2);
+      if (!p) {
+        setAddVehicleError('Preço de compra inválido. Exemplo: 68500,00.');
+        return;
+      }
+      parsedPrice = p;
+    }
+
+    let parsedKm: number | null = null;
+    if (vehicleOdometer.trim()) {
+      const km = parseNonNegativeInt(vehicleOdometer);
+      if (km === null) {
+        setAddVehicleError('Quilometragem atual deve ser um número inteiro não negativo.');
+        return;
+      }
+      parsedKm = km;
+    }
+
+    const payload: Record<string, unknown> = {
+      nickname,
+    };
+    if (selectedCatalogItem) {
+      payload.versionId = selectedCatalogItem.id;
+      if (selectedCatalogItem.fipeCode) {
+        payload.fipeCode = selectedCatalogItem.fipeCode;
+      }
+    }
+    if (parsedYear !== null) payload.modelYear = parsedYear;
+    if (vehiclePurchaseDate.trim()) payload.purchaseDate = vehiclePurchaseDate.trim();
+    if (parsedPrice !== null) payload.purchasePriceBrl = parsedPrice;
+    if (parsedKm !== null) payload.currentOdometerKm = parsedKm;
+    if (vehicleNotes.trim()) payload.notes = vehicleNotes.trim();
+
+    setAddingVehicle(true);
+    try {
+      const res = await mutateApiJson<{ data: { vehicle: GarageVehicleSummary } }>(
+        '/api/v1/me/garage',
+        {
+          method: 'POST',
+          body: payload,
+        },
+      );
+      setDemo3dActive(false);
+      await invalidateGarageData(res.data.vehicle.id);
+      setSelectedVehicleId(res.data.vehicle.id);
+      resetAddVehicleForm();
+      setAddDialogOpen(false);
+      notify({
+        title: 'Veículo adicionado à garagem',
+        description: res.data.vehicle.nickname,
+        tone: 'success',
+      });
+    } catch (err: unknown) {
+      setAddVehicleError(
+        err instanceof Error ? err.message : 'Não foi possível adicionar o veículo agora.',
+      );
+    } finally {
+      setAddingVehicle(false);
+    }
+  }
+
+  async function handleDeleteVehicle() {
+    if (!activeVehicle) return;
+    setDeletingVehicle(true);
+    try {
+      await mutateApiJson(`/api/v1/me/garage/${encodeURIComponent(activeVehicle.id)}`, {
+        method: 'DELETE',
+      });
+      setDeleteDialogOpen(false);
+      setSelectedVehicleId(null);
+      await invalidateGarageData(activeVehicle.id);
+      notify({
+        title: 'Veículo removido da garagem',
+        tone: 'neutral',
+      });
+    } catch (err: unknown) {
+      notify({
+        title: 'Não foi possível remover o veículo',
+        description: err instanceof Error ? err.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setDeletingVehicle(false);
+    }
+  }
+
+  async function handleCreateService(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeVehicle) return;
+    setFormError(null);
+
+    const costBrl = parseFlexibleDecimal(serviceCost, 2);
+    if (!serviceDescription.trim()) {
+      setFormError('Descreva o serviço ou manutenção realizada.');
+      return;
+    }
+    if (!costBrl) {
+      setFormError('Informe um custo válido em reais (ex.: 450,00).');
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      serviceDate,
+      category: serviceCategory.trim() || 'Revisão periódica',
+      description: serviceDescription.trim(),
+      costBrl,
+    };
+
+    if (serviceOdometer.trim()) {
+      const km = parseNonNegativeInt(serviceOdometer);
+      if (km === null) {
+        setFormError('Quilometragem da manutenção deve ser um número inteiro.');
+        return;
+      }
+      payload.odometerKm = km;
+    }
+    if (serviceNextDate.trim()) {
+      payload.nextServiceDate = serviceNextDate.trim();
+    }
+    if (serviceNextKm.trim()) {
+      const nextKm = parseNonNegativeInt(serviceNextKm);
+      if (nextKm === null) {
+        setFormError('Quilometragem da próxima revisão deve ser um número inteiro.');
+        return;
+      }
+      payload.nextServiceKm = nextKm;
+    }
+
+    setSubmittingService(true);
+    try {
+      await mutateApiJson(`/api/v1/me/garage/${encodeURIComponent(activeVehicle.id)}/services`, {
+        method: 'POST',
+        body: payload,
+      });
+      setServiceDescription('');
+      setServiceCost('');
+      setServiceOdometer('');
+      setServiceNextDate('');
+      setServiceNextKm('');
+      await invalidateGarageData(activeVehicle.id);
+      notify({ title: 'Manutenção registrada', tone: 'success' });
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Falha ao salvar manutenção.');
+    } finally {
+      setSubmittingService(false);
+    }
+  }
+
+  async function handleCreateRefuel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeVehicle) return;
+    setFormError(null);
+
+    const odometerKm = parseNonNegativeInt(refuelOdometer);
+    const quantity = parseFlexibleDecimal(refuelQuantity, 3);
+    const unitPriceBrl = parseFlexibleDecimal(refuelUnitPrice, 3);
+    const totalCostBrl = refuelTotalCost.trim()
+      ? parseFlexibleDecimal(refuelTotalCost, 2)
+      : undefined;
+
+    if (odometerKm === null) {
+      setFormError('Informe a quilometragem do odômetro no abastecimento.');
+      return;
+    }
+    if (!quantity) {
+      setFormError('Informe a quantidade válida (ex.: 42,5).');
+      return;
+    }
+    if (!unitPriceBrl) {
+      setFormError('Informe o preço unitário válido (ex.: 5,89).');
+      return;
+    }
+    if (refuelTotalCost.trim() && !totalCostBrl) {
+      setFormError('Valor total inválido (ex.: 250,33).');
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      refuelDate,
+      odometerKm,
+      fuelType: refuelFuelType.trim() || 'Gasolina',
+      quantity,
+      quantityUnit: refuelUnit,
+      unitPriceBrl,
+      fullTank: refuelFullTank,
+    };
+    if (totalCostBrl) {
+      payload.totalCostBrl = totalCostBrl;
+    }
+
+    setSubmittingRefuel(true);
+    try {
+      await mutateApiJson(`/api/v1/me/garage/${encodeURIComponent(activeVehicle.id)}/refuels`, {
+        method: 'POST',
+        body: payload,
+      });
+      setRefuelQuantity('');
+      setRefuelUnitPrice('');
+      setRefuelTotalCost('');
+      setRefuelOdometer('');
+      await invalidateGarageData(activeVehicle.id);
+      notify({ title: 'Abastecimento registrado', tone: 'success' });
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Falha ao salvar abastecimento.');
+    } finally {
+      setSubmittingRefuel(false);
+    }
+  }
+
+  async function handleCreateExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeVehicle) return;
+    setFormError(null);
+
+    const amountBrl = parseFlexibleDecimal(expenseAmount, 2);
+    if (!amountBrl) {
+      setFormError('Informe um valor válido em reais (ex.: 180,00).');
+      return;
+    }
+
+    const payload: Record<string, unknown> = {
+      expenseDate,
+      category: expenseCategory,
+      amountBrl,
+    };
+    if (expenseDescription.trim()) {
+      payload.description = expenseDescription.trim();
+    }
+
+    setSubmittingExpense(true);
+    try {
+      await mutateApiJson(`/api/v1/me/garage/${encodeURIComponent(activeVehicle.id)}/expenses`, {
+        method: 'POST',
+        body: payload,
+      });
+      setExpenseDescription('');
+      setExpenseAmount('');
+      await invalidateGarageData(activeVehicle.id);
+      notify({ title: 'Despesa registrada', tone: 'success' });
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Falha ao salvar despesa.');
+    } finally {
+      setSubmittingExpense(false);
+    }
+  }
+
+  async function handleCreateOdometer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeVehicle) return;
+    setFormError(null);
+
+    const odometerKm = parseNonNegativeInt(odometerValue);
+    if (odometerKm === null) {
+      setFormError('Informe uma quilometragem inteira válida.');
+      return;
+    }
+
+    setSubmittingOdometer(true);
+    try {
+      await mutateApiJson(`/api/v1/me/garage/${encodeURIComponent(activeVehicle.id)}/odometer`, {
+        method: 'POST',
+        body: {
+          recordedDate: odometerDate,
+          odometerKm,
+          source: odometerSource,
+        },
+      });
+      setOdometerValue('');
+      await invalidateGarageData(activeVehicle.id);
+      notify({ title: 'Quilometragem atualizada', tone: 'success' });
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Falha ao registrar quilometragem.');
+    } finally {
+      setSubmittingOdometer(false);
+    }
+  }
+
+  async function handleDeleteEntry(
+    resource: 'services' | 'refuels' | 'expenses',
+    entryId: string,
+  ) {
+    if (!activeVehicle) return;
+    setDeletingEntryId(entryId);
+    setFormError(null);
+    try {
+      await mutateApiJson(
+        `/api/v1/me/garage/${encodeURIComponent(activeVehicle.id)}/${resource}/${encodeURIComponent(entryId)}`,
+        { method: 'DELETE' },
+      );
+      await invalidateGarageData(activeVehicle.id);
+      notify({ title: 'Registro excluído', tone: 'neutral' });
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Falha ao excluir registro.');
+    } finally {
+      setDeletingEntryId(null);
+    }
+  }
+
+  // ============================================================================
+  // VISITOR MODE (Unauthenticated)
+  // ============================================================================
+  if (!authenticated && !authLoading) {
+    const showcaseAsset = demo3dActive ? getGateG8ShowcaseAsset() : null;
+
+    return (
+      <div className="space-y-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-8">
+            <GarageStageFrame
+              vehicleTitle={null}
+              asset3d={showcaseAsset}
+              isDemoMode={demo3dActive}
+              onRequestDemo3d={() => setDemo3dActive(true)}
+              onExitDemo3d={() => setDemo3dActive(false)}
+              onRequestAddVehicle={() => openAuthDialog('login')}
+              addVehicleLabel="Entrar para vincular veículo"
+            />
+          </div>
+
+          <div className="lg:col-span-4 flex flex-col gap-3">
+            <MetricCard
+              label="Valor FIPE do veículo"
+              value={null}
+              subtitle="Vinculado à versão real na sua conta"
+            />
+            <MetricCard
+              label="Quilometragem registrada"
+              value={null}
+              unit="km"
+              subtitle="Sem registros pessoais nesta sessão"
+            />
+            <MetricCard
+              label="Consumo médio real"
+              value={null}
+              subtitle="Calculado por combustível nos abastecimentos"
+            />
+
+            <Card className="mt-auto space-y-3 bg-[#12161C]">
+              <div className="flex items-center justify-between gap-2">
+                <SectionEyebrow>Acesso privado</SectionEyebrow>
+                <Badge variant="outline">Visitante</Badge>
+              </div>
+              <p className="text-xs text-[#A5A9B1] leading-relaxed">
+                Sua garagem pessoal é isolada por conta e nunca exige placa, Renavam ou CPF.
+              </p>
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-[#86EFAC]">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Sem placa, Renavam ou CPF</span>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => openAuthDialog('login')}
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  Entrar para vincular veículo
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => openAuthDialog('register')}
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Criar conta
+                </Button>
+              </div>
+              <div className="flex justify-end">
+                <Link href="/simuladores">
+                  <Button variant="ghost" size="sm">
+                    <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                    Abrir simuladores
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        <Card className="space-y-4">
+          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GarageTabKey)}>
+            <TabsList aria-label="Registros da minha garagem">
+              <TabsTrigger value="resumo">
+                <CarFront className="h-3.5 w-3.5" aria-hidden="true" />
+                Resumo
+              </TabsTrigger>
+              <TabsTrigger value="manutencao">
+                <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                Manutenção
+              </TabsTrigger>
+              <TabsTrigger value="abastecimentos">
+                <Fuel className="h-3.5 w-3.5" aria-hidden="true" />
+                Abastecimentos
+              </TabsTrigger>
+              <TabsTrigger value="despesas">
+                <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+                Despesas
+              </TabsTrigger>
+              <TabsTrigger value="odometro">
+                <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+                Odômetro
+              </TabsTrigger>
+            </TabsList>
+
+            {VISITOR_TABS.map((tab) => (
+              <TabsContent key={tab.key} value={tab.key}>
+                <EmptyState
+                  compact
+                  eyebrow="Garagem pessoal · Conta opcional"
+                  title={tab.emptyTitle}
+                  description={tab.emptyDescription}
+                  action={
+                    <Button variant="primary" size="sm" onClick={() => openAuthDialog('login')}>
+                      <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                      Entrar ou criar conta
+                    </Button>
+                  }
+                />
+              </TabsContent>
+            ))}
+          </Tabs>
+        </Card>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // LOADING SKELETON (initial session or garage list load)
+  // ============================================================================
+  if (authLoading || garageListQuery.isLoading) {
+    return (
+      <div role="status" aria-label="Carregando sua garagem pessoal" className="space-y-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <Skeleton className="h-[420px] rounded-[18px] lg:col-span-8" />
+          <div className="flex flex-col gap-3 lg:col-span-4">
+            <Skeleton className="h-[108px] rounded-[16px]" />
+            <Skeleton className="h-[108px] rounded-[16px]" />
+            <Skeleton className="h-[108px] rounded-[16px]" />
+          </div>
+        </div>
+        <Skeleton className="h-[220px] rounded-[16px]" />
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // AUTHENTICATED PERSONAL GARAGE MODE
+  // ============================================================================
+  const primaryFuelAverage = activeVehicle?.metrics.fuelAverages[0] ?? null;
+  const secondaryFuelAverages = activeVehicle?.metrics.fuelAverages.slice(1) ?? [];
+  const nextAlert = activeVehicle?.metrics.nextServiceAlert ?? null;
+  const effectiveStageAsset =
+    demo3dActive && !activeVehicle ? getGateG8ShowcaseAsset() : (activeVehicle?.asset3d ?? null);
 
   return (
     <div className="space-y-5">
+      {garageListQuery.isError ? (
+        <ErrorState
+          title="Não foi possível carregar sua garagem"
+          message={
+            garageListQuery.error instanceof Error
+              ? garageListQuery.error.message
+              : 'Erro temporário ao consultar seus veículos.'
+          }
+          onRetry={() => void garageListQuery.refetch()}
+        />
+      ) : null}
+
+      {/* Vehicle Switcher Strip + Add Vehicle CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-white/[0.08] bg-[#111316] px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <SectionEyebrow className="mr-1">Seus veículos ({vehicles.length})</SectionEyebrow>
+          {vehicles.map((v) => {
+            const isSelected = v.id === activeVehicle?.id;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setDemo3dActive(false);
+                  setSelectedVehicleId(v.id);
+                  setFormError(null);
+                }}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
+                  isSelected
+                    ? 'border-[#D45368]/45 bg-[#8C1025]/25 text-[#F2F1F0]'
+                    : 'border-white/[0.08] bg-[#171C24] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                )}
+              >
+                <CarFront className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <span className="truncate max-w-[180px]">{v.nickname}</span>
+                {v.modelYear ? (
+                  <span className="font-mono text-[10.5px] opacity-75">{v.modelYear}</span>
+                ) : null}
+                {v.asset3d ? (
+                  <Badge variant="verified" className="px-1.5 py-0 text-[9.5px]">
+                    3D
+                  </Badge>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => {
+            resetAddVehicleForm();
+            setAddDialogOpen(true);
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          Adicionar veículo
+        </Button>
+      </div>
+
+      {/* Main Studio Stage (8 cols) + Live KPIs & Actions (4 cols) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <GarageStageFrame
-            vehicleTitle={null}
-            hasHomologatedGlb={false}
-            onRequestAddVehicle={() => setInfoDialogOpen(true)}
+            vehicleTitle={activeVehicle?.nickname ?? null}
+            versionSubtitle={activeVehicle ? formatCatalogSubtitle(activeVehicle) : null}
+            photoUrl={activeVehicle?.catalogVehicle?.photoUrl ?? null}
+            photoAttribution={activeVehicle?.catalogVehicle?.photoAttribution ?? null}
+            asset3d={effectiveStageAsset}
+            isDemoMode={demo3dActive && !activeVehicle}
+            onRequestDemo3d={!activeVehicle ? () => setDemo3dActive(true) : undefined}
+            onExitDemo3d={demo3dActive && !activeVehicle ? () => setDemo3dActive(false) : undefined}
+            onRequestAddVehicle={
+              !activeVehicle
+                ? () => {
+                    resetAddVehicleForm();
+                    setAddDialogOpen(true);
+                  }
+                : undefined
+            }
+            addVehicleLabel="Adicionar meu primeiro veículo"
           />
         </div>
 
         <div className="lg:col-span-4 flex flex-col gap-3">
           <MetricCard
             label="Valor FIPE do veículo"
-            value={null}
-            subtitle="Vinculado à versão real na Fase 5"
-          />
-          <MetricCard
-            label="Quilometragem registrada"
-            value={null}
-            unit="km"
-            subtitle="Sem registros pessoais nesta sessão"
-          />
-          <MetricCard
-            label="Consumo médio real"
-            value={null}
-            subtitle="Calculado a partir dos seus abastecimentos"
+            value={
+              activeVehicle?.latestFipePriceBrl
+                ? formatBrlDisplay(activeVehicle.latestFipePriceBrl)
+                : null
+            }
+            subtitle={
+              activeVehicle?.latestFipeReferenceMonth
+                ? `Referência FIPE ${activeVehicle.latestFipeReferenceMonth}`
+                : activeVehicle
+                  ? 'Sem cotação FIPE vinculada a este veículo'
+                  : 'Adicione um veículo vinculado ao catálogo'
+            }
           />
 
-          <Card className="mt-auto space-y-3 bg-[#14171D]">
+          <MetricCard
+            label="Quilometragem registrada"
+            value={formatKmNumber(activeVehicle?.currentOdometerKm)}
+            unit="km"
+            subtitle={
+              odometerHistory[0]
+                ? `Última leitura em ${formatIsoDatePtBr(odometerHistory[0].recordedDate)}`
+                : activeVehicle
+                  ? 'Atualize na aba Odômetro ou em revisões'
+                  : 'Nenhum registro pessoal ainda'
+            }
+          />
+
+          <MetricCard
+            label="Consumo médio real"
+            value={
+              primaryFuelAverage ? primaryFuelAverage.averageValue.replace('.', ',') : null
+            }
+            unit={primaryFuelAverage?.unit}
+            subtitle={
+              primaryFuelAverage
+                ? `${primaryFuelAverage.fuelType} · ${primaryFuelAverage.sampleIntervals} ${
+                    primaryFuelAverage.sampleIntervals === 1 ? 'intervalo' : 'intervalos'
+                  } (${formatKmNumber(primaryFuelAverage.totalDistanceKm)} km)${
+                    secondaryFuelAverages.length > 0
+                      ? ` · +${secondaryFuelAverages.length} combustível`
+                      : ''
+                  }`
+                : activeVehicle
+                  ? 'Requer ao menos 2 abastecimentos de tanque cheio'
+                  : 'Calculado por combustível a partir dos seus abastecimentos'
+            }
+          />
+
+          <Card className="mt-auto space-y-3 bg-[#12161C]">
             <div className="flex items-center justify-between gap-2">
-              <SectionEyebrow>Acesso privado</SectionEyebrow>
-              <Badge variant="outline">Visitante</Badge>
+              <SectionEyebrow>Ações rápidas</SectionEyebrow>
+              <Badge variant="verified">Conta ativa</Badge>
             </div>
-            <p className="text-xs text-[#A5A9B1] leading-relaxed">
-              Sua garagem pessoal é isolada por conta e nunca exige placa, Renavam ou CPF.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                className="flex-1"
-                onClick={() => setInfoDialogOpen(true)}
-              >
-                <CarFront className="h-3.5 w-3.5" aria-hidden="true" />
-                Sobre a garagem (Fase 5)
-              </Button>
-              <Link href="/simuladores">
-                <Button variant="ghost" size="sm">
-                  <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                  Simular
+
+            {activeVehicle ? (
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href={
+                    activeVehicle.versionId
+                      ? `/simuladores?v=${encodeURIComponent(activeVehicle.versionId)}`
+                      : '/simuladores'
+                  }
+                  className="flex-1"
+                >
+                  <Button variant="secondary" size="sm" className="w-full">
+                    <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                    Simular custos
+                  </Button>
+                </Link>
+
+                {activeVehicle.versionId ? (
+                  <Link href={`/explorar/${encodeURIComponent(activeVehicle.versionId)}`}>
+                    <Button variant="ghost" size="sm">
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ver ficha
+                    </Button>
+                  </Link>
+                ) : null}
+
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setDeleteDialogOpen(true)}
+                  aria-label={`Remover veículo ${activeVehicle.nickname}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Remover veículo
                 </Button>
-              </Link>
-            </div>
+              </div>
+            ) : (
+              <p className="text-xs text-[#A5A9B1] leading-relaxed">
+                Vincule seu veículo ao catálogo real para liberar FIPE automática, simuladores
+                pré-preenchidos e histórico completo.
+              </p>
+            )}
           </Card>
         </div>
       </div>
 
-      {/* Bottom History Tabs */}
+      {/* Bottom Interactive CRUD Tabs (only populated when a vehicle is selected) */}
       <Card className="space-y-4">
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as GarageTabKey)}>
+        {formError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-[11px] border border-[#F27482]/35 bg-[#1B1215] px-3.5 py-2.5 text-xs text-[#F9C6CE]"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]" aria-hidden="true" />
+            <span className="flex-1">{formError}</span>
+            <button
+              type="button"
+              aria-label="Fechar aviso de erro"
+              onClick={() => setFormError(null)}
+              className="text-[#A5A9B1] hover:text-[#F2F1F0] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => {
+            setFormError(null);
+            setActiveTab(v as GarageTabKey);
+          }}
+        >
           <TabsList aria-label="Registros da minha garagem">
             <TabsTrigger value="resumo">
               <CarFront className="h-3.5 w-3.5" aria-hidden="true" />
@@ -127,55 +1095,1047 @@ export function GarageWorkspace() {
             </TabsTrigger>
             <TabsTrigger value="manutencao">
               <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-              Manutenção
+              Manutenção {activeVehicle ? `(${activeVehicle.metrics.servicesCount})` : ''}
             </TabsTrigger>
             <TabsTrigger value="abastecimentos">
               <Fuel className="h-3.5 w-3.5" aria-hidden="true" />
-              Abastecimentos
+              Abastecimentos {activeVehicle ? `(${activeVehicle.metrics.refuelsCount})` : ''}
             </TabsTrigger>
             <TabsTrigger value="despesas">
               <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-              Despesas
+              Despesas {activeVehicle ? `(${activeVehicle.metrics.expensesCount})` : ''}
+            </TabsTrigger>
+            <TabsTrigger value="odometro">
+              <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+              Odômetro
             </TabsTrigger>
           </TabsList>
 
-          {GARAGE_TABS.map((tab) => (
-            <TabsContent key={tab.key} value={tab.key}>
+          {!activeVehicle ? (
+            <div className="mt-4">
               <EmptyState
                 compact
-                eyebrow="Fase 5 · Persistência por usuário"
-                title={tab.emptyTitle}
-                description={tab.emptyDescription}
+                eyebrow="Garagem vazia"
+                title="Adicione seu primeiro veículo"
+                description="Vincule uma versão do catálogo real ou crie um registro personalizado sem placa, Renavam ou CPF."
+                action={
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      resetAddVehicleForm();
+                      setAddDialogOpen(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Adicionar veículo
+                  </Button>
+                }
               />
-            </TabsContent>
-          ))}
+            </div>
+          ) : (
+            <>
+              {/* TAB 1: RESUMO */}
+              <TabsContent value="resumo" className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
+                    <span className="text-[11px] text-[#A5A9B1]">Data de aquisição</span>
+                    <p className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                      {formatIsoDatePtBr(activeVehicle.purchaseDate)}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
+                    <span className="text-[11px] text-[#A5A9B1]">Valor de compra</span>
+                    <p className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                      {activeVehicle.purchasePriceBrl
+                        ? formatBrlDisplay(activeVehicle.purchasePriceBrl)
+                        : '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
+                    <span className="text-[11px] text-[#A5A9B1]">Gasto total registrado</span>
+                    <p className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                      {formatBrlDisplay(activeVehicle.metrics.totalTrackedSpendBrl)}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
+                    <span className="text-[11px] text-[#A5A9B1]">Cobertura 3D (Gate G8)</span>
+                    <p className="text-xs font-medium text-[#F2F1F0]">
+                      {activeVehicle.asset3d
+                        ? `${activeVehicle.asset3d.author} · ${activeVehicle.asset3d.licenseId}`
+                        : 'Modo fotográfico'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Spend Breakdown */}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <div className="rounded-[12px] border border-white/[0.07] bg-[#12161C] p-3.5 flex items-center justify-between">
+                    <span className="text-xs text-[#A5A9B1]">Manutenção</span>
+                    <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                      {formatBrlDisplay(activeVehicle.metrics.totalServicesCostBrl)}
+                    </span>
+                  </div>
+                  <div className="rounded-[12px] border border-white/[0.07] bg-[#12161C] p-3.5 flex items-center justify-between">
+                    <span className="text-xs text-[#A5A9B1]">Abastecimentos</span>
+                    <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                      {formatBrlDisplay(activeVehicle.metrics.totalRefuelsCostBrl)}
+                    </span>
+                  </div>
+                  <div className="rounded-[12px] border border-white/[0.07] bg-[#12161C] p-3.5 flex items-center justify-between">
+                    <span className="text-xs text-[#A5A9B1]">Despesas fixas/gerais</span>
+                    <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                      {formatBrlDisplay(activeVehicle.metrics.totalExpensesCostBrl)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Next Service Alert */}
+                {nextAlert ? (
+                  <div className="rounded-[12px] border border-[#F59E0B]/30 bg-[#1A1610] p-4 flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <CalendarClock
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]"
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-[#F2F1F0]">
+                          Próxima revisão agendada
+                        </p>
+                        <p className="text-xs text-[#E6C792]">{nextAlert.serviceDescription}</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
+                      {nextAlert.nextServiceDate ? (
+                        <Badge variant="warning">
+                          Data: {formatIsoDatePtBr(nextAlert.nextServiceDate)}
+                        </Badge>
+                      ) : null}
+                      {nextAlert.nextServiceKm !== null ? (
+                        <Badge variant="outline">
+                          Meta: {formatKmNumber(nextAlert.nextServiceKm)} km
+                        </Badge>
+                      ) : null}
+                      {nextAlert.remainingKm !== null ? (
+                        <Badge variant={nextAlert.remainingKm <= 1000 ? 'error' : 'verified'}>
+                          {nextAlert.remainingKm <= 0
+                            ? `Atrasada (${formatKmNumber(Math.abs(nextAlert.remainingKm))} km)`
+                            : `Restam ${formatKmNumber(nextAlert.remainingKm)} km`}
+                        </Badge>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Separated Fuel Averages Breakdown */}
+                {activeVehicle.metrics.fuelAverages.length > 0 ? (
+                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-2.5">
+                    <SectionEyebrow>Consumo médio real separado por combustível</SectionEyebrow>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {activeVehicle.metrics.fuelAverages.map((avg) => (
+                        <div
+                          key={`${avg.fuelType}-${avg.unit}`}
+                          className="flex items-center justify-between rounded-[10px] border border-white/[0.07] bg-[#141820] px-3 py-2"
+                        >
+                          <div>
+                            <p className="text-xs font-medium text-[#F2F1F0]">{avg.fuelType}</p>
+                            <p className="text-[11px] text-[#969AA3]">
+                              {avg.sampleIntervals}{' '}
+                              {avg.sampleIntervals === 1 ? 'trecho' : 'trechos'} ·{' '}
+                              {formatKmNumber(avg.totalDistanceKm)} km
+                            </p>
+                          </div>
+                          <span className="font-mono text-sm font-semibold text-[#4ADE80] tabular-nums">
+                            {avg.averageValue.replace('.', ',')} {avg.unit}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {activeVehicle.notes ? (
+                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-1">
+                    <SectionEyebrow>Observações pessoais</SectionEyebrow>
+                    <p className="text-xs text-[#C4C7CE] leading-relaxed whitespace-pre-line">
+                      {activeVehicle.notes}
+                    </p>
+                  </div>
+                ) : null}
+              </TabsContent>
+
+              {/* TAB 2: MANUTENÇÃO */}
+              <TabsContent value="manutencao" className="space-y-4">
+                <form
+                  onSubmit={handleCreateService}
+                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                >
+                  <SectionEyebrow>Registrar manutenção ou revisão</SectionEyebrow>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="space-y-1">
+                      <label htmlFor="svc-date" className="block text-[11px] text-[#A5A9B1]">
+                        Data *
+                      </label>
+                      <input
+                        id="svc-date"
+                        type="date"
+                        required
+                        value={serviceDate}
+                        onChange={(e) => setServiceDate(e.target.value)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="svc-category" className="block text-[11px] text-[#A5A9B1]">
+                        Categoria *
+                      </label>
+                      <select
+                        id="svc-category"
+                        value={serviceCategory}
+                        onChange={(e) => setServiceCategory(e.target.value)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      >
+                        {SERVICE_CATEGORY_SUGGESTIONS.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="svc-cost" className="block text-[11px] text-[#A5A9B1]">
+                        Custo (R$) *
+                      </label>
+                      <input
+                        id="svc-cost"
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={serviceCost}
+                        onChange={(e) => setServiceCost(e.target.value)}
+                        placeholder="450,00"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="svc-km" className="block text-[11px] text-[#A5A9B1]">
+                        Odômetro (km)
+                      </label>
+                      <input
+                        id="svc-km"
+                        type="text"
+                        inputMode="numeric"
+                        value={serviceOdometer}
+                        onChange={(e) => setServiceOdometer(e.target.value)}
+                        placeholder="50000"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1 sm:col-span-1">
+                      <label htmlFor="svc-desc" className="block text-[11px] text-[#A5A9B1]">
+                        Descrição *
+                      </label>
+                      <input
+                        id="svc-desc"
+                        type="text"
+                        required
+                        maxLength={400}
+                        value={serviceDescription}
+                        onChange={(e) => setServiceDescription(e.target.value)}
+                        placeholder="Troca de óleo 5W30 + filtro de óleo"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="svc-next-date" className="block text-[11px] text-[#A5A9B1]">
+                        Próxima revisão (data)
+                      </label>
+                      <input
+                        id="svc-next-date"
+                        type="date"
+                        value={serviceNextDate}
+                        onChange={(e) => setServiceNextDate(e.target.value)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="svc-next-km" className="block text-[11px] text-[#A5A9B1]">
+                        Próxima revisão (km)
+                      </label>
+                      <input
+                        id="svc-next-km"
+                        type="text"
+                        inputMode="numeric"
+                        value={serviceNextKm}
+                        onChange={(e) => setServiceNextKm(e.target.value)}
+                        placeholder="60000"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button type="submit" variant="primary" size="sm" loading={submittingService}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Registrar manutenção
+                    </Button>
+                  </div>
+                </form>
+
+                {services.length === 0 ? (
+                  <EmptyState
+                    compact
+                    title="Nenhuma manutenção registrada para este veículo"
+                    description="Use o formulário acima para registrar revisões, trocas de óleo, peças e alertas."
+                  />
+                ) : (
+                  <ul className="space-y-2" role="list">
+                    {services.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#12161C] px-3.5 py-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="ruby">{item.category}</Badge>
+                            <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                              {formatIsoDatePtBr(item.serviceDate)}
+                            </span>
+                            {item.odometerKm !== null ? (
+                              <span className="font-mono text-[11px] text-[#969AA3] tabular-nums">
+                                · {formatKmNumber(item.odometerKm)} km
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-xs font-medium text-[#F2F1F0]">{item.description}</p>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                            {formatBrlDisplay(item.costBrl)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={deletingEntryId === item.id}
+                            aria-label={`Excluir manutenção ${item.description}`}
+                            onClick={() => void handleDeleteEntry('services', item.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </TabsContent>
+
+              {/* TAB 3: ABASTECIMENTOS */}
+              <TabsContent value="abastecimentos" className="space-y-4">
+                <form
+                  onSubmit={handleCreateRefuel}
+                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                >
+                  <SectionEyebrow>Registrar abastecimento ou recarga</SectionEyebrow>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="space-y-1">
+                      <label htmlFor="ref-date" className="block text-[11px] text-[#A5A9B1]">
+                        Data *
+                      </label>
+                      <input
+                        id="ref-date"
+                        type="date"
+                        required
+                        value={refuelDate}
+                        onChange={(e) => setRefuelDate(e.target.value)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ref-km" className="block text-[11px] text-[#A5A9B1]">
+                        Odômetro (km) *
+                      </label>
+                      <input
+                        id="ref-km"
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        value={refuelOdometer}
+                        onChange={(e) => setRefuelOdometer(e.target.value)}
+                        placeholder="50420"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ref-fuel" className="block text-[11px] text-[#A5A9B1]">
+                        Combustível *
+                      </label>
+                      <select
+                        id="ref-fuel"
+                        value={refuelFuelType}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setRefuelFuelType(next);
+                          if (next === 'Energia elétrica') {
+                            setRefuelUnit('kWh');
+                          } else if (refuelUnit === 'kWh') {
+                            setRefuelUnit('L');
+                          }
+                        }}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      >
+                        {FUEL_TYPE_OPTIONS.map((fuel) => (
+                          <option key={fuel} value={fuel}>
+                            {fuel}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ref-unit" className="block text-[11px] text-[#A5A9B1]">
+                        Unidade *
+                      </label>
+                      <select
+                        id="ref-unit"
+                        value={refuelUnit}
+                        onChange={(e) => setRefuelUnit(e.target.value as GarageQuantityUnit)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      >
+                        <option value="L">Litros (L)</option>
+                        <option value="kWh">Quilowatt-hora (kWh)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <label htmlFor="ref-qty" className="block text-[11px] text-[#A5A9B1]">
+                        Quantidade ({refuelUnit}) *
+                      </label>
+                      <input
+                        id="ref-qty"
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={refuelQuantity}
+                        onChange={(e) => setRefuelQuantity(e.target.value)}
+                        placeholder="42,5"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ref-unit-price" className="block text-[11px] text-[#A5A9B1]">
+                        Preço unitário (R$/{refuelUnit}) *
+                      </label>
+                      <input
+                        id="ref-unit-price"
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={refuelUnitPrice}
+                        onChange={(e) => setRefuelUnitPrice(e.target.value)}
+                        placeholder="5,89"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ref-total" className="block text-[11px] text-[#A5A9B1]">
+                        Total pago (R$ · opcional)
+                      </label>
+                      <input
+                        id="ref-total"
+                        type="text"
+                        inputMode="decimal"
+                        value={refuelTotalCost}
+                        onChange={(e) => setRefuelTotalCost(e.target.value)}
+                        placeholder="Calculado automaticamente"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs text-[#D0D3DA] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={refuelFullTank}
+                        onChange={(e) => setRefuelFullTank(e.target.checked)}
+                        className="h-4 w-4 accent-[#8C1025]"
+                      />
+                      <span>Tanque cheio / carga completa (usado no cálculo do consumo médio)</span>
+                    </label>
+
+                    <Button type="submit" variant="primary" size="sm" loading={submittingRefuel}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Registrar abastecimento
+                    </Button>
+                  </div>
+                </form>
+
+                {refuels.length === 0 ? (
+                  <EmptyState
+                    compact
+                    title="Nenhum abastecimento registrado"
+                    description="Adicione abastecimentos de tanque cheio para calcular seu consumo médio real separado por combustível."
+                  />
+                ) : (
+                  <ul className="space-y-2" role="list">
+                    {refuels.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#12161C] px-3.5 py-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline">{item.fuelType}</Badge>
+                            {item.fullTank ? <Badge variant="verified">Tanque cheio</Badge> : null}
+                            <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                              {formatIsoDatePtBr(item.refuelDate)} ·{' '}
+                              {formatKmNumber(item.odometerKm)} km
+                            </span>
+                          </div>
+                          <p className="font-mono text-xs text-[#D0D3DA] tabular-nums">
+                            {item.quantity.replace('.', ',')} {item.quantityUnit} ×{' '}
+                            {formatBrlDisplay(item.unitPriceBrl)}/{item.quantityUnit}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                            {formatBrlDisplay(item.totalCostBrl)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={deletingEntryId === item.id}
+                            aria-label={`Excluir abastecimento de ${formatIsoDatePtBr(item.refuelDate)}`}
+                            onClick={() => void handleDeleteEntry('refuels', item.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </TabsContent>
+
+              {/* TAB 4: DESPESAS */}
+              <TabsContent value="despesas" className="space-y-4">
+                <form
+                  onSubmit={handleCreateExpense}
+                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                >
+                  <SectionEyebrow>Registrar despesa do veículo</SectionEyebrow>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="space-y-1">
+                      <label htmlFor="exp-date" className="block text-[11px] text-[#A5A9B1]">
+                        Data *
+                      </label>
+                      <input
+                        id="exp-date"
+                        type="date"
+                        required
+                        value={expenseDate}
+                        onChange={(e) => setExpenseDate(e.target.value)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="exp-cat" className="block text-[11px] text-[#A5A9B1]">
+                        Categoria *
+                      </label>
+                      <select
+                        id="exp-cat"
+                        value={expenseCategory}
+                        onChange={(e) =>
+                          setExpenseCategory(e.target.value as GarageExpenseCategory)
+                        }
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      >
+                        {(
+                          Object.entries(EXPENSE_CATEGORY_LABELS) as [
+                            GarageExpenseCategory,
+                            string,
+                          ][]
+                        ).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="exp-amount" className="block text-[11px] text-[#A5A9B1]">
+                        Valor (R$) *
+                      </label>
+                      <input
+                        id="exp-amount"
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={expenseAmount}
+                        onChange={(e) => setExpenseAmount(e.target.value)}
+                        placeholder="1850,00"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="exp-desc" className="block text-[11px] text-[#A5A9B1]">
+                        Descrição
+                      </label>
+                      <input
+                        id="exp-desc"
+                        type="text"
+                        maxLength={400}
+                        value={expenseDescription}
+                        onChange={(e) => setExpenseDescription(e.target.value)}
+                        placeholder="Apólice anual ou parcela"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button type="submit" variant="primary" size="sm" loading={submittingExpense}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Registrar despesa
+                    </Button>
+                  </div>
+                </form>
+
+                {expenses.length === 0 ? (
+                  <EmptyState
+                    compact
+                    title="Nenhuma despesa registrada"
+                    description="Acompanhe seguro, IPVA, licenciamento, estacionamento, pedágios e lavagens."
+                  />
+                ) : (
+                  <ul className="space-y-2" role="list">
+                    {expenses.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#12161C] px-3.5 py-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline">
+                              {EXPENSE_CATEGORY_LABELS[item.category]}
+                            </Badge>
+                            <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                              {formatIsoDatePtBr(item.expenseDate)}
+                            </span>
+                          </div>
+                          {item.description ? (
+                            <p className="text-xs text-[#F2F1F0]">{item.description}</p>
+                          ) : null}
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                            {formatBrlDisplay(item.amountBrl)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={deletingEntryId === item.id}
+                            aria-label={`Excluir despesa ${EXPENSE_CATEGORY_LABELS[item.category]}`}
+                            onClick={() => void handleDeleteEntry('expenses', item.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </TabsContent>
+
+              {/* TAB 5: ODÔMETRO */}
+              <TabsContent value="odometro" className="space-y-4">
+                <form
+                  onSubmit={handleCreateOdometer}
+                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                >
+                  <SectionEyebrow>Atualizar quilometragem</SectionEyebrow>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <label htmlFor="odo-date" className="block text-[11px] text-[#A5A9B1]">
+                        Data da leitura *
+                      </label>
+                      <input
+                        id="odo-date"
+                        type="date"
+                        required
+                        value={odometerDate}
+                        onChange={(e) => setOdometerDate(e.target.value)}
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="odo-km" className="block text-[11px] text-[#A5A9B1]">
+                        Quilometragem (km) *
+                      </label>
+                      <input
+                        id="odo-km"
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        value={odometerValue}
+                        onChange={(e) => setOdometerValue(e.target.value)}
+                        placeholder="51200"
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="odo-source" className="block text-[11px] text-[#A5A9B1]">
+                        Origem
+                      </label>
+                      <select
+                        id="odo-source"
+                        value={odometerSource}
+                        onChange={(e) =>
+                          setOdometerSource(e.target.value as GarageOdometerSource)
+                        }
+                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                      >
+                        {(
+                          Object.entries(ODOMETER_SOURCE_LABELS) as [GarageOdometerSource, string][]
+                        ).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button type="submit" variant="primary" size="sm" loading={submittingOdometer}>
+                      <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
+                      Atualizar km
+                    </Button>
+                  </div>
+                </form>
+
+                {odometerHistory.length === 0 ? (
+                  <EmptyState
+                    compact
+                    title="Sem histórico de odômetro"
+                    description="Registre sua quilometragem atual para acompanhar alertas de revisão."
+                  />
+                ) : (
+                  <ul className="space-y-2" role="list">
+                    {odometerHistory.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 rounded-[11px] border border-white/[0.08] bg-[#12161C] px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Badge variant="outline">{ODOMETER_SOURCE_LABELS[item.source]}</Badge>
+                          <span className="font-mono text-xs text-[#A5A9B1] tabular-nums">
+                            {formatIsoDatePtBr(item.recordedDate)}
+                          </span>
+                        </div>
+                        <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                          {formatKmNumber(item.odometerKm)} km
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </TabsContent>
+            </>
+          )}
         </Tabs>
       </Card>
 
-      <Dialog open={infoDialogOpen} onOpenChange={setInfoDialogOpen}>
-        <DialogContent>
+      {/* Add Vehicle Dialog (connected to real /api/v1/catalog, ZERO plate/Renavam/CPF) */}
+      <Dialog
+        open={addDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setAddDialogOpen(nextOpen);
+          if (!nextOpen) resetAddVehicleForm();
+        }}
+      >
+        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Minha garagem e Ruby Studio (Fase 5)</DialogTitle>
+            <DialogTitle>Adicionar veículo à garagem</DialogTitle>
             <DialogDescription>
-              Entenda como o vínculo privado do veículo e o palco 3D funcionam no RPM.
+              Vincule a uma versão real do catálogo FIPE ou cadastre com apelido personalizado.
             </DialogDescription>
           </DialogHeader>
-          <div className="mt-4 space-y-3 text-xs text-[#A5A9B1] leading-relaxed">
-            <p>
-              Na Fase 5, a autenticação opcional liberará o cadastro do seu automóvel vinculado a
-              uma versão canônica do catálogo, preservando isolamento completo por usuário.
-            </p>
-            <p>
-              O palco 3D <strong className="text-[#F2F1F0]">Ruby Studio</strong> carregará apenas
-              ativos GLB homologados com licença, autor e correspondência verificada (Gate G8).
-              Quando não houver modelo 3D homologado, a experiência usa foto autorizada ou enviada
-              por você sem perder nenhuma função de histórico ou custos.
-            </p>
-            <div className="flex justify-end pt-2">
-              <Button variant="secondary" size="sm" onClick={() => setInfoDialogOpen(false)}>
-                Fechar
+
+          <form onSubmit={handleAddVehicleSubmit} className="mt-4 space-y-4" noValidate>
+            {addVehicleError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[11px] border border-[#F27482]/35 bg-[#1B1215] px-3 py-2.5 text-xs text-[#F9C6CE]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]" aria-hidden="true" />
+                <span>{addVehicleError}</span>
+              </div>
+            ) : null}
+
+            {/* Real Catalog Search Picker */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="garage-catalog-search"
+                className="block text-xs font-medium text-[#D0D3DA]"
+              >
+                Vincular versão do catálogo real{' '}
+                <span className="font-normal text-[#969AA3]">(recomendado)</span>
+              </label>
+
+              {selectedCatalogItem ? (
+                <div className="flex items-center justify-between gap-2 rounded-[11px] border border-[#4ADE80]/35 bg-[#121C16] px-3 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[#F2F1F0] truncate">
+                      {selectedCatalogItem.manufacturer} {selectedCatalogItem.model}{' '}
+                      {selectedCatalogItem.modelYear ? `· ${selectedCatalogItem.modelYear}` : ''}
+                    </p>
+                    <p className="text-[11px] text-[#A5A9B1] truncate">
+                      {selectedCatalogItem.versionName}
+                      {selectedCatalogItem.latestFipePriceBrl
+                        ? ` · ${formatBrlDisplay(selectedCatalogItem.latestFipePriceBrl)}`
+                        : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Desvincular versão do catálogo"
+                    onClick={() => setSelectedCatalogItem(null)}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A5A9B1] hover:bg-white/[0.08] hover:text-[#F2F1F0] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="garage-catalog-search"
+                      type="search"
+                      value={catalogQuery}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setCatalogQuery(next);
+                        if (next.trim().length < 2) {
+                          setCatalogResults([]);
+                          setCatalogSearching(false);
+                        }
+                      }}
+                      placeholder="Buscar Fiat Uno, Corolla, Onix, Civic..."
+                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-3 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                    />
+                  </div>
+
+                  {catalogSearching ? (
+                    <p className="text-[11px] text-[#969AA3]">Consultando catálogo…</p>
+                  ) : catalogResults.length > 0 ? (
+                    <ul
+                      className="max-h-44 space-y-1 overflow-y-auto rounded-[10px] border border-white/[0.1] bg-[#0D0F13] p-1.5"
+                      role="list"
+                    >
+                      {catalogResults.map((item) => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectCatalogVehicle(item)}
+                            className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors hover:bg-white/[0.06] cursor-pointer"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium text-[#F2F1F0] truncate">
+                                {item.manufacturer} {item.model}{' '}
+                                {item.modelYear ? `(${item.modelYear})` : ''}
+                              </span>
+                              <span className="block text-[11px] text-[#A5A9B1] truncate">
+                                {item.versionName}
+                              </span>
+                            </span>
+                            {item.latestFipePriceBrl ? (
+                              <span className="shrink-0 font-mono text-[11px] text-[#DC7387] tabular-nums">
+                                {formatBrlDisplay(item.latestFipePriceBrl)}
+                              </span>
+                            ) : null}
+                            <Check className="h-3.5 w-3.5 shrink-0 text-[#4ADE80] opacity-70" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="veh-nickname" className="block text-xs font-medium text-[#D0D3DA]">
+                  Apelido na garagem *
+                </label>
+                <input
+                  id="veh-nickname"
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={vehicleNickname}
+                  onChange={(e) => setVehicleNickname(e.target.value)}
+                  placeholder="Ex.: Uno Mille 2001"
+                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-3 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="veh-year" className="block text-xs font-medium text-[#D0D3DA]">
+                  Ano-modelo
+                </label>
+                <input
+                  id="veh-year"
+                  type="text"
+                  inputMode="numeric"
+                  value={vehicleYear}
+                  onChange={(e) => setVehicleYear(e.target.value)}
+                  placeholder="2024"
+                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-3 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <label htmlFor="veh-purchase-date" className="block text-[11px] text-[#A5A9B1]">
+                  Data de compra
+                </label>
+                <input
+                  id="veh-purchase-date"
+                  type="date"
+                  value={vehiclePurchaseDate}
+                  onChange={(e) => setVehiclePurchaseDate(e.target.value)}
+                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="veh-purchase-price" className="block text-[11px] text-[#A5A9B1]">
+                  Valor pago (R$)
+                </label>
+                <input
+                  id="veh-purchase-price"
+                  type="text"
+                  inputMode="decimal"
+                  value={vehiclePurchasePrice}
+                  onChange={(e) => setVehiclePurchasePrice(e.target.value)}
+                  placeholder="68500,00"
+                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="veh-odometer" className="block text-[11px] text-[#A5A9B1]">
+                  Km atual
+                </label>
+                <input
+                  id="veh-odometer"
+                  type="text"
+                  inputMode="numeric"
+                  value={vehicleOdometer}
+                  onChange={(e) => setVehicleOdometer(e.target.value)}
+                  placeholder="42000"
+                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="veh-notes" className="block text-[11px] text-[#A5A9B1]">
+                Observações <span className="text-[#7E828C]">(opcional)</span>
+              </label>
+              <textarea
+                id="veh-notes"
+                rows={2}
+                maxLength={1000}
+                value={vehicleNotes}
+                onChange={(e) => setVehicleNotes(e.target.value)}
+                placeholder="Histórico de revisões, pneus, cor ou lembretes pessoais..."
+                className="w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-3 py-2 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 rounded-[10px] border border-white/[0.07] bg-[#0D0F13] px-3 py-2 text-[11px] text-[#A5A9B1]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#4ADE80]" aria-hidden="true" />
+              <span>Privacidade: nunca solicitamos placa, Renavam ou CPF.</span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAddDialogOpen(false)}
+                disabled={addingVehicle}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" size="sm" loading={addingVehicle}>
+                <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                Salvar na garagem
               </Button>
             </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Vehicle Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Remover veículo da garagem?</DialogTitle>
+            <DialogDescription>
+              Esta ação exclui permanentemente{' '}
+              <strong className="text-[#F2F1F0]">{activeVehicle?.nickname}</strong> e todos os seus
+              registros de manutenção, abastecimentos, despesas e odômetro.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="mt-5 flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deletingVehicle}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={deletingVehicle}
+              onClick={() => void handleDeleteVehicle()}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Confirmar remoção
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

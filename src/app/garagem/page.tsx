@@ -14,7 +14,8 @@ export default function GaragemPage() {
         title="Minha garagem"
         description="Acompanhe seu automóvel vinculado à versão real, quilometragem, abastecimentos, manutenção e palco Ruby Studio sob demanda."
         breadcrumbs={[{ label: 'Início', href: '/' }, { label: 'Minha garagem' }]}
-        statusLabel="Auth + 3D · Fase 5"
+        statusLabel="Ruby Studio · Garagem pessoal"
+        statusVariant="verified"
       />
       <GarageWorkspace />
     </PageReveal>

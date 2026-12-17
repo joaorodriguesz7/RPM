@@ -338,3 +338,234 @@ export interface CompareVehiclesResponse {
   };
 }
 
+// ============================================================================
+// Phase 5: Identity, Favorites, Personal Garage & Ruby Studio 3D (Gate G8)
+// ============================================================================
+
+export type UserRole = 'user' | 'curator' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  name: string | null;
+  email: string;
+  image: string | null;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface AuthProvidersStatus {
+  credentials: boolean;
+  google: boolean;
+}
+
+export interface AuthSessionResponse {
+  data: {
+    authenticated: boolean;
+    user: AuthUser | null;
+    providers: AuthProvidersStatus;
+    databaseState: 'ready' | 'not_configured';
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
+export interface FavoriteVehicleItem {
+  id: string;
+  versionId: string;
+  createdAt: string;
+  vehicle: CatalogVehicleSummary;
+}
+
+export interface FavoritesListResponse {
+  data: {
+    items: FavoriteVehicleItem[];
+    total: number;
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
+export interface FavoriteMutationResponse {
+  data: {
+    versionId: string;
+    favorited: boolean;
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
+export type GarageExpenseCategory =
+  | 'insurance'
+  | 'ipva'
+  | 'licensing'
+  | 'parking'
+  | 'toll'
+  | 'fine'
+  | 'wash'
+  | 'other';
+
+export type GarageQuantityUnit = 'L' | 'kWh';
+
+export type GarageOdometerSource = 'manual' | 'service' | 'refuel' | 'inspection';
+
+export type Asset3dCorrespondence = 'exact_version' | 'generation_representative';
+
+export interface Homologated3dAssetMetadata {
+  assetId: string;
+  modelUrl: string;
+  hdriUrl: string;
+  hdriLicenseId: string;
+  hdriAttribution: string;
+  title: string;
+  licenseId: string;
+  licenseUrl: string;
+  author: string;
+  authorUrl: string;
+  sourceUrl: string;
+  checksumSha256: string;
+  fileSizeBytes: number;
+  triangleCount: number;
+  correspondence: Asset3dCorrespondence;
+  correspondenceNote: string;
+  eligibleFamilyLabel: string;
+}
+
+export interface GarageFuelAverage {
+  fuelType: string;
+  unit: 'km/l' | 'kWh/100km';
+  averageValue: string;
+  sampleIntervals: number;
+  totalDistanceKm: number;
+}
+
+export interface GarageVehicleSummary {
+  id: string;
+  nickname: string;
+  versionId: string | null;
+  fipeCode: string | null;
+  modelYear: number | null;
+  purchaseDate: string | null;
+  purchasePriceBrl: string | null;
+  currentOdometerKm: number | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  catalogVehicle: CatalogVehicleSummary | null;
+  latestFipePriceBrl: string | null;
+  latestFipeReferenceMonth: string | null;
+  asset3d: Homologated3dAssetMetadata | null;
+  metrics: {
+    totalServicesCostBrl: string;
+    totalRefuelsCostBrl: string;
+    totalExpensesCostBrl: string;
+    totalTrackedSpendBrl: string;
+    servicesCount: number;
+    refuelsCount: number;
+    expensesCount: number;
+    fuelAverages: GarageFuelAverage[];
+    nextServiceAlert: {
+      serviceDescription: string;
+      nextServiceDate: string | null;
+      nextServiceKm: number | null;
+      remainingKm: number | null;
+    } | null;
+  };
+}
+
+export interface GarageServiceItem {
+  id: string;
+  garageVehicleId: string;
+  serviceDate: string;
+  odometerKm: number | null;
+  category: string;
+  description: string;
+  costBrl: string;
+  nextServiceDate: string | null;
+  nextServiceKm: number | null;
+  createdAt: string;
+}
+
+export interface GarageRefuelItem {
+  id: string;
+  garageVehicleId: string;
+  refuelDate: string;
+  odometerKm: number;
+  fuelType: string;
+  quantity: string;
+  quantityUnit: GarageQuantityUnit;
+  unitPriceBrl: string;
+  totalCostBrl: string;
+  fullTank: boolean;
+  createdAt: string;
+}
+
+export interface GarageExpenseItem {
+  id: string;
+  garageVehicleId: string;
+  expenseDate: string;
+  category: GarageExpenseCategory;
+  description: string | null;
+  amountBrl: string;
+  createdAt: string;
+}
+
+export interface GarageOdometerItem {
+  id: string;
+  garageVehicleId: string;
+  recordedDate: string;
+  odometerKm: number;
+  source: GarageOdometerSource;
+  createdAt: string;
+}
+
+export interface GarageListResponse {
+  data: {
+    vehicles: GarageVehicleSummary[];
+    total: number;
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
+export interface GarageVehicleDetailResponse {
+  data: {
+    vehicle: GarageVehicleSummary;
+    services: GarageServiceItem[];
+    refuels: GarageRefuelItem[];
+    expenses: GarageExpenseItem[];
+    odometerHistory: GarageOdometerItem[];
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
+export interface AccountDataExportResponse {
+  data: {
+    exportedAt: string;
+    privacyNotice: string;
+    user: AuthUser;
+    favorites: FavoriteVehicleItem[];
+    garage: Array<{
+      vehicle: GarageVehicleSummary;
+      services: GarageServiceItem[];
+      refuels: GarageRefuelItem[];
+      expenses: GarageExpenseItem[];
+      odometerHistory: GarageOdometerItem[];
+    }>;
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+

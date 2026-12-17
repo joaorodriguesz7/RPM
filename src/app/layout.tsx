@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, Inter, Space_Grotesk } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
+import { AuthProvider } from '@/components/providers/auth-provider';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { MotionProvider } from '@/components/ui/motion-provider';
 import { ToastProvider } from '@/components/ui/toast';
@@ -61,7 +62,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <MotionProvider>
             <TooltipProvider delayDuration={120}>
               <ToastProvider>
-                <AppShell>{children}</AppShell>
+                <AuthProvider>
+                  <AppShell>{children}</AppShell>
+                </AuthProvider>
               </ToastProvider>
             </TooltipProvider>
           </MotionProvider>

@@ -1,0 +1,46 @@
+{
+  "manifestVersion": "1.0.0",
+  "generatedAt": "2026-12-16T20:15:00.000Z",
+  "studioEnvironment": {
+    "id": "polyhaven-studio-small-09-1k",
+    "title": "Studio Small 09 (1K HDRI)",
+    "url": "/assets/3d/hdri/studio_small_09_1k.hdr",
+    "sourceUrl": "https://polyhaven.com/a/studio_small_09",
+    "licenseId": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "author": "Poly Haven (Sergej Majboroda)",
+    "fileSizeBytes": 1615248,
+    "md5": "d5d7eb9d26d341d6aa4d11c1a54fd97c",
+    "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
+  },
+  "vehicles": [
+    {
+      "assetId": "fiat-uno-2001-bma-cc-by-4",
+      "title": "Fiat Uno 2001 (1ª geração · Tipo 146 / Mille)",
+      "modelUrl": "/assets/3d/models/fiat-uno-2001-bma.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/fiat-uno-2001-cf685e42e7b54f348f6d5c145f1175dc",
+      "mirrorUrl": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-009/cf685e42e7b54f348f6d5c145f1175dc.glb",
+      "author": "B.M.A",
+      "authorUrl": "https://sketchfab.com/B.M.A",
+      "licenseId": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "ce1074022a5e149ff852e37bf4e8e3d07e4794b2da51baf6f4a5cd9dc127d7c0",
+      "fileSizeBytes": 9511980,
+      "meshCount": 32,
+      "primitiveCount": 32,
+      "triangleCount": 110209,
+      "materialCount": 4,
+      "textureCount": 7,
+      "animationCount": 0,
+      "correspondence": "generation_representative",
+      "correspondenceNote": "Modelo 3D representativo da 1ª geração Fiat Uno (Tipo 146 / Mille, carroceria 1984–2013). Não representa o Novo Uno (Projeto 327, 2010+) nem versões específicas fora desta geração.",
+      "eligibleFamilyLabel": "Fiat Uno 1ª Geração (Tipo 146 / Mille)",
+      "matchingRule": {
+        "manufacturer": "fiat",
+        "model": "uno",
+        "excludedVersionKeywords": ["evo", "attracti", "way", "vivace", "sporting", "drive", "ciao", "novo uno"],
+        "maxModelYear": 2013
+      }
+    }
+  ]
+}

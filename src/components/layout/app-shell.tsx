@@ -8,22 +8,31 @@ import {
   ArrowRight,
   CarFront,
   CheckCircle2,
+  Download,
   Gauge,
   Heart,
+  LogIn,
+  LogOut,
   RefreshCw,
   Search,
   Settings,
+  ShieldCheck,
   Tag,
+  Trash2,
   UserRound,
   X,
 } from 'lucide-react';
 import type {
+  AccountDataExportResponse,
   CatalogListResponse,
   CatalogVehicleSummary,
   CoverageTier,
+  FavoriteVehicleItem,
+  FavoritesListResponse,
 } from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
+import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,6 +43,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/components/ui/cn';
 import { BrandLogo } from './brand-logo';
@@ -50,11 +60,38 @@ const COVERAGE_BADGE_META: Record<
   fipe_only: { label: 'FIPE', variant: 'outline', icon: Tag },
 };
 
+const ROLE_LABELS: Record<'user' | 'curator' | 'admin', string> = {
+  user: 'Conta pessoal',
+  curator: 'Curador',
+  admin: 'Administrador',
+};
+
 function formatVehicleYearTag(item: CatalogVehicleSummary): string {
   if (item.isZeroKm) {
     return item.modelYear ? `0 km · ${item.modelYear}` : '0 km';
   }
   return item.modelYear ? String(item.modelYear) : '';
+}
+
+function getUserInitials(name: string | null, email: string): string {
+  const source = (name ?? '').trim();
+  if (source.length > 0) {
+    const parts = source.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]?.[0] ?? ''}${parts[parts.length - 1]?.[0] ?? ''}`.toUpperCase();
+    }
+    return source.slice(0, 2).toUpperCase();
+  }
+  return email.trim().slice(0, 1).toUpperCase() || 'U';
+}
+
+function getDisplayName(name: string | null, email: string): string {
+  const trimmed = (name ?? '').trim();
+  if (trimmed.length > 0) {
+    return trimmed.split(/\s+/)[0] ?? trimmed;
+  }
+  const localPart = email.split('@')[0] ?? email;
+  return localPart.length > 16 ? `${localPart.slice(0, 14)}…` : localPart;
 }
 
 interface GlobalSearchState {
@@ -66,11 +103,23 @@ interface GlobalSearchState {
   requestId?: string;
 }
 
+interface FavoritesPanelState {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  items: FavoriteVehicleItem[];
+  errorMessage: string | null;
+}
+
 const INITIAL_SEARCH_STATE: GlobalSearchState = {
   status: 'idle',
   items: [],
   totalMatched: 0,
   databaseState: 'ready',
+  errorMessage: null,
+};
+
+const INITIAL_FAVORITES_STATE: FavoritesPanelState = {
+  status: 'idle',
+  items: [],
   errorMessage: null,
 };
 
@@ -80,11 +129,25 @@ export interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() ?? '/';
+  const { user, authenticated, openAuthDialog, signOut, refreshSession, clearLocalAccountCache } =
+    useAuth();
+  const { notify } = useToast();
+
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchRetryTick, setSearchRetryTick] = useState(0);
   const [catalogSearch, setCatalogSearch] = useState<GlobalSearchState>(INITIAL_SEARCH_STATE);
   const [accountModal, setAccountModal] = useState<AccountModalTab>(null);
+
+  const [favoritesState, setFavoritesState] = useState<FavoritesPanelState>(INITIAL_FAVORITES_STATE);
+  const [favoritesReloadTick, setFavoritesReloadTick] = useState(0);
+  const [removingFavoriteId, setRemovingFavoriteId] = useState<string | null>(null);
+
+  const [exportingData, setExportingData] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [accountActionError, setAccountActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -153,6 +216,49 @@ export function AppShell({ children }: AppShellProps) {
     };
   }, [shouldQueryCatalog, trimmedQuery, searchRetryTick]);
 
+  // Fetch synced favorites ONLY when authenticated and the Favorites tab is open
+  useEffect(() => {
+    if (!authenticated || accountModal !== 'favorites') {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadFavorites() {
+      setFavoritesState((prev) => ({ ...prev, status: 'loading', errorMessage: null }));
+      try {
+        const response = await fetch('/api/v1/me/favorites', {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        const json = (await response.json().catch(() => null)) as FavoritesListResponse | null;
+        if (!response.ok || !json?.data) {
+          throw new Error('Não foi possível carregar seus favoritos agora.');
+        }
+        if (controller.signal.aborted) return;
+        setFavoritesState({
+          status: 'success',
+          items: json.data.items,
+          errorMessage: null,
+        });
+      } catch (err: unknown) {
+        if (controller.signal.aborted) return;
+        setFavoritesState({
+          status: 'error',
+          items: [],
+          errorMessage:
+            err instanceof Error ? err.message : 'Não foi possível carregar seus favoritos agora.',
+        });
+      }
+    }
+
+    void loadFavorites();
+
+    return () => controller.abort();
+  }, [authenticated, accountModal, favoritesReloadTick]);
+
   const filteredAreas = useMemo(() => {
     const normalized = trimmedQuery
       .toLowerCase()
@@ -177,6 +283,124 @@ export function AppShell({ children }: AppShellProps) {
       setCatalogSearch(INITIAL_SEARCH_STATE);
     }
   }
+
+  function handleAccountModalOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setAccountModal(null);
+      setDeleteConfirmText('');
+      setAccountActionError(null);
+    }
+  }
+
+  async function handleRemoveFavorite(versionId: string) {
+    setRemovingFavoriteId(versionId);
+    setAccountActionError(null);
+    try {
+      await mutateApiJson(`/api/v1/me/favorites/${encodeURIComponent(versionId)}`, {
+        method: 'DELETE',
+      });
+      setFavoritesState((prev) => ({
+        ...prev,
+        items: prev.items.filter((item) => item.versionId !== versionId),
+      }));
+      notify({
+        title: 'Favorito removido',
+        tone: 'neutral',
+      });
+    } catch (err: unknown) {
+      setAccountActionError(
+        err instanceof Error ? err.message : 'Não foi possível remover este favorito.',
+      );
+    } finally {
+      setRemovingFavoriteId(null);
+    }
+  }
+
+  async function handleExportAccountData() {
+    setExportingData(true);
+    setAccountActionError(null);
+    try {
+      const response = await fetch('/api/v1/me/export', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        throw new Error(`Falha ao exportar dados pessoais (HTTP ${response.status}).`);
+      }
+      const payload = (await response.json()) as AccountDataExportResponse;
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `rpm-meus-dados-${dateStamp}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+
+      notify({
+        title: 'Exportação JSON concluída',
+        description: 'Arquivo com seus dados pessoais, favoritos e garagem baixado.',
+        tone: 'success',
+      });
+    } catch (err: unknown) {
+      setAccountActionError(
+        err instanceof Error ? err.message : 'Não foi possível exportar seus dados agora.',
+      );
+    } finally {
+      setExportingData(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (deleteConfirmText.trim() !== 'EXCLUIR') {
+      setAccountActionError('Digite EXCLUIR em maiúsculas para confirmar a exclusão.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    setAccountActionError(null);
+    try {
+      await mutateApiJson<{ data: { deleted: true } }>('/api/v1/me', {
+        method: 'DELETE',
+        body: { confirm: 'EXCLUIR' },
+      });
+      setDeleteConfirmText('');
+      setFavoritesState(INITIAL_FAVORITES_STATE);
+      clearLocalAccountCache();
+      setAccountModal(null);
+      await refreshSession();
+      notify({
+        title: 'Conta excluída permanentemente',
+        description: 'Seus registros pessoais, favoritos e garagem foram removidos.',
+        tone: 'neutral',
+      });
+    } catch (err: unknown) {
+      setAccountActionError(
+        err instanceof Error ? err.message : 'Não foi possível excluir sua conta agora.',
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    setAccountActionError(null);
+    try {
+      await signOut();
+      setAccountModal(null);
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  const displayName = user ? getDisplayName(user.name, user.email) : 'Visitante';
+  const userInitials = user ? getUserInitials(user.name, user.email) : null;
 
   return (
     <div className="min-h-dvh bg-[#090A0C] text-[#F2F1F0] md:grid md:grid-cols-[72px_minmax(0,1fr)] lg:grid-cols-[224px_minmax(0,1fr)]">
@@ -281,7 +505,7 @@ export function AppShell({ children }: AppShellProps) {
 
         <div className="hidden md:block md:flex-1" />
 
-        {/* Secondary navigation (desktop & tablet; accessed via top visitor button on mobile) */}
+        {/* Secondary navigation (desktop & tablet; accessed via top profile button on mobile) */}
         <nav
           aria-label="Navegação secundária"
           className="hidden md:flex md:flex-col md:gap-1"
@@ -353,7 +577,7 @@ export function AppShell({ children }: AppShellProps) {
             </kbd>
           </button>
 
-          {/* Right status & honest visitor control */}
+          {/* Right status & honest visitor/authenticated account control */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <Badge
               variant="outline"
@@ -362,17 +586,33 @@ export function AppShell({ children }: AppShellProps) {
               BRASIL · PT-BR
             </Badge>
 
-            <button
-              type="button"
-              onClick={() => setAccountModal('visitor')}
-              aria-label="Visitante — opções de sessão e configurações"
-              className="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.12] bg-[#16191F] pl-2 pr-3 text-xs font-medium text-[#F2F1F0] transition-colors duration-[170ms] hover:border-[#DC7387]/45 hover:bg-[#1E222A] cursor-pointer"
-            >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#24191D] text-[#DC7387]">
-                <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
-              <span className="hidden xs:inline sm:inline">Visitante</span>
-            </button>
+            {authenticated && user ? (
+              <button
+                type="button"
+                onClick={() => setAccountModal('visitor')}
+                aria-label={`Conta de ${user.name ?? user.email} — favoritos, configurações e sessão`}
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-[#D45368]/35 bg-[#1B1418] pl-1.5 pr-3 text-xs font-medium text-[#F2F1F0] transition-colors duration-[170ms] hover:border-[#DC7387]/65 hover:bg-[#24191F] cursor-pointer"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#8C1025] font-mono text-[10px] font-semibold text-[#F2F1F0]">
+                  {userInitials}
+                </span>
+                <span className="hidden xs:inline sm:inline max-w-[120px] truncate">
+                  {displayName}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAccountModal('visitor')}
+                aria-label="Visitante — opções de sessão e configurações"
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.12] bg-[#16191F] pl-2 pr-3 text-xs font-medium text-[#F2F1F0] transition-colors duration-[170ms] hover:border-[#DC7387]/45 hover:bg-[#1E222A] cursor-pointer"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#24191D] text-[#DC7387]">
+                  <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <span className="hidden xs:inline sm:inline">Visitante</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -629,69 +869,350 @@ export function AppShell({ children }: AppShellProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Visitor / Favorites / Settings Honest Dialog */}
-      <Dialog
-        open={accountModal !== null}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) setAccountModal(null);
-        }}
-      >
-        <DialogContent>
+      {/* Account / Visitor / Favorites / Settings (LGPD) Dialog */}
+      <Dialog open={accountModal !== null} onOpenChange={handleAccountModalOpenChange}>
+        <DialogContent className="max-w-lg max-h-[88dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {accountModal === 'favorites'
                 ? 'Favoritos'
                 : accountModal === 'settings'
-                  ? 'Configurações da sessão'
-                  : 'Modo visitante'}
+                  ? authenticated
+                    ? 'Configurações da conta'
+                    : 'Configurações da sessão'
+                  : authenticated
+                    ? 'Minha conta'
+                    : 'Modo visitante'}
             </DialogTitle>
             <DialogDescription>
               {accountModal === 'favorites'
-                ? 'Você está navegando como visitante sem conta autenticada.'
+                ? authenticated
+                  ? 'Versões salvas na sua conta pessoal para consulta rápida e acompanhamento FIPE.'
+                  : 'Você está navegando como visitante sem conta autenticada.'
                 : accountModal === 'settings'
-                  ? 'Preferências sincronizadas por conta são opcionais e ainda não estão habilitadas.'
-                  : 'Consulta pública aberta sem login: catálogo, comparador, mercado FIPE e simuladores operam sem cadastro.'}
+                  ? authenticated
+                    ? 'Controle de privacidade, portabilidade LGPD em JSON e exclusão permanente da conta.'
+                    : 'Entre ou crie uma conta opcional para sincronizar favoritos e gerenciar sua garagem.'
+                  : authenticated
+                    ? 'Sessão privada ativa com isolamento estrito dos seus favoritos e veículos.'
+                    : 'Consulta pública aberta sem login: catálogo, comparador, mercado FIPE e simuladores operam sem cadastro.'}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="mt-4 space-y-3">
-            <div className="rounded-[12px] border border-white/[0.08] bg-[#111316] p-3.5 text-xs text-[#A5A9B1] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[#F2F1F0] font-medium">Estado de autenticação</span>
-                <Badge variant="outline">Visitante</Badge>
+          <div className="mt-4 space-y-4">
+            {accountActionError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[11px] border border-[#F27482]/35 bg-[#1B1215] px-3 py-2.5 text-xs text-[#F9C6CE]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]" aria-hidden="true" />
+                <span>{accountActionError}</span>
               </div>
-              <p className="leading-relaxed">
-                Nenhum dado pessoal, favorito ou veículo está associado a esta sessão. O RPM não
-                solicita placa, Renavam ou CPF para o uso do catálogo, comparador ou simuladores.
-              </p>
-            </div>
+            ) : null}
 
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button
-                variant={accountModal === 'favorites' ? 'primary' : 'ghost'}
-                size="sm"
-                onClick={() => setAccountModal('favorites')}
-              >
-                <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                Favoritos
-              </Button>
-              <Button
-                variant={accountModal === 'settings' ? 'primary' : 'ghost'}
-                size="sm"
-                onClick={() => setAccountModal('settings')}
-              >
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-                Configurações
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="ml-auto"
-                onClick={() => setAccountModal(null)}
-              >
-                Entendi
-              </Button>
-            </div>
+            {/* Unauthenticated Visitor Panel */}
+            {!authenticated || !user ? (
+              <>
+                <div className="rounded-[12px] border border-white/[0.08] bg-[#111316] p-3.5 text-xs text-[#A5A9B1] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#F2F1F0] font-medium">Estado de autenticação</span>
+                    <Badge variant="outline">Visitante</Badge>
+                  </div>
+                  <p className="leading-relaxed">
+                    Nenhum dado pessoal, favorito ou veículo está associado a esta sessão. O RPM não
+                    solicita placa, Renavam ou CPF para o uso do catálogo, comparador ou simuladores.
+                  </p>
+                  <div className="pt-1">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setAccountModal(null);
+                        openAuthDialog('login');
+                      }}
+                    >
+                      <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                      Entrar ou criar conta
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button
+                    variant={accountModal === 'favorites' ? 'primary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setAccountModal('favorites')}
+                  >
+                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                    Favoritos
+                  </Button>
+                  <Button
+                    variant={accountModal === 'settings' ? 'primary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setAccountModal('settings')}
+                  >
+                    <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                    Configurações
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="ml-auto"
+                    onClick={() => setAccountModal(null)}
+                  >
+                    Entendi
+                  </Button>
+                </div>
+              </>
+            ) : (
+              /* Authenticated Account / Favorites / LGPD Settings Panel */
+              <>
+                {/* Tab Switcher inside Authenticated Modal */}
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.08] pb-3">
+                  <Button
+                    variant={accountModal === 'visitor' ? 'primary' : 'ghost'}
+                    size="sm"
+                    onClick={() => {
+                      setAccountActionError(null);
+                      setAccountModal('visitor');
+                    }}
+                  >
+                    <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    Conta
+                  </Button>
+                  <Button
+                    variant={accountModal === 'favorites' ? 'primary' : 'ghost'}
+                    size="sm"
+                    onClick={() => {
+                      setAccountActionError(null);
+                      setAccountModal('favorites');
+                    }}
+                  >
+                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                    Favoritos
+                  </Button>
+                  <Button
+                    variant={accountModal === 'settings' ? 'primary' : 'ghost'}
+                    size="sm"
+                    onClick={() => {
+                      setAccountActionError(null);
+                      setAccountModal('settings');
+                    }}
+                  >
+                    <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                    Configurações
+                  </Button>
+                </div>
+
+                {/* Tab: Account Profile */}
+                {accountModal === 'visitor' ? (
+                  <div className="space-y-3">
+                    <div className="rounded-[12px] border border-white/[0.08] bg-[#111316] p-4 space-y-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8C1025] font-mono text-sm font-semibold text-[#F2F1F0]">
+                          {userInitials}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-[#F2F1F0]">
+                            {user.name ?? displayName}
+                          </p>
+                          <p className="truncate text-xs text-[#A5A9B1]">{user.email}</p>
+                        </div>
+                        <Badge variant="verified">{ROLE_LABELS[user.role]}</Badge>
+                      </div>
+
+                      <div className="flex items-center gap-2 border-t border-white/[0.07] pt-3 text-[11px] text-[#A5A9B1]">
+                        <ShieldCheck
+                          className="h-3.5 w-3.5 shrink-0 text-[#4ADE80]"
+                          aria-hidden="true"
+                        />
+                        <span>Dados isolados na sua conta · Sem placa, Renavam ou CPF.</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href="/garagem"
+                        onClick={() => setAccountModal(null)}
+                        className="inline-flex"
+                      >
+                        <Button variant="primary" size="sm">
+                          <CarFront className="h-3.5 w-3.5" aria-hidden="true" />
+                          Ir para Minha garagem
+                        </Button>
+                      </Link>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={signingOut}
+                        onClick={() => void handleSignOut()}
+                        className="ml-auto"
+                      >
+                        <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                        Sair
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Tab: Synced Favorites */}
+                {accountModal === 'favorites' ? (
+                  <div className="space-y-3">
+                    {favoritesState.status === 'loading' ? (
+                      <div role="status" aria-label="Carregando favoritos" className="space-y-2">
+                        <Skeleton className="h-14 w-full rounded-[11px]" />
+                        <Skeleton className="h-14 w-full rounded-[11px]" />
+                      </div>
+                    ) : favoritesState.status === 'error' ? (
+                      <div
+                        role="alert"
+                        className="rounded-[12px] border border-[#F27482]/35 bg-[#1B1215] p-3.5 space-y-2 text-xs text-[#F9C6CE]"
+                      >
+                        <p>{favoritesState.errorMessage}</p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setFavoritesReloadTick((t) => t + 1)}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Tentar novamente
+                        </Button>
+                      </div>
+                    ) : favoritesState.items.length === 0 ? (
+                      <div className="rounded-[12px] border border-dashed border-white/[0.12] bg-[#0D0F13] p-5 text-center space-y-2.5">
+                        <p className="text-xs font-medium text-[#F2F1F0]">
+                          Nenhum veículo favoritado ainda
+                        </p>
+                        <p className="text-[11px] text-[#A5A9B1]">
+                          Explore fichas técnicas reais e salve suas versões preferidas para acesso
+                          rápido.
+                        </p>
+                        <Link
+                          href="/explorar"
+                          onClick={() => setAccountModal(null)}
+                          className="inline-flex"
+                        >
+                          <Button variant="secondary" size="sm">
+                            Explorar catálogo
+                          </Button>
+                        </Link>
+                      </div>
+                    ) : (
+                      <ul className="space-y-2 max-h-[300px] overflow-y-auto pr-1" role="list">
+                        {favoritesState.items.map((fav) => (
+                          <li
+                            key={fav.id}
+                            className="flex items-center gap-2.5 rounded-[11px] border border-white/[0.08] bg-[#111316] px-3 py-2.5"
+                          >
+                            <Link
+                              href={`/explorar/${encodeURIComponent(fav.versionId)}`}
+                              onClick={() => setAccountModal(null)}
+                              className="min-w-0 flex-1 group"
+                            >
+                              <p className="truncate text-xs font-semibold text-[#F2F1F0] group-hover:text-[#DC7387] transition-colors">
+                                {fav.vehicle.manufacturer} {fav.vehicle.model}{' '}
+                                {fav.vehicle.modelYear ? `· ${fav.vehicle.modelYear}` : ''}
+                              </p>
+                              <p className="truncate text-[11px] text-[#A5A9B1]">
+                                {fav.vehicle.versionName}
+                              </p>
+                            </Link>
+                            {fav.vehicle.latestFipePriceBrl ? (
+                              <span className="shrink-0 font-mono text-xs font-medium text-[#F2F1F0] tabular-nums">
+                                {formatBrlDisplay(fav.vehicle.latestFipePriceBrl)}
+                              </span>
+                            ) : null}
+                            <button
+                              type="button"
+                              aria-label={`Remover ${fav.vehicle.manufacturer} ${fav.vehicle.model} dos favoritos`}
+                              disabled={removingFavoriteId === fav.versionId}
+                              onClick={() => void handleRemoveFavorite(fav.versionId)}
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+
+                {/* Tab: LGPD Settings & Danger Zone */}
+                {accountModal === 'settings' ? (
+                  <div className="space-y-3.5">
+                    <div className="rounded-[12px] border border-white/[0.08] bg-[#111316] p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#F2F1F0]">
+                          Portabilidade de dados (LGPD)
+                        </span>
+                        <Badge variant="outline">JSON</Badge>
+                      </div>
+                      <p className="text-[11px] text-[#A5A9B1] leading-relaxed">
+                        Baixe uma cópia completa do seu perfil, favoritos, veículos da garagem,
+                        manutenções, abastecimentos e despesas em formato estruturado.
+                      </p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={exportingData}
+                        onClick={() => void handleExportAccountData()}
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Exportar meus dados (JSON)
+                      </Button>
+                    </div>
+
+                    <div className="rounded-[12px] border border-[#F27482]/30 bg-[#181114] p-3.5 space-y-2.5">
+                      <span className="block text-xs font-semibold text-[#FFD5DC]">
+                        Excluir minha conta
+                      </span>
+                      <p className="text-[11px] text-[#D8B4BC] leading-relaxed">
+                        Ação permanente: remove sua conta, sessões, favoritos e todo o histórico da
+                        garagem pessoal. Para confirmar, digite{' '}
+                        <strong className="font-mono text-[#F2F1F0]">EXCLUIR</strong> abaixo.
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <label htmlFor="rpm-delete-account-confirm" className="sr-only">
+                          Digite EXCLUIR para confirmar a exclusão da conta
+                        </label>
+                        <input
+                          id="rpm-delete-account-confirm"
+                          type="text"
+                          value={deleteConfirmText}
+                          onChange={(e) => setDeleteConfirmText(e.target.value)}
+                          placeholder="Digite EXCLUIR"
+                          autoComplete="off"
+                          className="h-9 flex-1 rounded-[9px] border border-[#F27482]/30 bg-[#100C0E] px-3 font-mono text-xs text-[#F2F1F0] placeholder:text-[#8E777D] focus:border-[#F27482] focus:outline-none"
+                        />
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          loading={deletingAccount}
+                          disabled={deleteConfirmText.trim() !== 'EXCLUIR'}
+                          onClick={() => void handleDeleteAccount()}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Excluir conta
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={signingOut}
+                        onClick={() => void handleSignOut()}
+                      >
+                        <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                        Sair da conta
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>

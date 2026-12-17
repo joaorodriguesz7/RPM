@@ -279,3 +279,32 @@
 - **Cotas e orçamento:** custo operacional mantido em **`R$ 0`**; armazenamento Neon Free preservado (`17,95 MB`, `1,75%` da cota de `1.024 MB`); zero novas dependências instaladas.
 - **Pendências / bloqueios não resolvidos nesta fase:** nenhum para a Fase 4; `G1` segue sob enquadramento privado/pessoal (`ADR-0003`) para publicação pública de dados FIPE.
 - **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` para `origin/main` (publicação na Vercel); **Fase 5 (Autenticação, Conta e Garagem 3D Nível 3)** reservada para a continuidade ao decorrer da semana, mediante autorização.
+
+---
+
+## Checkpoint — Fase 5 (Autenticação, Conta, Garagem Pessoal, LGPD e Ruby Studio 3D Nível 3 / Gate G8)
+
+- **Data / fase / objetivo:** 2026-12-16 / Fase 5 (autorizada pelo usuário) / Entregar autenticação pessoal opcional (E-mail/Senha `scrypt` + sessões opacas SHA-256 + Google OAuth 2.0 PKCE opcional), favoritos sincronizados, Garagem Pessoal completa com isolamento por usuário, controles LGPD (exportação JSON + exclusão permanente) e palco WebGL 2 **Ruby Studio 3D Nível 3** homologado no **Gate G8** com fallback fotográfico honesto.
+- **Branch / estado do banco:** branch `main` (aguardando autorização de `git commit` e `git push`); zero migrations destrutivas executadas no Neon Free de produção (`6c099a60`) — reutilizadas integralmente as 11 tabelas pessoais já criadas na Migration `0000`, preservando `100%` dos dados do catálogo/FIPE/fotos.
+- **Especialistas acionados:** **NEXUS** (módulos `identity` e `garage` + 19 rotas HTTP `/api/v1/auth/*` e `/api/v1/me/*` + testes IDOR/CSRF/LGPD), **AURA** (motor 3D `src/engine3d/`, `AuthProvider`, `AuthDialog`, `AppShell` com Conta/Favoritos/LGPD, `GarageStageFrame` e `GarageWorkspace`) e **SENTINEL** (gate independente inicial `BLOCKED` → correções de `F-01`–`F-08` → revalidação focada por delta **`READY`**).
+- **Dependências & Gate G8 (3D licenciado):**
+  - Pacotes MIT compatíveis com React `19.3.1`: `three@0.187.0`, `@react-three/fiber@9.8.2`, `@react-three/drei@10.7.9`, `@types/three@0.187.0` (`pnpm audit --audit-level=moderate`: **`0` vulnerabilidades**).
+  - Ativos estáticos verificados em `public/assets/3d/` (`0` bytes no PostgreSQL):
+    - `models/fiat-uno-2001-bma.glb`: **Fiat Uno 2001** (Sketchfab `cf685e42e7b54f348f6d5c145f1175dc` via `allenai/objaverse`, autor **B.M.A**, licença **CC BY 4.0**, `9.511.980` bytes / `9,07 MB`, `110.209` triângulos, `32` meshes, SHA-256 `ce107402...`, correspondência `generation_representative` estrita à 1ª geração Tipo 146 / Mille).
+    - `hdri/studio_small_09_1k.hdr`: **Poly Haven Studio Small 09 (1K)** (**CC0 1.0**, `1.615.248` bytes / `1,54 MB`, MD5/SHA-256 verificados).
+  - Documentação criada: `docs/evidence/G8-3d-homologation.md` e `docs/adr/ADR-0004-auth-personal-garage-and-g8-3d.md`.
+- **Hardening de segurança validado no Gate SENTINEL (`READY`):**
+  - `F-01` (HIGH): fail closed (`409 CONFLICT`) contra Pre-Account Takeover no `upsertGoogleUser`.
+  - `F-02` (HIGH): leitura de IP de borda/último hop de `X-Forwarded-For` (`at(-1)`), throttle por e-mail normalizado no login e `SlidingWindowRateLimiter` limitado a `maxKeys = 5.000` com eviction `O(1)`.
+  - `F-03` (MEDIUM): `assertSameOriginMutation` fail-closed (`403`) sem `Origin`/`Referer`/`X-Requested-With: RPM`, bloqueio de `Sec-Fetch-Site !== 'same-origin'`, `https:` obrigatório em produção e ignora `X-Forwarded-Host` quando `NEXT_PUBLIC_APP_URL` estiver definida.
+  - `F-04`/`F-05` (MEDIUM/LOW): rate limit (`oauth`) nos endpoints Google OAuth, limpeza oportunista de `verification_tokens` expirados e exigência de `NEXT_PUBLIC_APP_URL` em produção.
+  - `F-06`/`F-08`/`F-09d` (LOW/INFO): limpeza imediata do cache local (`['favorites']`/`['garage']`) ao excluir conta, cálculo cronológico flex reiniciando âncora na troca de combustível e validação de prefixo `/assets/3d/` em `RubyStudioCanvas`.
+- **Comandos executados e resultados reais:**
+  - `pnpm audit --audit-level=moderate`: **PASS** (`No known vulnerabilities found`).
+  - `pnpm run lint` (`eslint .`): **PASS** (`0` erros, `0` warnings).
+  - `pnpm run typecheck` (`tsc --noEmit`): **PASS** (`0` erros).
+  - `pnpm test` (`vitest run`): **PASS** (**`31/31` arquivos, `175/175` testes** — inclui `15/15` em `password-and-garage.test.ts`, `11/11` em `auth-garage-routes.test.ts`, `5/5` em `garage-workspace.test.tsx`, `5/5` em `app-shell.test.tsx` e `3/3` integração ao vivo no Neon Free `6c099a60`).
+  - `pnpm run build` (`next build` Next.js `16.5.1` Turbopack): **PASS** (`35` rotas compiladas).
+  - **Chrome Headless real (`next start` local, Gate G8):** `/` (`0` reqs 3D/GLB/HDRI em `63` reqs), `/garagem` pré-clique (`0` reqs GLB/HDRI), Desktop `1440×900` e Mobile `390×844` após clique em *Inspecionar palco 3D*: **`60 FPS`** (`16,66 ms/frame`), **`0` erros de console**, **`0` violações de CSP**, screenshots revisados visualmente.
+- **Cotas e orçamento:** custo operacional **`R$ 0`**; armazenamento Neon Free inalterado (`17,95 MB`, `1,75%`).
+- **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` para `origin/main` (publicação na Vercel); após deploy, seguir para a **Fase 6 (Hardening Final, Performance/WCAG/E2E e Release Readiness)** mediante autorização.
