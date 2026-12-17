@@ -24,6 +24,7 @@ import { GET as getGarageList, POST as postGarageVehicle } from '@/app/api/v1/me
 import { GET as getExportAccount } from '@/app/api/v1/me/export/route';
 import { DELETE as deleteAccount } from '@/app/api/v1/me/route';
 import {
+  GARAGE_ACCOUNT_QUOTAS,
   createGarageService,
   setGarageServiceForTesting,
   type FavoriteRecord,
@@ -1659,5 +1660,51 @@ describe('Phase 5 Identity, Favorites, Personal Garage & LGPD API routes', () =>
       }),
     );
     expect(validCustomHeaderLogout.status).toBe(200);
+  });
+
+  it('enforces per-account soft vehicle quota (F-07) while still allowing updates to existing vehicles', async () => {
+    const userA = await registerAndGetCookie('quotas@rpm.dev', 'Quotas User');
+    const ownerId = userA.body.data.user!.id;
+
+    // Seed up to maxVehiclesPerUser directly in the in-memory store
+    let firstVehicleId = '';
+    for (let i = 0; i < GARAGE_ACCOUNT_QUOTAS.maxVehiclesPerUser; i++) {
+      const created = await store.createVehicle(ownerId, {
+        nickname: `Carro ${i + 1}`,
+        versionId: null,
+        fipeCode: null,
+        modelYear: 2024,
+        purchaseDate: null,
+        purchasePriceCents: null,
+        currentOdometerKm: null,
+        notes: null,
+      });
+      if (i === 0) firstVehicleId = created.id;
+    }
+
+    // Attempting to add the 51st vehicle MUST be rejected with 409 CONFLICT
+    const overQuotaRes = await postGarageVehicle(
+      makeJsonRequest(
+        '/api/v1/me/garage',
+        'POST',
+        { nickname: 'Carro 51' },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(overQuotaRes.status).toBe(409);
+    const overQuotaBody = (await overQuotaRes.json()) as ApiErrorEnvelope;
+    expect(overQuotaBody.error.code).toBe('CONFLICT');
+
+    // Updating an existing vehicle when at quota MUST still succeed
+    const patchRes = await patchGarageVehicle(
+      makeJsonRequest(
+        `/api/v1/me/garage/${firstVehicleId}`,
+        'PATCH',
+        { nickname: 'Carro 1 Atualizado' },
+        { cookie: userA.cookie },
+      ),
+      { params: Promise.resolve({ id: firstVehicleId }) },
+    );
+    expect(patchRes.status).toBe(200);
   });
 });

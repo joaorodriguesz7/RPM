@@ -7,7 +7,18 @@ export const metadata: Metadata = {
   title: 'Minha garagem',
 };
 
-export default function GaragemPage() {
+export default async function GaragemPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ auth_error?: string | string[] }>;
+}) {
+  const resolved = await searchParams;
+  const rawAuthError = Array.isArray(resolved?.auth_error)
+    ? resolved.auth_error[0]
+    : resolved?.auth_error;
+  const initialAuthError =
+    rawAuthError === 'oauth_cancelled' ? 'oauth_cancelled' : undefined;
+
   return (
     <PageReveal>
       <PageHeader
@@ -17,7 +28,7 @@ export default function GaragemPage() {
         statusLabel="Ruby Studio · Garagem pessoal"
         statusVariant="verified"
       />
-      <GarageWorkspace />
+      <GarageWorkspace initialAuthError={initialAuthError} />
     </PageReveal>
   );
 }

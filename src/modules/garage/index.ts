@@ -49,6 +49,7 @@ export {
 export { DrizzleGarageRepository } from './infrastructure/drizzle-garage-repository';
 
 export {
+  GARAGE_ACCOUNT_QUOTAS,
   GarageService,
   LGPD_EXPORT_PRIVACY_NOTICE,
   createGarageService,

@@ -308,3 +308,30 @@
   - **Chrome Headless real (`next start` local, Gate G8):** `/` (`0` reqs 3D/GLB/HDRI em `63` reqs), `/garagem` pré-clique (`0` reqs GLB/HDRI), Desktop `1440×900` e Mobile `390×844` após clique em *Inspecionar palco 3D*: **`60 FPS`** (`16,66 ms/frame`), **`0` erros de console**, **`0` violações de CSP**, screenshots revisados visualmente.
 - **Cotas e orçamento:** custo operacional **`R$ 0`**; armazenamento Neon Free inalterado (`17,95 MB`, `1,75%`).
 - **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` para `origin/main` (publicação na Vercel); após deploy, seguir para a **Fase 6 (Hardening Final, Performance/WCAG/E2E e Release Readiness)** mediante autorização.
+
+---
+
+## Checkpoint — Fase 6 (Hardening Final, Validação E2E/WCAG/Web Vitals e Release Readiness v1)
+
+- **Data / fase / objetivo:** 2026-12-16 / Fase 6 (autorizada pelo usuário — encerramento do roadmap v1) / Fechar todos os itens residuais do gate da Fase 5 (`F-07`, `F-09c`, `F-09d`), otimizar cache imutável FinOps para ativos 3D, blindar indexação pública sob `ADR-0003`, executar auditoria ponta a ponta real (E2E, WCAG 2.2 AA e Core Web Vitals) em Desktop/Mobile + produção Vercel, e aprovar os gates independentes **SENTINEL** e **ORBIT** para **Release Readiness**.
+- **Especialistas acionados:** **SENTINEL** (Gate Final de Segurança e Privacidade — veredito **`READY`**, `0` críticos, `0` altos, `0` médios, `0` baixos) e **ORBIT** (Auditoria Operacional, FinOps `R$ 0`, CI/CD e Runbook de Rollback em `docs/RELEASE-READINESS.md` — veredito **`READY` para uso privado/pessoal sob Gate G1**).
+- **Arquivos criados/alterados e justificativa:**
+  - `src/infrastructure/db/env.ts` (`F-09c`): `sanitizeErrorMessage` estendida para mascarar também `Bearer\s+\S+`, `scrypt\$[^\s"'`]+`, `code_verifier=` e `refresh_token=`.
+  - `src/modules/garage/application/garage-service.ts`, `src/modules/garage/index.ts` (`F-07`): soft quotas por conta (`GARAGE_ACCOUNT_QUOTAS`: `50` veículos, `500` favoritos, `5.000` lançamentos por coleção/veículo, HTTP `409 CONFLICT` na criação preservando re-favorito idempotente e `PATCH` no limite).
+  - `next.config.ts` e `src/app/robots.ts`: `Cache-Control: public, max-age=31536000, immutable` estritamente em `/assets/3d/(models|hdri)/:path*` (FinOps + `docs/05-GARAGEM-3D.md`) e bloqueio duplo de indexação (`Disallow: /` + `X-Robots-Tag: noindex, nofollow`) em conformidade com o `ADR-0003` (Gate G1).
+  - `src/app/garagem/page.tsx` e `src/components/domain/garage-workspace.tsx` (`F-09d`): feedback acessível e dispensável para `?auth_error=oauth_cancelled` com allowlist exata (zero reflexão de query string).
+  - `.github/workflows/ci.yml`: permissão explícita de privilégio mínimo (`permissions: contents: read`).
+  - `tests/domain/password-and-garage.test.ts` e `tests/api/auth-garage-routes.test.ts`: testes de regressão para mascaramento `F-09c` e quotas `F-07`.
+  - `docs/RELEASE-READINESS.md`: checklist completo de release, matriz de variáveis de ambiente (Local/Preview/Produção), FinOps (`Vercel Hobby + Neon Free`, `R$ 0`), smoke tests pós-deploy e runbooks de incidentes/rollback.
+- **Comandos executados e evidências reais:**
+  - `pnpm audit --audit-level=moderate`: **PASS** (`0` vulnerabilidades).
+  - `pnpm run lint` (`eslint .`): **PASS** (`0` erros, `0` warnings).
+  - `pnpm run typecheck` (`tsc --noEmit`): **PASS** (`0` erros).
+  - `pnpm test` (`vitest run`): **PASS** (**`31/31` arquivos, `177/177` testes**, incluindo `3/3` integração ao vivo no Neon Free `6c099a60`).
+  - `pnpm run build` (`Next.js 16.5.1` Turbopack): **PASS** (`36` rotas, incluindo `/robots.txt`).
+  - **Auditoria Chrome Headless real (build local Desktop `1440×900` + Mobile `390×844` e produção Vercel `https://rpm-sigma-lime.vercel.app/`):**
+    - Todas as 7 rotas core (`/`, `/explorar`, `/explorar/[id]`, `/comparar`, `/mercado`, `/simuladores`, `/garagem`): **`0` erros estruturais WCAG 2.2 AA**, **`0 px` overflow horizontal**, **`0` erros de console/CSP**, **`0` requisições 3D fora de `/garagem`**, **LCP `64–2.056 ms`** (abaixo da meta `<= 2.500 ms`), cabeçalhos confirmados (`robots.txt` `200`, `X-Robots-Tag: noindex, nofollow`, `immutable` em `.glb`/`.hdr`).
+    - **Nuance CLS registrada com transparência:** CLS `0,0000–0,052` na maioria das rotas; hidratação assíncrona em `/comparar?v=...` (`0,39`), `/simuladores?v=...` (`0,16`) e `/` em prod (`0,89`) documentada em `docs/RELEASE-READINESS.md` como melhoria pós-v1.
+- **Cotas e orçamento:** custo operacional **`R$ 0`**; armazenamento Neon Free inalterado (`17,95 MB` / `1,75%` de `1.024 MB`, `750,05 MB` abaixo do teto seguro de `768 MB`).
+- **Ação operacional recomendada na Vercel:** confirmar `NEXT_PUBLIC_APP_URL=https://rpm-sigma-lime.vercel.app` no escopo `Production` e manter **Deployment Protection** ativo enquanto o Gate G1 permanecer em uso pessoal/privado.
+- **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` da **Fase 6** para `origin/main` (fechamento oficial do release v1 na Vercel).

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sanitizeErrorMessage } from '@/infrastructure/db/env';
 import { resolveHomologated3dAsset } from '@/engine3d/asset-manifest';
 import {
   AddFavoriteBodySchema,
@@ -492,5 +493,20 @@ describe('Strict zero-PII & anti-mass-assignment Zod schemas', () => {
       modelYear: 2025,
     });
     expect(corolla).toBeNull();
+  });
+
+  it('masks Bearer tokens, scrypt PHC hashes, and OAuth code_verifier in sanitizeErrorMessage (F-09c)', () => {
+    const raw = new Error(
+      'Auth failed Bearer eyJhbGciOi.secret.sig with hash scrypt$16384$8$1$aabbcc$ddeeff and code_verifier=pkceSecret999&refresh_token=tok123',
+    );
+    const sanitized = sanitizeErrorMessage(raw);
+    expect(sanitized).toContain('Bearer ***');
+    expect(sanitized).toContain('scrypt$***');
+    expect(sanitized).toContain('code_verifier=***');
+    expect(sanitized).toContain('refresh_token=***');
+    expect(sanitized).not.toContain('eyJhbGciOi');
+    expect(sanitized).not.toContain('aabbcc');
+    expect(sanitized).not.toContain('pkceSecret999');
+    expect(sanitized).not.toContain('tok123');
   });
 });

@@ -99,7 +99,12 @@ export function sanitizeErrorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   return raw
     .replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, (match) => redactDatabaseUrl(match))
-    .replace(/(password|pass|secret|token|auth|access_token|apikey|api_key)=([^&\s]+)/gi, '$1=***');
+    .replace(/\bBearer\s+\S+/gi, 'Bearer ***')
+    .replace(/scrypt\$[^\s"'`]+/gi, 'scrypt$***')
+    .replace(
+      /(password|pass|secret|token|auth|access_token|refresh_token|code_verifier|apikey|api_key)=([^&\s]+)/gi,
+      '$1=***',
+    );
 }
 
 /**

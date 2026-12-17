@@ -220,7 +220,11 @@ const VISITOR_TABS: readonly {
   },
 ];
 
-export function GarageWorkspace() {
+export interface GarageWorkspaceProps {
+  initialAuthError?: 'oauth_cancelled';
+}
+
+export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {}) {
   const { authenticated, isLoading: authLoading, openAuthDialog } = useAuth();
   const queryClient = useQueryClient();
   const { notify } = useToast();
@@ -228,6 +232,7 @@ export function GarageWorkspace() {
   const [activeTab, setActiveTab] = useState<GarageTabKey>('resumo');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [demo3dActive, setDemo3dActive] = useState(false);
+  const [authBannerDismissed, setAuthBannerDismissed] = useState(false);
 
   // Add Vehicle Dialog state
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -721,6 +726,24 @@ export function GarageWorkspace() {
 
     return (
       <div className="space-y-5">
+        {initialAuthError === 'oauth_cancelled' && !authBannerDismissed ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#F59E0B]/35 bg-[#201A10] px-4 py-3 text-xs text-[#FDE68A]"
+          >
+            <span>
+              Login com Google cancelado. Você pode tentar novamente ou entrar com e-mail e senha.
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAuthBannerDismissed(true)}
+            >
+              Dispensar
+            </Button>
+          </div>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <GarageStageFrame

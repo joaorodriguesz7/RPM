@@ -47,6 +47,12 @@ import { DrizzleGarageRepository } from '../infrastructure/drizzle-garage-reposi
 export const LGPD_EXPORT_PRIVACY_NOTICE =
   'Exportação integral dos dados pessoais armazenados na sua conta RPM (perfil, favoritos e registros da garagem pessoal). O RPM não solicita nem armazena placa, Renavam ou CPF. Você pode solicitar a exclusão permanente de todos estes dados a qualquer momento via DELETE /api/v1/me.';
 
+export const GARAGE_ACCOUNT_QUOTAS = {
+  maxVehiclesPerUser: 50,
+  maxFavoritesPerUser: 500,
+  maxEntriesPerVehicleCollection: 5_000,
+} as const;
+
 export interface GarageServiceDependencies {
   repository: GarageRepository;
   isDbConfigured: () => boolean;
@@ -251,6 +257,16 @@ export class GarageService {
       );
     }
 
+    const existingFavorites = await this.repository.listFavorites(ownerId);
+    const alreadyFavorited = existingFavorites.some((f) => f.versionId === parsed.data.versionId);
+    if (!alreadyFavorited && existingFavorites.length >= GARAGE_ACCOUNT_QUOTAS.maxFavoritesPerUser) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxFavoritesPerUser} favoritos por conta atingido.`,
+        409,
+      );
+    }
+
     await this.repository.addFavorite(ownerId, parsed.data.versionId);
 
     return {
@@ -413,6 +429,15 @@ export class GarageService {
         'Dados do veículo da garagem inválidos.',
         400,
         zodIssuesToFieldErrors(parsed.error.issues, 'body'),
+      );
+    }
+
+    const existingVehicles = await this.repository.listVehicles(ownerId);
+    if (existingVehicles.length >= GARAGE_ACCOUNT_QUOTAS.maxVehiclesPerUser) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxVehiclesPerUser} veículos por conta atingido na garagem pessoal.`,
+        409,
       );
     }
 
@@ -712,6 +737,15 @@ export class GarageService {
       );
     }
 
+    const existingServices = await this.repository.listServices(ownerId, vehicle.id);
+    if (existingServices.length >= GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection} registros de manutenção por veículo atingido.`,
+        409,
+      );
+    }
+
     const input = parsed.data;
     const costCents = parseBrlDecimalToCents(input.costBrl);
     const created = await this.repository.createService(ownerId, vehicle.id, {
@@ -816,6 +850,15 @@ export class GarageService {
         'Dados de abastecimento inválidos.',
         400,
         zodIssuesToFieldErrors(parsed.error.issues, 'body'),
+      );
+    }
+
+    const existingRefuels = await this.repository.listRefuels(ownerId, vehicle.id);
+    if (existingRefuels.length >= GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection} registros de abastecimento por veículo atingido.`,
+        409,
       );
     }
 
@@ -932,6 +975,15 @@ export class GarageService {
       );
     }
 
+    const existingExpenses = await this.repository.listExpenses(ownerId, vehicle.id);
+    if (existingExpenses.length >= GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection} registros de despesa por veículo atingido.`,
+        409,
+      );
+    }
+
     const input = parsed.data;
     const amountCents = parseBrlDecimalToCents(input.amountBrl);
     const created = await this.repository.createExpense(ownerId, vehicle.id, {
@@ -1022,6 +1074,15 @@ export class GarageService {
         'Dados de leitura de hodômetro inválidos.',
         400,
         zodIssuesToFieldErrors(parsed.error.issues, 'body'),
+      );
+    }
+
+    const existingOdometer = await this.repository.listOdometer(ownerId, vehicle.id);
+    if (existingOdometer.length >= GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxEntriesPerVehicleCollection} leituras de odômetro por veículo atingido.`,
+        409,
       );
     }
 
