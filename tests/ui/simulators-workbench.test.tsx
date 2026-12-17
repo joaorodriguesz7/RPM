@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CatalogListResponse, VehicleDetailResponse } from '@/shared/api-contracts';
+import type {
+  AuthSessionResponse,
+  CatalogListResponse,
+  SavedSimulationsListResponse,
+  VehicleDetailResponse,
+} from '@/shared/api-contracts';
 import { FINANCIAL_DISCLAIMER } from '@/shared/provenance';
+import { AuthProvider } from '@/components/providers/auth-provider';
 import { SimulatorsWorkbench } from '@/components/simulators/simulators-workbench';
+import { ToastProvider } from '@/components/ui/toast';
 
 const originalFetch = globalThis.fetch;
 
@@ -702,5 +710,264 @@ describe('SimulatorsWorkbench', () => {
     fireEvent.mouseDown(fuelTab);
     fireEvent.click(fuelTab);
     expect((await screen.findByLabelText('Consumo declarado') as HTMLInputElement).value).toBe('');
+  });
+
+  it('hydrates synchronously from SSR initialVehicleDetail with zero client fetch and pre-filled FIPE/PBEV inputs', () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    const ssrDetail: VehicleDetailResponse['data'] = {
+      vehicle: {
+        id: 'veh-corolla-2025',
+        canonicalKey: 'toyota:corolla:xei:2025:flex',
+        manufacturer: 'Toyota',
+        manufacturerSlug: 'toyota',
+        model: 'Corolla',
+        versionName: 'XEi 2.0 Direct Shift',
+        modelYear: 2025,
+        isZeroKm: false,
+        bodyType: 'Sedan',
+        fuelType: 'Flex',
+        fipeCode: '002111-3',
+        latestFipePriceBrl: '154200.00',
+        latestFipeReferenceMonth: '2026-12',
+        fipeStatus: 'verified',
+        pbevUrbanKmL: '11.6',
+        pbevHighwayKmL: '14.1',
+        pbevEnergyMjKm: '1.68',
+        pbevFuelLabel: 'Gasolina',
+        coverageTier: 'curated_complete',
+        verifiedSpecsCount: 16,
+        photoUrl: null,
+        photoAttribution: null,
+        generationCode: 'E210',
+        market: 'BR',
+        engineSummary: '2.0 16V',
+        transmissionSummary: 'CVT',
+      },
+      specs: [],
+      equipment: [],
+      consumption: [
+        {
+          fuel: 'Gasolina',
+          cycle: 'urban',
+          value: '11.6',
+          unit: 'km/l',
+          methodology: 'PBEV 2026',
+          referenceYear: 2026,
+          pbeGradeCategory: 'A',
+          pbeGradeGeneral: 'B',
+          electricRangeKm: null,
+          evidence: [],
+        },
+      ],
+      coverage: {
+        tier: 'curated_complete',
+        verifiedFields: 16,
+        unknownFields: 4,
+        totalTrackedFields: 20,
+        completenessPercent: 80,
+      },
+      provenanceSummary: [],
+    };
+
+    render(
+      <SimulatorsWorkbench
+        initialVehicleId="veh-corolla-2025"
+        initialVehicleDetail={ssrDetail}
+      />,
+    );
+
+    expect(screen.getByText(/Toyota Corolla/i)).toBeInTheDocument();
+    expect(screen.getByText('R$ 154.200,00')).toBeInTheDocument();
+    expect((screen.getByLabelText('Valor do veículo') as HTMLInputElement).value).toBe('154200.00');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('saves a calculated simulation via POST /api/v1/me/simulations and lazily fetches + deletes in Simulações salvas', async () => {
+    const sessionPayload: AuthSessionResponse = {
+      data: {
+        authenticated: true,
+        user: {
+          id: '11111111-1111-4111-8111-111111111111',
+          name: 'Ana RPM',
+          email: 'ana@rpm.local',
+          image: null,
+          role: 'user',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+        providers: { credentials: true, google: false },
+        databaseState: 'ready',
+      },
+      meta: { requestId: 'req-sim-auth', generatedAt: '2026-12-16T20:00:00.000Z' },
+    };
+
+    let savedList: SavedSimulationsListResponse['data']['items'] = [];
+    let getSavedSimsCount = 0;
+    let deletedSimId: string | null = null;
+    const savedPosts: Array<{ body: Record<string, unknown>; headers: HeadersInit | undefined }> = [];
+
+    const fetchMock = vi.fn().mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.includes('/api/v1/auth/me')) {
+        return { ok: true, status: 200, json: async () => sessionPayload };
+      }
+      if (url.includes('/api/v1/me/favorites')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { items: [], total: 0 },
+            meta: { requestId: 'req-fav', generatedAt: '2026-12-16T20:00:00.000Z' },
+          }),
+        };
+      }
+      if (url.endsWith('/api/v1/simulations/finance') && method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              meta: {
+                engine: 'FinanceEngine',
+                formulaVersion: 'finance-v1.0',
+                roundingPolicy: 'ROUND_HALF_UP_2DP',
+                disclaimer: FINANCIAL_DISCLAIMER,
+              },
+              summary: {
+                vehiclePriceBrl: '80000.00',
+                downPaymentBrl: '20000.00',
+                financedFeesBrl: '0.00',
+                financedPrincipalBrl: '60000.00',
+                system: 'price',
+                requestedTermMonths: 48,
+                effectiveInstallmentCount: 48,
+                monthlyInterestRatePercent: '1.4900',
+                effectiveAnnualRatePercent: '19.4209',
+                isCet: false,
+                firstInstallmentBrl: '1758.24',
+                lastInstallmentBrl: '1758.11',
+                totalInterestBrl: '24395.39',
+                totalFinancedPaymentBrl: '84395.39',
+                totalAcquisitionCostBrl: '104395.39',
+                sumAmortizationsBrl: '60000.00',
+                finalBalanceBrl: '0.00',
+                lastInstallmentCentAdjustmentBrl: '-0.13',
+              },
+              assumptions: ['Taxa informada pelo usuário.'],
+              calculationMemory: {
+                principalFormula: 'PV = 60000.00',
+                systemFormula: 'Price',
+                effectiveAnnualRateFormula: '19.4209%',
+                roundingSteps: [],
+              },
+              schedule: [],
+            },
+          }),
+        };
+      }
+      if (url.endsWith('/api/v1/me/simulations') && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        savedPosts.push({ body, headers: init?.headers });
+        savedList = [
+          {
+            id: 'sim-saved-1',
+            simulationType: 'finance',
+            formulaVersion: String(body.formulaVersion),
+            title: String(body.title),
+            versionId: null,
+            vehicleLabel: null,
+            assumptionsSnapshot: (body.assumptionsSnapshot as Record<string, unknown>) ?? {},
+            resultSummarySnapshot: (body.resultSummarySnapshot as Record<string, unknown>) ?? {},
+            createdAt: '2026-12-16T21:00:00.000Z',
+            updatedAt: '2026-12-16T21:00:00.000Z',
+          },
+        ];
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({
+            data: { item: savedList[0] },
+            meta: { requestId: 'req-sim-save', generatedAt: '2026-12-16T21:00:00.000Z' },
+          }),
+        };
+      }
+      if (url.endsWith('/api/v1/me/simulations') && method === 'GET') {
+        getSavedSimsCount += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { items: savedList, total: savedList.length },
+            meta: { requestId: 'req-sim-list', generatedAt: '2026-12-16T21:01:00.000Z' },
+          }),
+        };
+      }
+      if (url.endsWith('/api/v1/me/simulations/sim-saved-1') && method === 'DELETE') {
+        deletedSimId = 'sim-saved-1';
+        savedList = [];
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { deleted: true },
+            meta: { requestId: 'req-sim-del', generatedAt: '2026-12-16T21:02:00.000Z' },
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AuthProvider>
+            <SimulatorsWorkbench />
+          </AuthProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    const savedDrawerToggle = await screen.findByRole('button', { name: /Simulações salvas/i });
+    expect(savedDrawerToggle).toHaveAttribute('aria-expanded', 'false');
+    // Strictly lazy: zero GET /api/v1/me/simulations on mount
+    expect(getSavedSimsCount).toBe(0);
+
+    // Fill example, compute, and save simulation
+    fireEvent.click(screen.getByRole('button', { name: /Preencher exemplo hipotético/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Calcular cenário/i }));
+
+    const saveButton = await screen.findByRole('button', { name: /Salvar simulação/i });
+    fireEvent.click(saveButton);
+
+    await waitFor(() => {
+      expect(savedPosts).toHaveLength(1);
+    });
+    expect(savedPosts[0]?.headers).toEqual(expect.objectContaining({ 'X-Requested-With': 'RPM' }));
+    expect(savedPosts[0]?.body).toEqual(
+      expect.objectContaining({
+        simulationType: 'finance',
+        formulaVersion: 'finance-v1.0',
+        versionId: null,
+      }),
+    );
+
+    // Expand Simulações salvas drawer -> lazily fetches and displays saved simulation + delete
+    fireEvent.click(savedDrawerToggle);
+    expect(await screen.findByText('finance-v1.0')).toBeInTheDocument();
+    expect(getSavedSimsCount).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Excluir simulação salva/i }));
+    await waitFor(() => {
+      expect(deletedSimId).toBe('sim-saved-1');
+    });
   });
 });

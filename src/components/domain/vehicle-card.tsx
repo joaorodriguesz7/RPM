@@ -24,6 +24,7 @@ import { Badge, Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
+import { useAuth } from '@/components/providers/auth-provider';
 import { ProvenancePopover } from './provenance-popover';
 
 export interface VehicleCardData {
@@ -201,13 +202,14 @@ export function VehicleCard({
   detailHref,
   marketHref,
   compareHref,
-  isFavorite = false,
+  isFavorite,
   onToggleFavorite,
   onSelectDetail,
   onAddCompare,
   onShowAllModelVersions,
   className,
 }: VehicleCardProps) {
+  const { favoriteVersionIds, togglingFavoriteId, toggleFavorite } = useAuth();
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string>(vehicle.id);
 
@@ -321,6 +323,9 @@ export function VehicleCard({
 
   const activeYearKey = activeVariant ? formatVariantYearKey(activeVariant) : null;
   const hiddenModelGroups = vehicle.familyHiddenGroups ?? 0;
+  const resolvedIsFavorite =
+    isFavorite !== undefined ? isFavorite : favoriteVersionIds.has(activeId);
+  const isTogglingFavorite = togglingFavoriteId === activeId;
 
   return (
     <Card
@@ -390,30 +395,37 @@ export function VehicleCard({
           </div>
         ) : null}
 
-        {onToggleFavorite ? (
-          <button
-            type="button"
-            onClick={() => onToggleFavorite(activeId)}
-            aria-label={
-              isFavorite
-                ? `Remover ${vehicle.manufacturer} ${displayModelTitle} dos favoritos`
-                : `Adicionar ${vehicle.manufacturer} ${displayModelTitle} aos favoritos`
+        <button
+          type="button"
+          disabled={isTogglingFavorite}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (onToggleFavorite) {
+              onToggleFavorite(activeId);
+            } else {
+              void toggleFavorite(activeId);
             }
-            aria-pressed={isFavorite}
+          }}
+          aria-label={resolvedIsFavorite ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+          title={resolvedIsFavorite ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+          aria-pressed={resolvedIsFavorite}
+          className={cn(
+            'absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm cursor-pointer',
+            'transition-[background-color,border-color,color,transform,opacity] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+            'active:scale-[0.92] active:duration-[120ms] disabled:opacity-55 disabled:cursor-wait',
+            resolvedIsFavorite
+              ? 'border-[#DC7387]/65 bg-[#0D0F14]/90 text-[#DC7387] shadow-[0_4px_14px_rgba(140,16,37,0.38)]'
+              : 'border-white/[0.14] bg-[#090A0C]/78 text-[#C8CCD4] hover:border-[#DC7387]/50 hover:bg-[#14171E]/90 hover:text-[#F2F1F0]',
+          )}
+        >
+          <Heart
             className={cn(
-              'absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border cursor-pointer',
-              'transition-[background-color,border-color,transform] duration-[170ms] active:scale-[0.94]',
-              isFavorite
-                ? 'border-[#DC7387]/55 bg-[#8C1025]/85 text-[#F2F1F0]'
-                : 'border-white/[0.12] bg-[#090A0C]/75 text-[#A5A9B1] hover:text-[#F2F1F0]',
+              'h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
+              resolvedIsFavorite && 'fill-[#DC7387] text-[#DC7387] scale-[1.06]',
             )}
-          >
-            <Heart
-              className={cn('h-4 w-4', isFavorite && 'fill-current')}
-              aria-hidden="true"
-            />
-          </button>
-        ) : null}
+            aria-hidden="true"
+          />
+        </button>
       </div>
 
       {/* Canonical Identity */}

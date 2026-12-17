@@ -1,6 +1,6 @@
 {
-  "manifestVersion": "1.0.0",
-  "generatedAt": "2026-12-16T20:15:00.000Z",
+  "manifestVersion": "1.1.0",
+  "generatedAt": "2026-12-17T01:15:00.000Z",
   "studioEnvironment": {
     "id": "polyhaven-studio-small-09-1k",
     "title": "Studio Small 09 (1K HDRI)",
@@ -40,6 +40,87 @@
         "model": "uno",
         "excludedVersionKeywords": ["evo", "attracti", "way", "vivace", "sporting", "drive", "ciao", "novo uno"],
         "maxModelYear": 2013
+      }
+    },
+    {
+      "assetId": "honda-civic-eg6-rifdanzz-cc-by-4",
+      "title": "Honda Civic 5ª Geração (EG6 · 1991–1995)",
+      "modelUrl": "/assets/3d/models/honda-civic-eg6-rifdanzz.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/1991-honda-civic-eg6-f81da34570b145deb463fa091604d251",
+      "mirrorUrl": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-110/f81da34570b145deb463fa091604d251.glb",
+      "author": "rifdanzz",
+      "authorUrl": "https://sketchfab.com/rifdanzz",
+      "licenseId": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "0bf94a7d3d3f6dd574a64b15c08820735cdaf78a7213d4d747af438a886d3710",
+      "fileSizeBytes": 1677568,
+      "meshCount": 39,
+      "primitiveCount": 39,
+      "triangleCount": 21594,
+      "materialCount": 11,
+      "textureCount": 1,
+      "animationCount": 0,
+      "correspondence": "generation_representative",
+      "correspondenceNote": "Modelo 3D representativo da 5ª geração Honda Civic (plataforma EG/EJ, 1991–1995). Não utilizado para gerações posteriores (6ª–11ª geração).",
+      "eligibleFamilyLabel": "Honda Civic 5ª Geração (EG/EJ · 1991–1995)",
+      "matchingRule": {
+        "manufacturer": "honda",
+        "model": "civic",
+        "minModelYear": 1991,
+        "maxModelYear": 1995
+      }
+    },
+    {
+      "assetId": "peugeot-208-muha692-cc-by-4",
+      "title": "Peugeot 208 (2ª geração · Plataforma CMP)",
+      "modelUrl": "/assets/3d/models/peugeot-208-muha692.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/peugeot-208-low-poly-1acd0a4c70ea47888040f0c2cda3f408",
+      "mirrorUrl": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-121/1acd0a4c70ea47888040f0c2cda3f408.glb",
+      "author": "muha692",
+      "authorUrl": "https://sketchfab.com/muha692",
+      "licenseId": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "03d74d757224929528c6be9096583596b1a3b963daec7d2482d8595f33e55b3d",
+      "fileSizeBytes": 1526372,
+      "meshCount": 7,
+      "primitiveCount": 7,
+      "triangleCount": 20522,
+      "materialCount": 6,
+      "textureCount": 6,
+      "animationCount": 0,
+      "correspondence": "generation_representative",
+      "correspondenceNote": "Modelo 3D representativo da 2ª geração Peugeot 208 (plataforma CMP, 2020–2026). Não aplicado à 1ª geração (2013–2019).",
+      "eligibleFamilyLabel": "Peugeot 208 2ª Geração (CMP · 2020–2026)",
+      "matchingRule": {
+        "manufacturer": "peugeot",
+        "model": "208",
+        "minModelYear": 2020
+      }
+    },
+    {
+      "assetId": "lamborghini-gallardo-alieeen-cc-by-4",
+      "title": "Lamborghini Gallardo (1ª geração · Coupé)",
+      "modelUrl": "/assets/3d/models/lamborghini-gallardo-alieeen.glb",
+      "sourceUrl": "https://sketchfab.com/3d-models/free-lamborghini-gallardo-2004-e6a7d7e98f4c46ca841eb930184b0f09",
+      "mirrorUrl": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-071/e6a7d7e98f4c46ca841eb930184b0f09.glb",
+      "author": "ALIEEEN",
+      "authorUrl": "https://sketchfab.com/ALIEEEN",
+      "licenseId": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "8f249dffc5ffbdf03044ee22829b8fdf1a6b71bcf5160a2b4e13fba605919e57",
+      "fileSizeBytes": 6665604,
+      "meshCount": 43,
+      "primitiveCount": 43,
+      "triangleCount": 82146,
+      "materialCount": 26,
+      "textureCount": 36,
+      "animationCount": 0,
+      "correspondence": "generation_representative",
+      "correspondenceNote": "Modelo 3D representativo da família Lamborghini Gallardo (carroceria Coupé, 2004–2013).",
+      "eligibleFamilyLabel": "Lamborghini Gallardo (1ª Geração)",
+      "matchingRule": {
+        "manufacturer": "lamborghini",
+        "model": "gallardo"
       }
     }
   ]

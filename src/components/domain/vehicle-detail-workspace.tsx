@@ -14,6 +14,7 @@ import {
   FileCheck2,
   Fuel,
   Gauge,
+  Heart,
   Layers,
   LineChart,
   Scale,
@@ -32,6 +33,7 @@ import type {
 import { formatBrlDisplay } from '@/shared/money';
 import type { EquipmentStatus, Evidence, SourceTier } from '@/shared/provenance';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
+import { useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
@@ -179,6 +181,7 @@ export interface VehicleDetailWorkspaceProps {
 }
 
 export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProps) {
+  const { favoriteVersionIds, togglingFavoriteId, toggleFavorite } = useAuth();
   const [selectedOverride, setSelectedOverride] = useState<{
     baseId: string;
     selectedId: string;
@@ -371,6 +374,8 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
   }
 
   const { vehicle, specs, equipment, consumption, coverage, provenanceSummary } = detailData;
+  const isFavorited = favoriteVersionIds.has(vehicle.id);
+  const isTogglingFavorite = togglingFavoriteId === vehicle.id;
   const coverageMeta = COVERAGE_META[coverage.tier];
   const CoverageIcon = coverageMeta.icon;
   const formattedFipe = vehicle.latestFipePriceBrl
@@ -785,6 +790,27 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                   <span>Simular custos</span>
                 </Button>
               </Link>
+              <Button
+                type="button"
+                variant={isFavorited ? 'secondary' : 'outline'}
+                size="md"
+                disabled={isTogglingFavorite}
+                aria-pressed={isFavorited}
+                aria-label={isFavorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+                onClick={() => void toggleFavorite(vehicle.id)}
+                className={cn(
+                  isFavorited && 'border-[#DC7387]/55 bg-[#8C1025]/22 text-[#F5D3DA] hover:bg-[#8C1025]/32',
+                )}
+              >
+                <Heart
+                  className={cn(
+                    'h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
+                    isFavorited ? 'fill-[#DC7387] text-[#DC7387] scale-[1.06]' : 'text-[#A5A9B1]',
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{isFavorited ? 'Favoritado' : 'Favoritar'}</span>
+              </Button>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { getDb, type DatabaseClient } from '@/infrastructure/db/client';
 import {
+  comparisons,
   engines,
   favorites,
   fipeCodes,
@@ -12,6 +13,7 @@ import {
   garageServices,
   garageVehicles,
   manufacturers,
+  savedSimulations,
   transmissions,
   vehicleAssets,
   vehicleGenerations,
@@ -29,6 +31,7 @@ import type {
   GarageExpenseCategory,
   GarageOdometerSource,
   GarageQuantityUnit,
+  SavedSimulationType,
 } from '@/shared/api-contracts';
 import { DomainError } from '@/shared/errors';
 import { centsToBrl } from '@/shared/money';
@@ -36,6 +39,7 @@ import {
   ALLOWED_EXPENSE_CATEGORIES,
   ALLOWED_ODOMETER_SOURCES,
   ALLOWED_QUANTITY_UNITS,
+  ALLOWED_SAVED_SIMULATION_TYPES,
   type FavoriteRecord,
   type FipeSnapshotPrice,
   type GarageExpenseRecord,
@@ -44,6 +48,8 @@ import {
   type GarageRepository,
   type GarageServiceRecord,
   type GarageVehicleRecord,
+  type SavedComparisonRecord,
+  type SavedSimulationRecord,
 } from '../domain/garage-contracts';
 
 function formatEngineSummary(row: {
@@ -77,6 +83,19 @@ function normalizeOdometerSource(raw: string): GarageOdometerSource {
   return (ALLOWED_ODOMETER_SOURCES as readonly string[]).includes(raw)
     ? (raw as GarageOdometerSource)
     : 'manual';
+}
+
+function normalizeSavedSimulationType(raw: string): SavedSimulationType {
+  return (ALLOWED_SAVED_SIMULATION_TYPES as readonly string[]).includes(raw)
+    ? (raw as SavedSimulationType)
+    : 'finance';
+}
+
+function normalizeJsonRecord(raw: unknown): Record<string, unknown> {
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  return {};
 }
 
 function mapVehicleRow(row: typeof garageVehicles.$inferSelect): GarageVehicleRecord {
@@ -151,6 +170,35 @@ function mapOdometerRow(row: typeof garageOdometer.$inferSelect): GarageOdometer
     odometerKm: row.odometerKm,
     source: normalizeOdometerSource(row.source),
     createdAt: row.createdAt,
+  };
+}
+
+function mapSavedComparisonRow(row: typeof comparisons.$inferSelect): SavedComparisonRecord {
+  return {
+    id: row.id,
+    ownerId: row.ownerId,
+    title: row.title,
+    versionIds: [...row.versionIds],
+    onlyDifferences: row.onlyDifferences,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function mapSavedSimulationRow(
+  row: typeof savedSimulations.$inferSelect,
+): SavedSimulationRecord {
+  return {
+    id: row.id,
+    ownerId: row.ownerId,
+    simulationType: normalizeSavedSimulationType(row.simulationType),
+    formulaVersion: row.formulaVersion,
+    title: row.title,
+    versionId: row.versionId,
+    assumptionsSnapshot: normalizeJsonRecord(row.assumptionsSnapshot),
+    resultSummarySnapshot: normalizeJsonRecord(row.resultSummarySnapshot),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -854,5 +902,121 @@ export class DrizzleGarageRepository implements GarageRepository {
       throw new DomainError('INTERNAL_ERROR', 'Falha ao registrar leitura de hodômetro.', 500);
     }
     return mapOdometerRow(row);
+  }
+
+  // ==========================================================================
+  // Saved Comparisons (Owner-Scoped)
+  // ==========================================================================
+
+  async listSavedComparisons(ownerId: string): Promise<SavedComparisonRecord[]> {
+    const db = this.getDbClient();
+    const rows = await db
+      .select()
+      .from(comparisons)
+      .where(eq(comparisons.ownerId, ownerId))
+      .orderBy(desc(comparisons.createdAt));
+
+    return rows.map(mapSavedComparisonRow);
+  }
+
+  async createSavedComparison(
+    ownerId: string,
+    input: {
+      title: string | null;
+      versionIds: string[];
+      onlyDifferences: boolean;
+    },
+  ): Promise<SavedComparisonRecord> {
+    const db = this.getDbClient();
+    const inserted = await db
+      .insert(comparisons)
+      .values({
+        ownerId,
+        title: input.title,
+        versionIds: input.versionIds,
+        onlyDifferences: input.onlyDifferences,
+      })
+      .returning();
+
+    const row = inserted[0];
+    if (!row) {
+      throw new DomainError('INTERNAL_ERROR', 'Falha ao salvar comparação.', 500);
+    }
+    return mapSavedComparisonRow(row);
+  }
+
+  async deleteSavedComparison(ownerId: string, comparisonId: string): Promise<boolean> {
+    const db = this.getDbClient();
+    const deleted = await db
+      .delete(comparisons)
+      .where(and(eq(comparisons.id, comparisonId), eq(comparisons.ownerId, ownerId)))
+      .returning({ id: comparisons.id });
+    return deleted.length > 0;
+  }
+
+  // ==========================================================================
+  // Saved Simulations (Owner-Scoped)
+  // ==========================================================================
+
+  async listSavedSimulations(
+    ownerId: string,
+    simulationType?: SavedSimulationType,
+  ): Promise<SavedSimulationRecord[]> {
+    const db = this.getDbClient();
+    const whereCond = simulationType
+      ? and(
+          eq(savedSimulations.ownerId, ownerId),
+          eq(savedSimulations.simulationType, simulationType),
+        )
+      : eq(savedSimulations.ownerId, ownerId);
+
+    const rows = await db
+      .select()
+      .from(savedSimulations)
+      .where(whereCond)
+      .orderBy(desc(savedSimulations.createdAt));
+
+    return rows.map(mapSavedSimulationRow);
+  }
+
+  async createSavedSimulation(
+    ownerId: string,
+    input: {
+      simulationType: SavedSimulationType;
+      formulaVersion: string;
+      title: string | null;
+      versionId: string | null;
+      assumptionsSnapshot: Record<string, unknown>;
+      resultSummarySnapshot: Record<string, unknown>;
+    },
+  ): Promise<SavedSimulationRecord> {
+    const db = this.getDbClient();
+    const inserted = await db
+      .insert(savedSimulations)
+      .values({
+        ownerId,
+        simulationType: input.simulationType,
+        formulaVersion: input.formulaVersion,
+        title: input.title,
+        versionId: input.versionId,
+        assumptionsSnapshot: input.assumptionsSnapshot,
+        resultSummarySnapshot: input.resultSummarySnapshot,
+      })
+      .returning();
+
+    const row = inserted[0];
+    if (!row) {
+      throw new DomainError('INTERNAL_ERROR', 'Falha ao salvar simulação.', 500);
+    }
+    return mapSavedSimulationRow(row);
+  }
+
+  async deleteSavedSimulation(ownerId: string, simulationId: string): Promise<boolean> {
+    const db = this.getDbClient();
+    const deleted = await db
+      .delete(savedSimulations)
+      .where(and(eq(savedSimulations.id, simulationId), eq(savedSimulations.ownerId, ownerId)))
+      .returning({ id: savedSimulations.id });
+    return deleted.length > 0;
   }
 }

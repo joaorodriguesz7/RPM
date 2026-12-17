@@ -387,24 +387,41 @@ function FeaturedVehicleRow({ item }: { item: CatalogVehicleSummary }) {
   );
 }
 
-export function HomeWorkspace() {
+export interface HomeWorkspaceProps {
+  initialCatalog?: CatalogListResponse;
+  initialRankings?: MarketRankingsResponse;
+  initialHealth?: HealthCheckResponse;
+}
+
+export function HomeWorkspace({
+  initialCatalog,
+  initialRankings,
+  initialHealth,
+}: HomeWorkspaceProps = {}) {
   const [radarMetric, setRadarMetric] = useState<HomeRadarMetric>('top_depreciation');
   const [quickVehicle1, setQuickVehicle1] = useState<CatalogVehicleSummary | null>(null);
   const [quickVehicle2, setQuickVehicle2] = useState<CatalogVehicleSummary | null>(null);
 
   const healthQuery = useQuery<HealthCheckResponse, ApiClientError>({
     queryKey: ['home-health'],
+    initialData: initialHealth,
+    staleTime: initialHealth ? 60_000 : undefined,
     queryFn: ({ signal }) => fetchApiJson<HealthCheckResponse>('/api/v1/health', signal),
   });
 
   const featuredCatalogQuery = useQuery<CatalogListResponse, ApiClientError>({
     queryKey: ['home-featured-catalog'],
+    initialData: initialCatalog,
+    staleTime: initialCatalog ? 60_000 : undefined,
     queryFn: ({ signal }) =>
       fetchApiJson<CatalogListResponse>('/api/v1/catalog?limit=4&sort=relevance&view=curated', signal),
   });
 
+  const radarMatchesInitial = radarMetric === 'top_depreciation' && Boolean(initialRankings);
   const radarRankingsQuery = useQuery<MarketRankingsResponse, ApiClientError>({
     queryKey: ['home-market-radar', radarMetric],
+    initialData: radarMatchesInitial ? initialRankings : undefined,
+    staleTime: radarMatchesInitial ? 60_000 : undefined,
     queryFn: ({ signal }) =>
       fetchApiJson<MarketRankingsResponse>(
         `/api/v1/market/rankings?metric=${radarMetric}&period=1y&limit=5`,
@@ -496,16 +513,16 @@ export function HomeWorkspace() {
           </div>
 
           {/* Real Telemetry Strip (never conflates total catalog with enriched specs) */}
-          <div className="my-5">
+          <div className="my-5 min-h-[86px]">
             {healthQuery.isLoading && !featuredData ? (
               <div
                 className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
                 role="status"
                 aria-label="Carregando telemetria da plataforma"
               >
-                <Skeleton className="h-[76px] w-full rounded-[12px]" />
-                <Skeleton className="h-[76px] w-full rounded-[12px]" />
-                <Skeleton className="h-[76px] w-full rounded-[12px]" />
+                <Skeleton className="h-[84px] w-full rounded-[12px]" />
+                <Skeleton className="h-[84px] w-full rounded-[12px]" />
+                <Skeleton className="h-[84px] w-full rounded-[12px]" />
               </div>
             ) : healthQuery.isError && featuredCatalogQuery.isError ? (
               <ErrorState
@@ -529,7 +546,7 @@ export function HomeWorkspace() {
               />
             ) : (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="rounded-[12px] border border-white/[0.08] bg-[#0B0C10]/80 px-3.5 py-3">
+                <div className="min-h-[84px] rounded-[12px] border border-white/[0.08] bg-[#0B0C10]/80 px-3.5 py-3">
                   <div className="text-[10px] uppercase tracking-[0.12em] text-[#969AA3]">
                     Versões no catálogo
                   </div>
@@ -541,7 +558,7 @@ export function HomeWorkspace() {
                   </div>
                 </div>
 
-                <div className="rounded-[12px] border border-white/[0.08] bg-[#0B0C10]/80 px-3.5 py-3">
+                <div className="min-h-[84px] rounded-[12px] border border-white/[0.08] bg-[#0B0C10]/80 px-3.5 py-3">
                   <div className="text-[10px] uppercase tracking-[0.12em] text-[#969AA3]">
                     Com cotação FIPE
                   </div>
@@ -555,7 +572,7 @@ export function HomeWorkspace() {
                   </div>
                 </div>
 
-                <div className="rounded-[12px] border border-[#D45368]/25 bg-[#0B0C10]/80 px-3.5 py-3">
+                <div className="min-h-[84px] rounded-[12px] border border-[#D45368]/25 bg-[#0B0C10]/80 px-3.5 py-3">
                   <div className="text-[10px] uppercase tracking-[0.12em] text-[#DC7387]">
                     Ficha técnica enriquecida
                   </div>
@@ -673,7 +690,7 @@ export function HomeWorkspace() {
       {/* Blueprint Bottom Row: 1.65fr Market Radar + 1fr Featured Catalog */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.65fr_1fr]">
         {/* Market Radar — Real FIPE Rankings */}
-        <Card className="space-y-4">
+        <Card className="min-h-[420px] space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <SectionEyebrow>Mercado FIPE · 12 meses</SectionEyebrow>
@@ -726,9 +743,9 @@ export function HomeWorkspace() {
           </div>
 
           {radarRankingsQuery.isLoading ? (
-            <div className="space-y-2" role="status" aria-label="Carregando radar de mercado">
+            <div className="min-h-[312px] space-y-2" role="status" aria-label="Carregando radar de mercado">
               {Array.from({ length: 5 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-12 w-full rounded-[10px]" />
+                <Skeleton key={idx} className="h-[54px] w-full rounded-[10px]" />
               ))}
             </div>
           ) : radarRankingsQuery.isError ? (
@@ -763,7 +780,7 @@ export function HomeWorkspace() {
           ) : (
             <div className="space-y-3">
               <ul className="divide-y divide-white/[0.07]" role="list">
-                {rankingItems.map((item) => {
+                {rankingItems.slice(0, 5).map((item) => {
                   const dir = getDeltaDirection(item.percentChange);
                   const DirIcon =
                     dir === 'up' ? ArrowUpRight : dir === 'down' ? ArrowDownRight : Minus;
@@ -842,7 +859,7 @@ export function HomeWorkspace() {
         </Card>
 
         {/* Featured Real Catalog Card */}
-        <Card className="space-y-4">
+        <Card className="min-h-[420px] space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <SectionEyebrow>Versões reais</SectionEyebrow>
@@ -862,9 +879,9 @@ export function HomeWorkspace() {
           </div>
 
           {featuredCatalogQuery.isLoading ? (
-            <div className="space-y-2.5" role="status" aria-label="Carregando catálogo em destaque">
+            <div className="min-h-[340px] space-y-2.5" role="status" aria-label="Carregando catálogo em destaque">
               {Array.from({ length: 4 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-[74px] w-full rounded-[12px]" />
+                <Skeleton key={idx} className="h-[78px] w-full rounded-[12px]" />
               ))}
             </div>
           ) : featuredCatalogQuery.isError ? (
@@ -893,7 +910,7 @@ export function HomeWorkspace() {
               }
             />
           ) : (
-            <div className="space-y-2.5">
+            <div className="min-h-[340px] space-y-2.5">
               {featuredItems.slice(0, 4).map((item) => (
                 <FeaturedVehicleRow key={item.id} item={item} />
               ))}

@@ -14,20 +14,31 @@ import type {
   GarageServiceItem,
   GarageVehicleDetailResponse,
   GarageVehicleSummary,
+  SavedComparisonItem,
+  SavedComparisonsListResponse,
+  SavedSimulationItem,
+  SavedSimulationType,
+  SavedSimulationsListResponse,
 } from '@/shared/api-contracts';
 import { DomainError, type FieldError } from '@/shared/errors';
 import { centsToBrl } from '@/shared/money';
 import {
+  ALLOWED_SAVED_SIMULATION_TYPES,
   AddFavoriteBodySchema,
   CreateGarageExpenseSchema,
   CreateGarageOdometerSchema,
   CreateGarageRefuelSchema,
   CreateGarageServiceSchema,
   CreateGarageVehicleSchema,
+  CreateSavedComparisonSchema,
+  CreateSavedSimulationSchema,
+  MAX_SIMULATION_SNAPSHOT_JSON_CHARS,
   UpdateGarageVehicleSchema,
   UuidParamSchema,
   computeGarageVehicleMetrics,
   computeRefuelTotalCostCents,
+  deduplicateVersionIds,
+  getSerializedSnapshotLength,
   normalizeQuantityDecimal,
   parseBrlDecimalToCents,
   toGarageExpenseItem,
@@ -41,16 +52,20 @@ import {
   type GarageRepository,
   type GarageServiceRecord,
   type GarageVehicleRecord,
+  type SavedComparisonRecord,
+  type SavedSimulationRecord,
 } from '../domain/garage-contracts';
 import { DrizzleGarageRepository } from '../infrastructure/drizzle-garage-repository';
 
 export const LGPD_EXPORT_PRIVACY_NOTICE =
-  'Exportação integral dos dados pessoais armazenados na sua conta RPM (perfil, favoritos e registros da garagem pessoal). O RPM não solicita nem armazena placa, Renavam ou CPF. Você pode solicitar a exclusão permanente de todos estes dados a qualquer momento via DELETE /api/v1/me.';
+  'Exportação integral dos dados pessoais armazenados na sua conta RPM (perfil, favoritos, comparações salvas, simulações salvas e registros da garagem pessoal). O RPM não solicita nem armazena placa, Renavam ou CPF. Você pode solicitar a exclusão permanente de todos estes dados a qualquer momento via DELETE /api/v1/me.';
 
 export const GARAGE_ACCOUNT_QUOTAS = {
   maxVehiclesPerUser: 50,
   maxFavoritesPerUser: 500,
   maxEntriesPerVehicleCollection: 5_000,
+  maxSavedComparisonsPerUser: 100,
+  maxSavedSimulationsPerUser: 200,
 } as const;
 
 export interface GarageServiceDependencies {
@@ -80,6 +95,60 @@ function parseUuidOrThrow(raw: string, fieldName: string): string {
 
 function toIsoDateString(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+function formatSimulationVehicleLabel(vehicle: CatalogVehicleSummary | undefined | null): string | null {
+  if (!vehicle) return null;
+  const base = `${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionName}`.trim();
+  if (vehicle.modelYear !== null) {
+    return `${base} (${vehicle.modelYear})`;
+  }
+  if (vehicle.isZeroKm) {
+    return `${base} (0 km)`;
+  }
+  return base;
+}
+
+function buildSavedComparisonItem(
+  record: SavedComparisonRecord,
+  catalogMap: ReadonlyMap<string, CatalogVehicleSummary>,
+): SavedComparisonItem {
+  const vehicles: CatalogVehicleSummary[] = [];
+  for (const versionId of record.versionIds) {
+    const vehicle = catalogMap.get(versionId);
+    if (vehicle) {
+      vehicles.push(vehicle);
+    }
+  }
+
+  return {
+    id: record.id,
+    title: record.title,
+    versionIds: [...record.versionIds],
+    onlyDifferences: record.onlyDifferences,
+    vehicles,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+function buildSavedSimulationItem(
+  record: SavedSimulationRecord,
+  catalogMap: ReadonlyMap<string, CatalogVehicleSummary>,
+): SavedSimulationItem {
+  const vehicle = record.versionId ? catalogMap.get(record.versionId) : undefined;
+  return {
+    id: record.id,
+    simulationType: record.simulationType,
+    formulaVersion: record.formulaVersion,
+    title: record.title,
+    versionId: record.versionId,
+    vehicleLabel: formatSimulationVehicleLabel(vehicle),
+    assumptionsSnapshot: record.assumptionsSnapshot,
+    resultSummarySnapshot: record.resultSummarySnapshot,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  };
 }
 
 export class GarageService {
@@ -1112,6 +1181,310 @@ export class GarageService {
   }
 
   // ==========================================================================
+  // Saved Comparisons
+  // ==========================================================================
+
+  private async loadSavedComparisonItems(ownerId: string): Promise<SavedComparisonItem[]> {
+    const records = await this.repository.listSavedComparisons(ownerId);
+    if (records.length === 0) return [];
+
+    const allVersionIds = records.flatMap((record) => record.versionIds);
+    const catalogMap = await this.repository.getCatalogSummariesByVersionIds(allVersionIds);
+
+    return records.map((record) => buildSavedComparisonItem(record, catalogMap));
+  }
+
+  async listSavedComparisons(
+    ownerId: string,
+    requestId: string,
+  ): Promise<SavedComparisonsListResponse> {
+    this.assertDatabaseConfigured();
+    const items = await this.loadSavedComparisonItems(ownerId);
+
+    return {
+      data: {
+        items,
+        total: items.length,
+      },
+      meta: {
+        requestId,
+        generatedAt: this.now().toISOString(),
+      },
+    };
+  }
+
+  async createSavedComparison(
+    ownerId: string,
+    rawBody: unknown,
+    requestId: string,
+  ): Promise<{
+    data: { item: SavedComparisonItem };
+    meta: { requestId: string; generatedAt: string };
+  }> {
+    this.assertDatabaseConfigured();
+
+    const parsed = CreateSavedComparisonSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        'Dados da comparação salva inválidos.',
+        400,
+        zodIssuesToFieldErrors(parsed.error.issues, 'body'),
+      );
+    }
+
+    const uniqueVersionIds = deduplicateVersionIds(parsed.data.versionIds);
+    if (uniqueVersionIds.length < 2) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        'Informe ao menos 2 versões distintas para salvar a comparação.',
+        400,
+        [{ field: 'versionIds', message: 'Informe ao menos 2 versões distintas para salvar a comparação.' }],
+      );
+    }
+
+    const existenceChecks = await Promise.all(
+      uniqueVersionIds.map(async (versionId) => ({
+        versionId,
+        exists: await this.repository.versionExists(versionId),
+      })),
+    );
+    const missing = existenceChecks.find((check) => !check.exists);
+    if (missing) {
+      throw new DomainError(
+        'NOT_FOUND',
+        'Uma ou mais versões de veículos informadas não foram encontradas no catálogo.',
+        404,
+      );
+    }
+
+    const existingComparisons = await this.repository.listSavedComparisons(ownerId);
+    if (existingComparisons.length >= GARAGE_ACCOUNT_QUOTAS.maxSavedComparisonsPerUser) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxSavedComparisonsPerUser} comparações salvas por conta atingido.`,
+        409,
+      );
+    }
+
+    const created = await this.repository.createSavedComparison(ownerId, {
+      title: parsed.data.title ?? null,
+      versionIds: uniqueVersionIds,
+      onlyDifferences: parsed.data.onlyDifferences ?? false,
+    });
+
+    const catalogMap = await this.repository.getCatalogSummariesByVersionIds(created.versionIds);
+    const item = buildSavedComparisonItem(created, catalogMap);
+
+    return {
+      data: { item },
+      meta: {
+        requestId,
+        generatedAt: this.now().toISOString(),
+      },
+    };
+  }
+
+  async deleteSavedComparison(
+    ownerId: string,
+    rawComparisonId: string,
+    requestId: string,
+  ): Promise<{
+    data: { id: string; deleted: true };
+    meta: { requestId: string; generatedAt: string };
+  }> {
+    this.assertDatabaseConfigured();
+    const comparisonId = parseUuidOrThrow(rawComparisonId, 'id');
+
+    const deleted = await this.repository.deleteSavedComparison(ownerId, comparisonId);
+    if (!deleted) {
+      throw new DomainError('NOT_FOUND', 'Comparação salva não encontrada.', 404);
+    }
+
+    return {
+      data: { id: comparisonId, deleted: true },
+      meta: {
+        requestId,
+        generatedAt: this.now().toISOString(),
+      },
+    };
+  }
+
+  // ==========================================================================
+  // Saved Simulations
+  // ==========================================================================
+
+  private async loadSavedSimulationItems(
+    ownerId: string,
+    simulationType?: SavedSimulationType,
+  ): Promise<SavedSimulationItem[]> {
+    const records = await this.repository.listSavedSimulations(ownerId, simulationType);
+    if (records.length === 0) return [];
+
+    const versionIds = records
+      .map((record) => record.versionId)
+      .filter((id): id is string => typeof id === 'string');
+    const catalogMap = await this.repository.getCatalogSummariesByVersionIds(versionIds);
+
+    return records.map((record) => buildSavedSimulationItem(record, catalogMap));
+  }
+
+  async listSavedSimulations(
+    ownerId: string,
+    requestId: string,
+    rawSimulationType?: string,
+  ): Promise<SavedSimulationsListResponse> {
+    this.assertDatabaseConfigured();
+
+    let simulationType: SavedSimulationType | undefined;
+    if (rawSimulationType !== undefined && rawSimulationType.trim().length > 0) {
+      const trimmed = rawSimulationType.trim();
+      if (!(ALLOWED_SAVED_SIMULATION_TYPES as readonly string[]).includes(trimmed)) {
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          'Tipo de simulação inválido para filtro.',
+          400,
+          [{ field: 'type', message: 'Informe um tipo de simulação válido.' }],
+        );
+      }
+      simulationType = trimmed as SavedSimulationType;
+    }
+
+    const items = await this.loadSavedSimulationItems(ownerId, simulationType);
+
+    return {
+      data: {
+        items,
+        total: items.length,
+      },
+      meta: {
+        requestId,
+        generatedAt: this.now().toISOString(),
+      },
+    };
+  }
+
+  async createSavedSimulation(
+    ownerId: string,
+    rawBody: unknown,
+    requestId: string,
+  ): Promise<{
+    data: { item: SavedSimulationItem };
+    meta: { requestId: string; generatedAt: string };
+  }> {
+    this.assertDatabaseConfigured();
+
+    const parsed = CreateSavedSimulationSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        'Dados da simulação salva inválidos.',
+        400,
+        zodIssuesToFieldErrors(parsed.error.issues, 'body'),
+      );
+    }
+
+    const input = parsed.data;
+    const assumptionsLen = getSerializedSnapshotLength(input.assumptionsSnapshot);
+    if (assumptionsLen === null || assumptionsLen > MAX_SIMULATION_SNAPSHOT_JSON_CHARS) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        `Snapshot de premissas excede o limite máximo de ${MAX_SIMULATION_SNAPSHOT_JSON_CHARS} caracteres.`,
+        400,
+        [
+          {
+            field: 'assumptionsSnapshot',
+            message: `Tamanho máximo permitido é ${MAX_SIMULATION_SNAPSHOT_JSON_CHARS} caracteres.`,
+          },
+        ],
+      );
+    }
+
+    const summaryLen = getSerializedSnapshotLength(input.resultSummarySnapshot);
+    if (summaryLen === null || summaryLen > MAX_SIMULATION_SNAPSHOT_JSON_CHARS) {
+      throw new DomainError(
+        'VALIDATION_ERROR',
+        `Snapshot de resumo excede o limite máximo de ${MAX_SIMULATION_SNAPSHOT_JSON_CHARS} caracteres.`,
+        400,
+        [
+          {
+            field: 'resultSummarySnapshot',
+            message: `Tamanho máximo permitido é ${MAX_SIMULATION_SNAPSHOT_JSON_CHARS} caracteres.`,
+          },
+        ],
+      );
+    }
+
+    const normalizedVersionId = input.versionId ? input.versionId.trim().toLowerCase() : null;
+    if (normalizedVersionId) {
+      const exists = await this.repository.versionExists(normalizedVersionId);
+      if (!exists) {
+        throw new DomainError(
+          'NOT_FOUND',
+          'Versão de veículo informada não encontrada no catálogo.',
+          404,
+        );
+      }
+    }
+
+    const existingSimulations = await this.repository.listSavedSimulations(ownerId);
+    if (existingSimulations.length >= GARAGE_ACCOUNT_QUOTAS.maxSavedSimulationsPerUser) {
+      throw new DomainError(
+        'CONFLICT',
+        `Limite de ${GARAGE_ACCOUNT_QUOTAS.maxSavedSimulationsPerUser} simulações salvas por conta atingido.`,
+        409,
+      );
+    }
+
+    const created = await this.repository.createSavedSimulation(ownerId, {
+      simulationType: input.simulationType,
+      formulaVersion: input.formulaVersion,
+      title: input.title ?? null,
+      versionId: normalizedVersionId,
+      assumptionsSnapshot: input.assumptionsSnapshot,
+      resultSummarySnapshot: input.resultSummarySnapshot,
+    });
+
+    const catalogMap = created.versionId
+      ? await this.repository.getCatalogSummariesByVersionIds([created.versionId])
+      : new Map<string, CatalogVehicleSummary>();
+    const item = buildSavedSimulationItem(created, catalogMap);
+
+    return {
+      data: { item },
+      meta: {
+        requestId,
+        generatedAt: this.now().toISOString(),
+      },
+    };
+  }
+
+  async deleteSavedSimulation(
+    ownerId: string,
+    rawSimulationId: string,
+    requestId: string,
+  ): Promise<{
+    data: { id: string; deleted: true };
+    meta: { requestId: string; generatedAt: string };
+  }> {
+    this.assertDatabaseConfigured();
+    const simulationId = parseUuidOrThrow(rawSimulationId, 'id');
+
+    const deleted = await this.repository.deleteSavedSimulation(ownerId, simulationId);
+    if (!deleted) {
+      throw new DomainError('NOT_FOUND', 'Simulação salva não encontrada.', 404);
+    }
+
+    return {
+      data: { id: simulationId, deleted: true },
+      meta: {
+        requestId,
+        generatedAt: this.now().toISOString(),
+      },
+    };
+  }
+
+  // ==========================================================================
   // LGPD Full Account Data Export
   // ==========================================================================
 
@@ -1119,8 +1492,10 @@ export class GarageService {
     this.assertDatabaseConfigured();
     const exportedAt = this.now().toISOString();
 
-    const [favorites, garage] = await Promise.all([
+    const [favorites, comparisons, savedSimulations, garage] = await Promise.all([
       this.loadFavoriteItems(user.id),
+      this.loadSavedComparisonItems(user.id),
+      this.loadSavedSimulationItems(user.id),
       this.loadEnrichedGarageBundle(user.id),
     ]);
 
@@ -1130,6 +1505,8 @@ export class GarageService {
         privacyNotice: LGPD_EXPORT_PRIVACY_NOTICE,
         user,
         favorites,
+        comparisons,
+        savedSimulations,
         garage,
       },
       meta: {

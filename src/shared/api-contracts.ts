@@ -549,12 +549,67 @@ export interface GarageVehicleDetailResponse {
   };
 }
 
+export type SavedSimulationType =
+  | 'finance'
+  | 'amortization'
+  | 'consortium'
+  | 'fuel'
+  | 'ownership'
+  | 'depreciation';
+
+export interface SavedComparisonItem {
+  id: string;
+  title: string | null;
+  versionIds: string[];
+  onlyDifferences: boolean;
+  vehicles: CatalogVehicleSummary[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedComparisonsListResponse {
+  data: {
+    items: SavedComparisonItem[];
+    total: number;
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
+export interface SavedSimulationItem {
+  id: string;
+  simulationType: SavedSimulationType;
+  formulaVersion: string;
+  title: string | null;
+  versionId: string | null;
+  vehicleLabel: string | null;
+  assumptionsSnapshot: Record<string, unknown>;
+  resultSummarySnapshot: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedSimulationsListResponse {
+  data: {
+    items: SavedSimulationItem[];
+    total: number;
+  };
+  meta: {
+    requestId: string;
+    generatedAt: string;
+  };
+}
+
 export interface AccountDataExportResponse {
   data: {
     exportedAt: string;
     privacyNotice: string;
     user: AuthUser;
     favorites: FavoriteVehicleItem[];
+    comparisons?: SavedComparisonItem[];
+    savedSimulations?: SavedSimulationItem[];
     garage: Array<{
       vehicle: GarageVehicleSummary;
       services: GarageServiceItem[];

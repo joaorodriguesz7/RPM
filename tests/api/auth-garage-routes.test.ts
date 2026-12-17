@@ -6,8 +6,18 @@ import { POST as postLogin } from '@/app/api/v1/auth/login/route';
 import { POST as postLogout } from '@/app/api/v1/auth/logout/route';
 import { GET as getAuthMe } from '@/app/api/v1/auth/me/route';
 import { POST as postRegister } from '@/app/api/v1/auth/register/route';
+import { DELETE as deleteSavedComparison } from '@/app/api/v1/me/comparisons/[id]/route';
+import {
+  GET as getSavedComparisons,
+  POST as postSavedComparison,
+} from '@/app/api/v1/me/comparisons/route';
 import { DELETE as deleteFavorite } from '@/app/api/v1/me/favorites/[versionId]/route';
 import { GET as getFavorites, POST as postFavorite } from '@/app/api/v1/me/favorites/route';
+import { DELETE as deleteSavedSimulation } from '@/app/api/v1/me/simulations/[id]/route';
+import {
+  GET as getSavedSimulations,
+  POST as postSavedSimulation,
+} from '@/app/api/v1/me/simulations/route';
 import { DELETE as deleteExpense } from '@/app/api/v1/me/garage/[id]/expenses/[entryId]/route';
 import { GET as getExpenses, POST as postExpense } from '@/app/api/v1/me/garage/[id]/expenses/route';
 import { GET as getOdometer, POST as postOdometer } from '@/app/api/v1/me/garage/[id]/odometer/route';
@@ -25,6 +35,7 @@ import { GET as getExportAccount } from '@/app/api/v1/me/export/route';
 import { DELETE as deleteAccount } from '@/app/api/v1/me/route';
 import {
   GARAGE_ACCOUNT_QUOTAS,
+  MAX_SIMULATION_SNAPSHOT_JSON_CHARS,
   createGarageService,
   setGarageServiceForTesting,
   type FavoriteRecord,
@@ -35,6 +46,8 @@ import {
   type GarageRepository,
   type GarageServiceRecord,
   type GarageVehicleRecord,
+  type SavedComparisonRecord,
+  type SavedSimulationRecord,
 } from '@/modules/garage';
 import {
   OAUTH_STATE_COOKIE_NAME,
@@ -63,12 +76,19 @@ import type {
   GarageServiceItem,
   GarageVehicleDetailResponse,
   GarageVehicleSummary,
+  SavedComparisonItem,
+  SavedComparisonsListResponse,
+  SavedSimulationItem,
+  SavedSimulationType,
+  SavedSimulationsListResponse,
 } from '@/shared/api-contracts';
 import { DomainError, type ApiErrorEnvelope } from '@/shared/errors';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VERSION_UNO_ID = '11111111-1111-4111-8111-111111111111';
 const VERSION_COROLLA_ID = '22222222-2222-4222-8222-222222222222';
+const VERSION_PEUGEOT_208_ID = '33333333-3333-4333-8333-333333333333';
+const MISSING_VERSION_ID = '99999999-9999-4999-8999-999999999999';
 
 const CATALOG_FIXTURES: Record<string, CatalogVehicleSummary> = {
   [VERSION_UNO_ID]: {
@@ -119,6 +139,30 @@ const CATALOG_FIXTURES: Record<string, CatalogVehicleSummary> = {
     photoUrl: null,
     photoAttribution: null,
   },
+  [VERSION_PEUGEOT_208_ID]: {
+    id: VERSION_PEUGEOT_208_ID,
+    canonicalKey: 'peugeot::208::gt-turbo-200::2025::flex',
+    manufacturer: 'Peugeot',
+    manufacturerSlug: 'peugeot',
+    model: '208',
+    versionName: 'GT Turbo 200 CVT',
+    modelYear: 2025,
+    isZeroKm: false,
+    bodyType: 'Hatch',
+    fuelType: 'flex',
+    fipeCode: '024276-4',
+    latestFipePriceBrl: '119990.00',
+    latestFipeReferenceMonth: '2026-12',
+    fipeStatus: 'verified',
+    pbevUrbanKmL: '12.5',
+    pbevHighwayKmL: '14.1',
+    pbevEnergyMjKm: '1.68',
+    pbevFuelLabel: 'gasoline',
+    coverageTier: 'fipe_pbev',
+    verifiedSpecsCount: 3,
+    photoUrl: null,
+    photoAttribution: null,
+  },
 };
 
 class InMemoryIdentityAndGarageStore implements IdentityRepository, GarageRepository {
@@ -134,6 +178,8 @@ class InMemoryIdentityAndGarageStore implements IdentityRepository, GarageReposi
   readonly refuels = new Map<string, GarageRefuelRecord>();
   readonly expenses = new Map<string, GarageExpenseRecord>();
   readonly odometer = new Map<string, GarageOdometerRecord>();
+  readonly comparisons = new Map<string, SavedComparisonRecord>();
+  readonly savedSimulations = new Map<string, SavedSimulationRecord>();
 
   private clock: () => Date;
 
@@ -283,6 +329,12 @@ class InMemoryIdentityAndGarageStore implements IdentityRepository, GarageReposi
     }
     for (const [id, o] of this.odometer.entries()) {
       if (o.ownerId === userId) this.odometer.delete(id);
+    }
+    for (const [id, c] of this.comparisons.entries()) {
+      if (c.ownerId === userId) this.comparisons.delete(id);
+    }
+    for (const [id, sim] of this.savedSimulations.entries()) {
+      if (sim.ownerId === userId) this.savedSimulations.delete(id);
     }
     return true;
   }
@@ -577,6 +629,87 @@ class InMemoryIdentityAndGarageStore implements IdentityRepository, GarageReposi
     };
     this.odometer.set(record.id, record);
     return record;
+  }
+
+  async listSavedComparisons(ownerId: string): Promise<SavedComparisonRecord[]> {
+    return [...this.comparisons.values()]
+      .filter((c) => c.ownerId === ownerId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async createSavedComparison(
+    ownerId: string,
+    input: {
+      title: string | null;
+      versionIds: string[];
+      onlyDifferences: boolean;
+    },
+  ): Promise<SavedComparisonRecord> {
+    const now = this.clock();
+    const record: SavedComparisonRecord = {
+      id: randomUUID(),
+      ownerId,
+      title: input.title,
+      versionIds: [...input.versionIds],
+      onlyDifferences: input.onlyDifferences,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.comparisons.set(record.id, record);
+    return record;
+  }
+
+  async deleteSavedComparison(ownerId: string, comparisonId: string): Promise<boolean> {
+    const existing = this.comparisons.get(comparisonId);
+    if (!existing || existing.ownerId !== ownerId) return false;
+    this.comparisons.delete(comparisonId);
+    return true;
+  }
+
+  async listSavedSimulations(
+    ownerId: string,
+    simulationType?: SavedSimulationType,
+  ): Promise<SavedSimulationRecord[]> {
+    return [...this.savedSimulations.values()]
+      .filter(
+        (s) => s.ownerId === ownerId && (!simulationType || s.simulationType === simulationType),
+      )
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async createSavedSimulation(
+    ownerId: string,
+    input: {
+      simulationType: SavedSimulationType;
+      formulaVersion: string;
+      title: string | null;
+      versionId: string | null;
+      assumptionsSnapshot: Record<string, unknown>;
+      resultSummarySnapshot: Record<string, unknown>;
+    },
+  ): Promise<SavedSimulationRecord> {
+    const now = this.clock();
+    const record: SavedSimulationRecord = {
+      id: randomUUID(),
+      ownerId,
+      simulationType: input.simulationType,
+      formulaVersion: input.formulaVersion,
+      title: input.title,
+      versionId: input.versionId,
+      assumptionsSnapshot: input.assumptionsSnapshot,
+      resultSummarySnapshot: input.resultSummarySnapshot,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.savedSimulations.set(record.id, record);
+    return record;
+  }
+
+  async deleteSavedSimulation(ownerId: string, simulationId: string): Promise<boolean> {
+    const existing = this.savedSimulations.get(simulationId);
+    if (!existing || existing.ownerId !== ownerId) return false;
+    this.savedSimulations.delete(simulationId);
+    return true;
   }
 }
 
@@ -1370,6 +1503,33 @@ describe('Phase 5 Identity, Favorites, Personal Garage & LGPD API routes', () =>
         { cookie: userA.cookie },
       ),
     );
+    await postSavedComparison(
+      makeJsonRequest(
+        '/api/v1/me/comparisons',
+        'POST',
+        {
+          title: 'Comparativo LGPD',
+          versionIds: [VERSION_UNO_ID, VERSION_COROLLA_ID],
+          onlyDifferences: true,
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'finance',
+          formulaVersion: 'finance-v1.0',
+          title: 'Simulação LGPD',
+          versionId: VERSION_COROLLA_ID,
+          assumptionsSnapshot: { vehiclePriceBrl: '152000.00', downPaymentBrl: '30000.00', months: 48 },
+          resultSummarySnapshot: { monthlyInstallmentBrl: '3620.40' },
+        },
+        { cookie: userA.cookie },
+      ),
+    );
 
     const exportRes = await getExportAccount(makeGetRequest('/api/v1/me/export', userA.cookie));
     expect(exportRes.status).toBe(200);
@@ -1384,6 +1544,17 @@ describe('Phase 5 Identity, Favorites, Personal Garage & LGPD API routes', () =>
     const exported = JSON.parse(exportedText) as AccountDataExportResponse;
     expect(exported.data.user.email).toBe('lgpd@rpm.dev');
     expect(exported.data.favorites).toHaveLength(1);
+    expect(exported.data.comparisons).toHaveLength(1);
+    expect(exported.data.comparisons?.[0]?.title).toBe('Comparativo LGPD');
+    expect(exported.data.comparisons?.[0]?.vehicles.map((v) => v.id)).toEqual([
+      VERSION_UNO_ID,
+      VERSION_COROLLA_ID,
+    ]);
+    expect(exported.data.savedSimulations).toHaveLength(1);
+    expect(exported.data.savedSimulations?.[0]?.title).toBe('Simulação LGPD');
+    expect(exported.data.savedSimulations?.[0]?.vehicleLabel).toBe(
+      'Toyota Corolla XEi 2.0 Flex Aut. (2025)',
+    );
     expect(exported.data.garage).toHaveLength(1);
     expect(exported.data.privacyNotice).toContain('DELETE /api/v1/me');
 
@@ -1405,6 +1576,8 @@ describe('Phase 5 Identity, Favorites, Personal Garage & LGPD API routes', () =>
     expect(store.sessions.size).toBe(0);
     expect(store.favorites.size).toBe(0);
     expect(store.vehicles.size).toBe(0);
+    expect(store.comparisons.size).toBe(0);
+    expect(store.savedSimulations.size).toBe(0);
 
     const postDeleteRes = await getGarageList(makeGetRequest('/api/v1/me/garage', userA.cookie));
     expect(postDeleteRes.status).toBe(401);
@@ -1706,5 +1879,419 @@ describe('Phase 5 Identity, Favorites, Personal Garage & LGPD API routes', () =>
       { params: Promise.resolve({ id: firstVehicleId }) },
     );
     expect(patchRes.status).toBe(200);
+  });
+
+  it('supports Saved Comparisons CRUD, deduplication, enrichment, auth/CSRF, IDOR isolation, and 100-item quota', async () => {
+    // 1. Unauthenticated requests -> 401 + Cache-Control: private, no-store + X-Request-Id
+    for (const res of [
+      await getSavedComparisons(makeGetRequest('/api/v1/me/comparisons')),
+      await postSavedComparison(
+        makeJsonRequest('/api/v1/me/comparisons', 'POST', {
+          versionIds: [VERSION_UNO_ID, VERSION_COROLLA_ID],
+        }),
+      ),
+      await deleteSavedComparison(
+        new Request(`http://localhost:3000/api/v1/me/comparisons/${VERSION_UNO_ID}`, {
+          method: 'DELETE',
+          headers: { origin: 'http://localhost:3000' },
+        }),
+        { params: Promise.resolve({ id: VERSION_UNO_ID }) },
+      ),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect(res.headers.get('x-request-id')).toMatch(UUID_REGEX);
+    }
+
+    const userA = await registerAndGetCookie('compa@rpm.dev', 'Comparador A');
+    const userB = await registerAndGetCookie('compb@rpm.dev', 'Comparador B');
+
+    // 2. CSRF protection on POST and DELETE -> 403 FORBIDDEN
+    const csrfPost = await postSavedComparison(
+      makeJsonRequest(
+        '/api/v1/me/comparisons',
+        'POST',
+        { versionIds: [VERSION_UNO_ID, VERSION_COROLLA_ID] },
+        { cookie: userA.cookie, headers: { origin: 'https://evil.example' } },
+      ),
+    );
+    expect(csrfPost.status).toBe(403);
+    expect(csrfPost.headers.get('cache-control')).toBe('private, no-store');
+
+    const csrfDelete = await deleteSavedComparison(
+      new Request(`http://localhost:3000/api/v1/me/comparisons/${VERSION_UNO_ID}`, {
+        method: 'DELETE',
+        headers: { cookie: userA.cookie, origin: 'https://evil.example' },
+      }),
+      { params: Promise.resolve({ id: VERSION_UNO_ID }) },
+    );
+    expect(csrfDelete.status).toBe(403);
+
+    // 3. Rejects duplicate-only UUIDs (< 2 unique) -> 400 VALIDATION_ERROR
+    const dupOnlyRes = await postSavedComparison(
+      makeJsonRequest(
+        '/api/v1/me/comparisons',
+        'POST',
+        { versionIds: [VERSION_UNO_ID, VERSION_UNO_ID] },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(dupOnlyRes.status).toBe(400);
+    expect(((await dupOnlyRes.json()) as ApiErrorEnvelope).error.code).toBe('VALIDATION_ERROR');
+
+    // 4. Rejects unknown versionId -> 404 NOT_FOUND
+    const missingVerRes = await postSavedComparison(
+      makeJsonRequest(
+        '/api/v1/me/comparisons',
+        'POST',
+        { versionIds: [VERSION_UNO_ID, MISSING_VERSION_ID] },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(missingVerRes.status).toBe(404);
+    expect(((await missingVerRes.json()) as ApiErrorEnvelope).error.code).toBe('NOT_FOUND');
+
+    // 5. Creates comparison with order-preserving deduplication & batched vehicle enrichment
+    const createRes = await postSavedComparison(
+      makeJsonRequest(
+        '/api/v1/me/comparisons',
+        'POST',
+        {
+          title: '  Compactos vs Sedan  ',
+          versionIds: [VERSION_PEUGEOT_208_ID, VERSION_UNO_ID, VERSION_PEUGEOT_208_ID],
+          onlyDifferences: true,
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(createRes.status).toBe(201);
+    expect(createRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(createRes.headers.get('x-request-id')).toMatch(UUID_REGEX);
+    const createdItem = ((await createRes.json()) as { data: { item: SavedComparisonItem } }).data
+      .item;
+    expect(createdItem.title).toBe('Compactos vs Sedan');
+    expect(createdItem.onlyDifferences).toBe(true);
+    expect(createdItem.versionIds).toEqual([VERSION_PEUGEOT_208_ID, VERSION_UNO_ID]);
+    expect(createdItem.vehicles.map((v) => v.id)).toEqual([
+      VERSION_PEUGEOT_208_ID,
+      VERSION_UNO_ID,
+    ]);
+    expect(createdItem.vehicles[0]?.model).toBe('208');
+    expect(createdItem.vehicles[1]?.model).toBe('Uno');
+
+    // 6. GET lists User A's saved comparisons; User B sees empty list
+    const listARes = await getSavedComparisons(
+      makeGetRequest('/api/v1/me/comparisons', userA.cookie),
+    );
+    expect(listARes.status).toBe(200);
+    expect(listARes.headers.get('cache-control')).toBe('private, no-store');
+    const listABody = (await listARes.json()) as SavedComparisonsListResponse;
+    expect(listABody.data.total).toBe(1);
+    expect(listABody.data.items[0]?.id).toBe(createdItem.id);
+    expect(listABody.data.items[0]?.vehicles.map((v) => v.id)).toEqual([
+      VERSION_PEUGEOT_208_ID,
+      VERSION_UNO_ID,
+    ]);
+
+    const listBRes = await getSavedComparisons(
+      makeGetRequest('/api/v1/me/comparisons', userB.cookie),
+    );
+    expect(((await listBRes.json()) as SavedComparisonsListResponse).data.total).toBe(0);
+
+    // 7. IDOR: User B attempting to delete User A's comparison gets 404 and data remains untouched
+    const idorDeleteRes = await deleteSavedComparison(
+      new Request(`http://localhost:3000/api/v1/me/comparisons/${createdItem.id}`, {
+        method: 'DELETE',
+        headers: { origin: 'http://localhost:3000', cookie: userB.cookie },
+      }),
+      { params: Promise.resolve({ id: createdItem.id }) },
+    );
+    expect(idorDeleteRes.status).toBe(404);
+    expect(idorDeleteRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(store.comparisons.has(createdItem.id)).toBe(true);
+
+    // 8. Invalid UUID on DELETE returns 400 VALIDATION_ERROR
+    const invalidIdDeleteRes = await deleteSavedComparison(
+      new Request('http://localhost:3000/api/v1/me/comparisons/not-a-uuid', {
+        method: 'DELETE',
+        headers: { origin: 'http://localhost:3000', cookie: userA.cookie },
+      }),
+      { params: Promise.resolve({ id: 'not-a-uuid' }) },
+    );
+    expect(invalidIdDeleteRes.status).toBe(400);
+
+    // 9. Owner A deletes their comparison cleanly
+    const ownerDeleteRes = await deleteSavedComparison(
+      new Request(`http://localhost:3000/api/v1/me/comparisons/${createdItem.id}`, {
+        method: 'DELETE',
+        headers: { origin: 'http://localhost:3000', cookie: userA.cookie },
+      }),
+      { params: Promise.resolve({ id: createdItem.id }) },
+    );
+    expect(ownerDeleteRes.status).toBe(200);
+    expect(ownerDeleteRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(store.comparisons.has(createdItem.id)).toBe(false);
+
+    // 10. Quota enforcement: seed up to maxSavedComparisonsPerUser (100) -> 101st rejected with 409 CONFLICT
+    const ownerAId = userA.body.data.user!.id;
+    for (let i = 0; i < GARAGE_ACCOUNT_QUOTAS.maxSavedComparisonsPerUser; i++) {
+      await store.createSavedComparison(ownerAId, {
+        title: `Comparação ${i + 1}`,
+        versionIds: [VERSION_UNO_ID, VERSION_COROLLA_ID],
+        onlyDifferences: false,
+      });
+    }
+    const overQuotaRes = await postSavedComparison(
+      makeJsonRequest(
+        '/api/v1/me/comparisons',
+        'POST',
+        {
+          title: 'Comparação 101',
+          versionIds: [VERSION_UNO_ID, VERSION_COROLLA_ID],
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(overQuotaRes.status).toBe(409);
+    expect(((await overQuotaRes.json()) as ApiErrorEnvelope).error.code).toBe('CONFLICT');
+  });
+
+  it('supports Saved Simulations CRUD, vehicleLabel enrichment, snapshot bounds/prototype guards, IDOR isolation, and 200-item quota', async () => {
+    // 1. Unauthenticated requests -> 401 + Cache-Control: private, no-store + X-Request-Id
+    for (const res of [
+      await getSavedSimulations(makeGetRequest('/api/v1/me/simulations')),
+      await postSavedSimulation(
+        makeJsonRequest('/api/v1/me/simulations', 'POST', {
+          simulationType: 'finance',
+          formulaVersion: 'finance-v1.0',
+          assumptionsSnapshot: { principalBrl: '50000.00' },
+          resultSummarySnapshot: { monthlyBrl: '1500.00' },
+        }),
+      ),
+      await deleteSavedSimulation(
+        new Request(`http://localhost:3000/api/v1/me/simulations/${VERSION_UNO_ID}`, {
+          method: 'DELETE',
+          headers: { origin: 'http://localhost:3000' },
+        }),
+        { params: Promise.resolve({ id: VERSION_UNO_ID }) },
+      ),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect(res.headers.get('x-request-id')).toMatch(UUID_REGEX);
+    }
+
+    const userA = await registerAndGetCookie('sima@rpm.dev', 'Simulador A');
+    const userB = await registerAndGetCookie('simb@rpm.dev', 'Simulador B');
+
+    // 2. CSRF protection on POST and DELETE -> 403 FORBIDDEN
+    const csrfPost = await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'fuel',
+          formulaVersion: 'fuel-v1.0',
+          assumptionsSnapshot: { kmMonth: 1200 },
+          resultSummarySnapshot: { monthlyCostBrl: '620.00' },
+        },
+        { cookie: userA.cookie, headers: { origin: 'https://evil.example' } },
+      ),
+    );
+    expect(csrfPost.status).toBe(403);
+
+    const csrfDelete = await deleteSavedSimulation(
+      new Request(`http://localhost:3000/api/v1/me/simulations/${VERSION_UNO_ID}`, {
+        method: 'DELETE',
+        headers: { cookie: userA.cookie, 'sec-fetch-site': 'cross-site' },
+      }),
+      { params: Promise.resolve({ id: VERSION_UNO_ID }) },
+    );
+    expect(csrfDelete.status).toBe(403);
+
+    // 3. Prototype-polluting keys rejected with 400 VALIDATION_ERROR
+    const protoPolluteBody =
+      '{"simulationType":"finance","formulaVersion":"v1","assumptionsSnapshot":{"__proto__":{"admin":true}},"resultSummarySnapshot":{"ok":true}}';
+    const protoRes = await postSavedSimulation(
+      makeJsonRequest('/api/v1/me/simulations', 'POST', protoPolluteBody, { cookie: userA.cookie }),
+    );
+    expect(protoRes.status).toBe(400);
+    expect(((await protoRes.json()) as ApiErrorEnvelope).error.code).toBe('VALIDATION_ERROR');
+
+    // 4. Snapshot > 8192 chars (total body still < 16 KB) rejected with 400 VALIDATION_ERROR
+    const oversizedSnapshotRes = await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'ownership',
+          formulaVersion: 'tco-v1',
+          assumptionsSnapshot: { blob: 'a'.repeat(MAX_SIMULATION_SNAPSHOT_JSON_CHARS) },
+          resultSummarySnapshot: { totalBrl: '50000.00' },
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(oversizedSnapshotRes.status).toBe(400);
+    expect(((await oversizedSnapshotRes.json()) as ApiErrorEnvelope).error.code).toBe(
+      'VALIDATION_ERROR',
+    );
+
+    // 5. Total HTTP body > 16 KB rejected with 413 PAYLOAD_TOO_LARGE
+    const hugeSimBody = JSON.stringify({
+      simulationType: 'ownership',
+      formulaVersion: 'tco-v1',
+      assumptionsSnapshot: { a: 'x'.repeat(9_000) },
+      resultSummarySnapshot: { b: 'y'.repeat(9_000) },
+    });
+    const tooLargeSimRes = await postSavedSimulation(
+      makeJsonRequest('/api/v1/me/simulations', 'POST', hugeSimBody, { cookie: userA.cookie }),
+    );
+    expect(tooLargeSimRes.status).toBe(413);
+
+    // 6. Unknown versionId -> 404 NOT_FOUND
+    const missingVersionSimRes = await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'depreciation',
+          formulaVersion: 'dep-v1',
+          versionId: MISSING_VERSION_ID,
+          assumptionsSnapshot: { years: 3 },
+          resultSummarySnapshot: { projectedBrl: '90000.00' },
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(missingVersionSimRes.status).toBe(404);
+
+    // 7. Create saved simulation WITH versionId (enriched vehicleLabel) & WITHOUT versionId (vehicleLabel: null)
+    const createWithVehicleRes = await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'finance',
+          formulaVersion: 'finance-price-v1',
+          title: 'Corolla 48x PRICE',
+          versionId: VERSION_COROLLA_ID,
+          assumptionsSnapshot: { principalBrl: '122000.00', monthlyRatePct: '1.49', months: 48 },
+          resultSummarySnapshot: { monthlyInstallmentBrl: '3578.90', totalInterestBrl: '49787.20' },
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(createWithVehicleRes.status).toBe(201);
+    expect(createWithVehicleRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(createWithVehicleRes.headers.get('x-request-id')).toMatch(UUID_REGEX);
+    const simWithVehicle = (
+      (await createWithVehicleRes.json()) as { data: { item: SavedSimulationItem } }
+    ).data.item;
+    expect(simWithVehicle.simulationType).toBe('finance');
+    expect(simWithVehicle.vehicleLabel).toBe('Toyota Corolla XEi 2.0 Flex Aut. (2025)');
+
+    currentNow = new Date(currentNow.getTime() + 1_000);
+    const createStandaloneRes = await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'fuel',
+          formulaVersion: 'fuel-flex-v1',
+          title: 'Etanol vs Gasolina SP',
+          assumptionsSnapshot: { gasolineBrl: '6.09', ethanolBrl: '4.19' },
+          resultSummarySnapshot: { recommendedFuel: 'ethanol', ratioPct: '68.80' },
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(createStandaloneRes.status).toBe(201);
+    const simStandalone = (
+      (await createStandaloneRes.json()) as { data: { item: SavedSimulationItem } }
+    ).data.item;
+    expect(simStandalone.versionId).toBeNull();
+    expect(simStandalone.vehicleLabel).toBeNull();
+
+    // 8. List all and filtered by ?type=finance; invalid ?type returns 400
+    const listAllRes = await getSavedSimulations(
+      makeGetRequest('/api/v1/me/simulations', userA.cookie),
+    );
+    expect(listAllRes.status).toBe(200);
+    const listAllBody = (await listAllRes.json()) as SavedSimulationsListResponse;
+    expect(listAllBody.data.total).toBe(2);
+
+    const listFilteredRes = await getSavedSimulations(
+      makeGetRequest('/api/v1/me/simulations?type=finance', userA.cookie),
+    );
+    expect(listFilteredRes.status).toBe(200);
+    const listFilteredBody = (await listFilteredRes.json()) as SavedSimulationsListResponse;
+    expect(listFilteredBody.data.total).toBe(1);
+    expect(listFilteredBody.data.items[0]?.id).toBe(simWithVehicle.id);
+    expect(listFilteredBody.data.items[0]?.vehicleLabel).toBe(
+      'Toyota Corolla XEi 2.0 Flex Aut. (2025)',
+    );
+
+    const badFilterRes = await getSavedSimulations(
+      makeGetRequest('/api/v1/me/simulations?type=invalid_type', userA.cookie),
+    );
+    expect(badFilterRes.status).toBe(400);
+
+    // 9. IDOR: User B sees 0 simulations and gets 404 deleting User A's simulation
+    const listBRes = await getSavedSimulations(
+      makeGetRequest('/api/v1/me/simulations', userB.cookie),
+    );
+    expect(((await listBRes.json()) as SavedSimulationsListResponse).data.total).toBe(0);
+
+    const idorDeleteRes = await deleteSavedSimulation(
+      new Request(`http://localhost:3000/api/v1/me/simulations/${simWithVehicle.id}`, {
+        method: 'DELETE',
+        headers: { origin: 'http://localhost:3000', cookie: userB.cookie },
+      }),
+      { params: Promise.resolve({ id: simWithVehicle.id }) },
+    );
+    expect(idorDeleteRes.status).toBe(404);
+    expect(store.savedSimulations.has(simWithVehicle.id)).toBe(true);
+
+    // 10. Owner A deletes their simulation cleanly
+    const ownerDeleteRes = await deleteSavedSimulation(
+      new Request(`http://localhost:3000/api/v1/me/simulations/${simWithVehicle.id}`, {
+        method: 'DELETE',
+        headers: { origin: 'http://localhost:3000', cookie: userA.cookie },
+      }),
+      { params: Promise.resolve({ id: simWithVehicle.id }) },
+    );
+    expect(ownerDeleteRes.status).toBe(200);
+    expect(store.savedSimulations.has(simWithVehicle.id)).toBe(false);
+
+    // 11. Quota enforcement: seed up to maxSavedSimulationsPerUser (200) -> 201st rejected with 409 CONFLICT
+    const ownerAId = userA.body.data.user!.id;
+    // Currently User A has 1 simulation (simStandalone), add 199 more to hit 200
+    for (let i = 1; i < GARAGE_ACCOUNT_QUOTAS.maxSavedSimulationsPerUser; i++) {
+      await store.createSavedSimulation(ownerAId, {
+        simulationType: 'amortization',
+        formulaVersion: 'amort-v1',
+        title: `Simulação ${i + 1}`,
+        versionId: null,
+        assumptionsSnapshot: { idx: i },
+        resultSummarySnapshot: { ok: true },
+      });
+    }
+    const overQuotaSimRes = await postSavedSimulation(
+      makeJsonRequest(
+        '/api/v1/me/simulations',
+        'POST',
+        {
+          simulationType: 'consortium',
+          formulaVersion: 'cons-v1',
+          title: 'Simulação 201',
+          assumptionsSnapshot: { creditBrl: '100000.00' },
+          resultSummarySnapshot: { monthlyBrl: '1850.00' },
+        },
+        { cookie: userA.cookie },
+      ),
+    );
+    expect(overQuotaSimRes.status).toBe(409);
+    expect(((await overQuotaSimRes.json()) as ApiErrorEnvelope).error.code).toBe('CONFLICT');
   });
 });

@@ -335,3 +335,31 @@
 - **Cotas e orçamento:** custo operacional **`R$ 0`**; armazenamento Neon Free inalterado (`17,95 MB` / `1,75%` de `1.024 MB`, `750,05 MB` abaixo do teto seguro de `768 MB`).
 - **Ação operacional recomendada na Vercel:** confirmar `NEXT_PUBLIC_APP_URL=https://rpm-sigma-lime.vercel.app` no escopo `Production` e manter **Deployment Protection** ativo enquanto o Gate G1 permanecer em uso pessoal/privado.
 - **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` da **Fase 6** para `origin/main` (fechamento oficial do release v1 na Vercel).
+
+---
+
+## Checkpoint — Fase 7 (Pós-v1: Zero-CLS SSR, Favoritos, Comparações/Simulações Salvas e Expansão 3D Gate G8 Multi-Modelo)
+
+- **Data / fase / objetivo:** 2026-12-16 / Fase 7 (escopo selecionado pelo usuário) / Eliminar saltos de layout (CLS `<= 0,10` em todas as rotas via hidratação SSR), habilitar botão **Favoritar (❤️)** sincronizado em cards e ficha técnica, persistir **Comparações Salvas** e **Simulações Salvas** na conta com cobertura LGPD completa, e expandir o **Gate G8 (Ruby Studio 3D)** de `1` para **`4` modelos reais CC BY 4.0** homologados.
+- **Especialistas acionados:** **NEXUS** (APIs autenticadas `/api/v1/me/comparisons` e `/api/v1/me/simulations`, quotas `100`/`200`, exportação LGPD completa e testes IDOR/CSRF/3D), **AURA** (hidratação SSR zero-CLS em `/`, `/comparar`, `/simuladores`, Favoritos sincronizados, UI de Comparações/Simulações salvas e Showroom Gate G8 multi-modelo) e **SENTINEL** (gate independente **`READY`** — `0` críticos, `0` altos, `0` médios; ajuste preventivo `P7-01` [LOW] + `P7-02` [INFO] incorporados imediatamente).
+- **Novos modelos 3D CC BY 4.0 homologados (`public/assets/3d/manifest.json`, `0` bytes no PostgreSQL):**
+  - `honda-civic-eg6-rifdanzz.glb` (**Honda Civic 5ª Geração EG6**, `rifdanzz`, CC BY 4.0, `1,60 MB`, `21.594` tri, SHA-256 `0bf94a7d...`).
+  - `peugeot-208-muha692.glb` (**Peugeot 208 2ª Geração CMP**, `muha692`, CC BY 4.0, `1,46 MB`, `20.522` tri, SHA-256 `03d74d75...`).
+  - `lamborghini-gallardo-alieeen.glb` (**Lamborghini Gallardo 1ª Geração**, `ALIEEEN`, CC BY 4.0, `6,36 MB`, `82.146` tri, `26` materiais PBR, SHA-256 `8f249dff...`).
+  - Mantido o **Fiat Uno 2001** (`B.M.A`, CC BY 4.0, `9,07 MB`) + HDRI **Poly Haven `studio_small_09_1k.hdr`** (CC0 1.0, `1,54 MB`). Rejeitados `1995 Honda Civic DX` (game-ripped / 1 material) e `Toyota Hilux` (`328` draw calls).
+- **Principais arquivos criados/alterados:**
+  - Backend: `src/shared/api-contracts.ts`, `src/modules/garage/{domain/garage-contracts.ts,infrastructure/drizzle-garage-repository.ts,application/garage-service.ts,index.ts}`, `src/app/api/v1/me/comparisons/{route.ts,[id]/route.ts}`, `src/app/api/v1/me/simulations/{route.ts,[id]/route.ts}`.
+  - Frontend & 3D: `src/app/{page.tsx,comparar/page.tsx,simuladores/page.tsx}`, `src/components/providers/auth-provider.tsx`, `src/components/domain/{home-workspace.tsx,compare-workspace.tsx,vehicle-card.tsx,vehicle-detail-workspace.tsx,garage-stage-frame.tsx,garage-workspace.tsx}`, `src/components/simulators/simulators-workbench.tsx`, `src/engine3d/asset-manifest.ts`, `public/assets/3d/manifest.json`.
+  - Testes & Docs: `tests/api/auth-garage-routes.test.ts`, `tests/domain/password-and-garage.test.ts`, `tests/ui/{home-workspace.test.tsx,compare-workspace.test.tsx,simulators-workbench.test.tsx,garage-workspace.test.tsx}`, `docs/evidence/G8-3d-homologation.md`.
+- **Evidências reais medidas (local prod build + Chrome Headless):**
+  - `pnpm audit --audit-level=moderate`: **PASS** (`0` vulnerabilidades).
+  - `pnpm run lint` (`eslint .`): **PASS** (`0` erros, `0` warnings).
+  - `pnpm run typecheck` (`tsc --noEmit`): **PASS** (`0` erros).
+  - `pnpm test` (`vitest run`): **PASS** (**`31/31` arquivos, `188/188` testes**, incluindo `3/3` integração ao vivo no Neon Free `6c099a60`).
+  - `pnpm run build` (`Next.js 16.5.1` Turbopack): **PASS** (`40` rotas compiladas).
+  - **Core Web Vitals & 3D Chrome Headless:**
+    - **CLS:** **`0,0000`** em `/`, `/explorar/[id]`, `/comparar?v=...`, `/mercado`, `/simuladores?v=...` e `/garagem` (Desktop e Mobile) e `0,0008` em `/explorar` (queda de `0,89`/`0,39`/`0,16` para `0,0000`, `100%` dentro da meta `<= 0,10`!).
+    - **LCP:** `56–548 ms`; **overflow horizontal:** `0 px`; **erros console/CSP:** `0`; **botões Favoritar:** `24` em `/explorar` + `1` em `/explorar/[id]`.
+    - **Novos modelos 3D:** `Honda Civic EG6`, `Peugeot 208` e `Lamborghini Gallardo` renderizados a **`60 FPS`** (`0` erros, `Showroom Gate G8 (4)` acoplado abaixo do canvas sem obstrução visual).
+- **Orçamento / cota:** **`R$ 0`**; Neon Free inalterado (`17,95 MB`, `1,75%`).
+- **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` da **Fase 7** para `origin/main` (publicando na Vercel).

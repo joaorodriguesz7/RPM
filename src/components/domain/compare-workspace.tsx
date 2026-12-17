@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
+  Bookmark,
   Calculator,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Database,
   Download,
@@ -17,6 +19,7 @@ import {
   LineChart,
   Scale,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import type {
   CatalogListResponse,
@@ -24,6 +27,8 @@ import type {
   CompareVehicleColumnData,
   CompareVehiclesResponse,
   CoverageTier,
+  SavedComparisonItem,
+  SavedComparisonsListResponse,
   VehicleConsumptionRecord,
   VehicleEquipmentItem,
   VehicleSpecItem,
@@ -37,11 +42,14 @@ import type {
 import { formatBrlDisplay, formatPercentDisplay, toDecimal } from '@/shared/money';
 import type { DataStatus, EquipmentStatus, Evidence } from '@/shared/provenance';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
+import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/components/ui/cn';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useToast } from '@/components/ui/toast';
 import {
   buildComparisonCsv,
   buildComparisonMarkdown,
@@ -127,11 +135,17 @@ const DYNAMIC_PRESET_DEFINITIONS: readonly PresetDefinition[] = [
   },
 ] as const;
 
-function parseInitialSlotIds(searchParams: {
-  getAll: (name: string) => string[];
-}): Array<string | null> {
+function parseInitialSlotIds(
+  searchParams: {
+    getAll: (name: string) => string[];
+  },
+  fallbackIds?: readonly string[],
+): Array<string | null> {
   const unique: string[] = [];
-  for (const raw of searchParams.getAll('v')) {
+  const rawParams = searchParams.getAll('v');
+  const sourceEntries = rawParams.length > 0 ? rawParams : (fallbackIds ?? []);
+
+  for (const raw of sourceEntries) {
     for (const part of raw.split(',')) {
       const trimmed = part.trim();
       if (trimmed && !unique.includes(trimmed) && unique.length < MAX_COMPARE_SLOTS) {
@@ -145,6 +159,40 @@ function parseInitialSlotIds(searchParams: {
     result.push(unique[i] ?? null);
   }
   return result;
+}
+
+function formatSavedDatePtBr(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(parsed);
+}
+
+async function fetchSavedComparisons(signal?: AbortSignal): Promise<SavedComparisonsListResponse> {
+  const response = await fetch('/api/v1/me/comparisons', {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  const payload = (await response.json().catch(() => null)) as
+    | (SavedComparisonsListResponse & { error?: { message?: string } })
+    | { error?: { message?: string } }
+    | null;
+
+  if (!response.ok) {
+    const message =
+      payload && typeof payload === 'object' && 'error' in payload && payload.error?.message
+        ? payload.error.message
+        : `Não foi possível carregar suas comparações salvas (HTTP ${response.status}).`;
+    throw new Error(message);
+  }
+
+  return payload as SavedComparisonsListResponse;
 }
 
 function formatNumberPtBr(value: string): string {
@@ -1369,19 +1417,43 @@ function buildComparisonTables(
   return { groups, derivedRows };
 }
 
-export function CompareWorkspace() {
+export interface CompareWorkspaceProps {
+  initialComparison?: CompareVehiclesResponse;
+  initialVehicleIds?: string[];
+  initialOnlyDifferences?: boolean;
+}
+
+export function CompareWorkspace({
+  initialComparison,
+  initialVehicleIds,
+  initialOnlyDifferences = false,
+}: CompareWorkspaceProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
+  const { authenticated, openAuthDialog } = useAuth();
+  const { notify } = useToast();
 
-  const initialSlots = useMemo(() => parseInitialSlotIds(searchParams), [searchParams]);
+  const initialSlots = useMemo(
+    () => parseInitialSlotIds(searchParams, initialVehicleIds),
+    [searchParams, initialVehicleIds],
+  );
 
   const [slotIds, setSlotIds] = useState<Array<string | null>>(initialSlots);
   const [cachedSummaries, setCachedSummaries] = useState<Record<string, CatalogVehicleSummary>>({});
   const [activeGroup, setActiveGroup] = useState<CompareGroupKey>('resumo');
-  const [onlyDifferences, setOnlyDifferences] = useState(false);
+  const [onlyDifferences, setOnlyDifferences] = useState<boolean>(() => {
+    const rawDiff = searchParams.get('diff')?.trim().toLowerCase();
+    if (rawDiff === 'true' || rawDiff === '1') return true;
+    return Boolean(initialOnlyDifferences);
+  });
   const [linkCopied, setLinkCopied] = useState(false);
   const [liveStatusMessage, setLiveStatusMessage] = useState('');
+  const [savingComparison, setSavingComparison] = useState(false);
+  const [savedPanelOpen, setSavedPanelOpen] = useState(false);
+  const [savedComparisonsRequested, setSavedComparisonsRequested] = useState(false);
+  const [deletingSavedId, setDeletingSavedId] = useState<string | null>(null);
   const isFirstUrlSync = useRef(true);
   const copyResetTimerRef = useRef<number | null>(null);
 
@@ -1396,6 +1468,16 @@ export function CompareWorkspace() {
   const selectedVehicleIds = useMemo(
     () => slotIds.filter((id): id is string => Boolean(id)),
     [slotIds],
+  );
+
+  const initialIdsSignature = useMemo(
+    () => (initialVehicleIds && initialVehicleIds.length > 0 ? initialVehicleIds.join(',') : ''),
+    [initialVehicleIds],
+  );
+  const matchesInitialComparison = Boolean(
+    initialComparison &&
+      initialIdsSignature.length > 0 &&
+      selectedVehicleIds.join(',') === initialIdsSignature,
   );
 
   // Sync selected vehicle IDs -> shareable URL (?v=id1&v=id2...)
@@ -1419,12 +1501,25 @@ export function CompareWorkspace() {
   const compareQuery = useQuery<CompareVehiclesResponse, ApiClientError>({
     queryKey: ['compare-vehicles', selectedVehicleIds],
     enabled: selectedVehicleIds.length >= 1,
+    initialData: matchesInitialComparison ? initialComparison : undefined,
+    staleTime: matchesInitialComparison ? 60_000 : undefined,
     placeholderData: (previousData) => previousData,
     queryFn: ({ signal }) => {
       const idsParam = selectedVehicleIds.map((id) => encodeURIComponent(id)).join(',');
       return fetchApiJson<CompareVehiclesResponse>(`/api/v1/compare?ids=${idsParam}`, signal);
     },
   });
+
+  // Lazy authenticated query: NEVER fires on mount — only when panel is opened or after saving
+  const savedComparisonsQuery = useQuery<SavedComparisonsListResponse>({
+    queryKey: ['saved-comparisons'],
+    enabled: authenticated && (savedPanelOpen || savedComparisonsRequested),
+    staleTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) => fetchSavedComparisons(signal),
+  });
+
+  const savedComparisons = savedComparisonsQuery.data?.data.items ?? [];
 
   // Resolve up to 3 real comparison presets dynamically from /api/v1/catalog ONLY in empty state
   const dynamicPresetsQuery = useQuery<ResolvedComparisonPreset[]>({
@@ -1709,16 +1804,107 @@ export function CompareWorkspace() {
     setLiveStatusMessage('Relatório Markdown da comparação exportado.');
   }
 
+  async function handleSaveComparison() {
+    if (!canShareOrExport || savingComparison) return;
+    if (!authenticated) {
+      openAuthDialog('login');
+      return;
+    }
+
+    const versionIds =
+      populatedColumns.length >= 2
+        ? populatedColumns.map((col) => col.detail.vehicle.id)
+        : selectedVehicleIds;
+    const title = populatedColumns
+      .map((col) => `${col.detail.vehicle.manufacturer} ${col.detail.vehicle.model}`)
+      .join(' vs ')
+      .slice(0, 120);
+
+    setSavingComparison(true);
+    try {
+      await mutateApiJson<{ data: { item: SavedComparisonItem } }>('/api/v1/me/comparisons', {
+        method: 'POST',
+        body: {
+          versionIds,
+          onlyDifferences,
+          title,
+        },
+      });
+      setSavedComparisonsRequested(true);
+      await queryClient.invalidateQueries({ queryKey: ['saved-comparisons'] });
+      setLiveStatusMessage('Comparação salva na sua conta.');
+      notify({
+        title: 'Comparação salva',
+        description: title,
+        tone: 'success',
+      });
+    } catch (error: unknown) {
+      notify({
+        title: 'Não foi possível salvar a comparação',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setSavingComparison(false);
+    }
+  }
+
+  function handleLoadSavedComparison(item: SavedComparisonItem) {
+    if (item.vehicles.length > 0) {
+      setCachedSummaries((prev) => {
+        const next = { ...prev };
+        for (const vehicle of item.vehicles) {
+          next[vehicle.id] = vehicle;
+        }
+        return next;
+      });
+    }
+    const nextIds: Array<string | null> = item.versionIds.slice(0, MAX_COMPARE_SLOTS);
+    while (nextIds.length < MIN_COMPARE_SLOTS) {
+      nextIds.push(null);
+    }
+    setSlotIds(nextIds);
+    setOnlyDifferences(Boolean(item.onlyDifferences));
+    setSavedPanelOpen(false);
+    setLiveStatusMessage(`Comparação carregada: ${item.title ?? 'salva'}.`);
+  }
+
+  async function handleDeleteSavedComparison(id: string) {
+    if (deletingSavedId === id) return;
+    setDeletingSavedId(id);
+    try {
+      await mutateApiJson<{ data: { deleted: boolean } }>(
+        `/api/v1/me/comparisons/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      await queryClient.invalidateQueries({ queryKey: ['saved-comparisons'] });
+      notify({
+        title: 'Comparação removida',
+        tone: 'neutral',
+      });
+    } catch (error: unknown) {
+      notify({
+        title: 'Não foi possível excluir comparação',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setDeletingSavedId((current) => (current === id ? null : current));
+    }
+  }
+
   return (
     <Card className="space-y-5 p-4 sm:p-6">
-      <CompareHeader
-        slots={headerSlots}
-        maxSlots={MAX_COMPARE_SLOTS}
-        selectedVehicleIds={selectedVehicleIds}
-        onPickVehicle={handlePickVehicle}
-        onRemoveSlot={handleRemoveSlot}
-        onAddSlot={handleAddSlot}
-      />
+      <div className={selectedVehicleIds.length > 0 ? 'min-h-[300px]' : 'min-h-[192px]'}>
+        <CompareHeader
+          slots={headerSlots}
+          maxSlots={MAX_COMPARE_SLOTS}
+          selectedVehicleIds={selectedVehicleIds}
+          onPickVehicle={handlePickVehicle}
+          onRemoveSlot={handleRemoveSlot}
+          onAddSlot={handleAddSlot}
+        />
+      </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-t border-white/[0.08] pt-4">
         <div>
@@ -1743,6 +1929,15 @@ export function CompareWorkspace() {
               aria-label="Compartilhar e exportar comparação"
               className="flex flex-wrap items-center gap-1.5"
             >
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={savingComparison}
+                onClick={() => void handleSaveComparison()}
+              >
+                <Bookmark className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <span>Salvar comparação</span>
+              </Button>
               <Button variant="ghost" size="sm" onClick={() => void handleCopyLink()}>
                 {linkCopied ? (
                   <Check className="h-3.5 w-3.5 text-[#4ADE80]" aria-hidden="true" />
@@ -1763,6 +1958,128 @@ export function CompareWorkspace() {
           ) : null}
         </div>
       </div>
+
+      {/* Collapsible Saved Comparisons Panel (Authenticated only, lazy-fetched on expand/save) */}
+      {authenticated ? (
+        <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1014]">
+          <button
+            type="button"
+            aria-expanded={savedPanelOpen}
+            onClick={() => {
+              setSavedPanelOpen((prev) => {
+                const next = !prev;
+                if (next) setSavedComparisonsRequested(true);
+                return next;
+              });
+            }}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-[150ms] hover:bg-white/[0.03] cursor-pointer rounded-[12px]"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#F2F1F0]">
+              <Bookmark className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+              <span>Minhas comparações salvas</span>
+              {savedComparisonsQuery.data ? (
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {savedComparisonsQuery.data.data.total}
+                </Badge>
+              ) : null}
+            </span>
+            <ChevronDown
+              className={cn(
+                'h-4 w-4 text-[#A5A9B1] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+                savedPanelOpen && 'scale-y-[-1]',
+              )}
+              aria-hidden="true"
+            />
+          </button>
+
+          {savedPanelOpen ? (
+            <div className="border-t border-white/[0.07] px-4 py-3 space-y-2.5">
+              {savedComparisonsQuery.isLoading ? (
+                <div className="space-y-2" role="status" aria-label="Carregando comparações salvas">
+                  <Skeleton className="h-12 w-full rounded-[9px]" />
+                  <Skeleton className="h-12 w-full rounded-[9px]" />
+                </div>
+              ) : savedComparisonsQuery.isError ? (
+                <ErrorState
+                  title="Não foi possível carregar comparações salvas"
+                  message={
+                    savedComparisonsQuery.error instanceof Error
+                      ? savedComparisonsQuery.error.message
+                      : 'Falha temporária ao consultar sua conta.'
+                  }
+                  onRetry={() => {
+                    void savedComparisonsQuery.refetch();
+                  }}
+                />
+              ) : savedComparisons.length === 0 ? (
+                <p className="text-xs text-[#A5A9B1]">
+                  Nenhuma comparação salva ainda. Selecione ao menos 2 veículos e clique em{' '}
+                  <strong className="text-[#F2F1F0]">Salvar comparação</strong>.
+                </p>
+              ) : (
+                <ul className="space-y-2" role="list">
+                  {savedComparisons.map((item) => {
+                    const fallbackLabel =
+                      item.vehicles.length > 0
+                        ? item.vehicles.map((v) => `${v.manufacturer} ${v.model}`).join(' vs ')
+                        : `${item.versionIds.length} versões`;
+                    const displayTitle = item.title?.trim() || fallbackLabel;
+                    const shareHref = `/comparar?${item.versionIds
+                      .map((id) => `v=${encodeURIComponent(id)}`)
+                      .join('&')}${item.onlyDifferences ? '&diff=true' : ''}`;
+
+                    return (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/[0.07] bg-[#14171E] px-3 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="truncate text-xs font-medium text-[#F2F1F0]">
+                            {displayTitle}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#969AA3]">
+                            <span className="font-mono">{item.versionIds.length} versões</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono">{formatSavedDatePtBr(item.createdAt)}</span>
+                            {item.onlyDifferences ? (
+                              <Badge variant="ruby" className="px-1.5 py-0 text-[9.5px]">
+                                Somente diferenças
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Link
+                            href={shareHref}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              handleLoadSavedComparison(item);
+                            }}
+                            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-white/[0.1] bg-[#1C1F26] px-2.5 text-[11px] font-medium text-[#F2F1F0] transition-colors duration-[150ms] hover:border-[#DC7387]/55 hover:text-[#F5D3DA]"
+                          >
+                            <span>Abrir</span>
+                            <ArrowRight className="h-3 w-3 text-[#DC7387]" aria-hidden="true" />
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={deletingSavedId === item.id}
+                            aria-label={`Excluir comparação salva ${displayTitle}`}
+                            onClick={() => void handleDeleteSavedComparison(item.id)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] transition-colors duration-[150ms] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Accessible live feedback for clipboard & export actions */}
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">

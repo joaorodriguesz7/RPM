@@ -9,7 +9,12 @@ import type {
   GarageVehicleDetailResponse,
   GarageVehicleSummary,
 } from '@/shared/api-contracts';
-import { FIAT_UNO_2001_ASSET } from '@/engine3d/asset-manifest';
+import {
+  FIAT_UNO_2001_ASSET,
+  HONDA_CIVIC_EG6_ASSET,
+  LAMBORGHINI_GALLARDO_ASSET,
+  PEUGEOT_208_CMP_ASSET,
+} from '@/engine3d/asset-manifest';
 import {
   CAMERA_LIMITS,
   CAMERA_PRESET_CONFIGS,
@@ -531,5 +536,70 @@ describe('GarageWorkspace', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Gate G8 · Modo fotográfico')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-ruby-studio-canvas')).not.toBeInTheDocument();
+  });
+
+  it('allows switching across all 4 homologated CC BY 4.0 models in Gate G8 3D showcase with accurate author attribution', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/v1/auth/me')) {
+        return jsonResponse(makeSessionResponse(false));
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
+    });
+
+    renderGarageWorkspace();
+
+    // Strict lazy opt-in: zero 3D canvas before user clicks Inspecionar palco 3D
+    const optInButton = await screen.findByRole('button', { name: /Inspecionar palco 3D/i });
+    expect(screen.queryByTestId('mock-ruby-studio-canvas')).not.toBeInTheDocument();
+
+    fireEvent.click(optInButton);
+
+    const switcher = await screen.findByRole('group', {
+      name: /Selecionar modelo 3D homologado Gate G8/i,
+    });
+    expect(within(switcher).getByRole('button', { name: /Fiat Uno 2001/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(switcher).getByRole('button', { name: /Honda Civic EG6/i })).toHaveTextContent(
+      '1,6 MB',
+    );
+    expect(within(switcher).getByRole('button', { name: /Peugeot 208/i })).toHaveTextContent(
+      '1,5 MB',
+    );
+    expect(
+      within(switcher).getByRole('button', { name: /Lamborghini Gallardo/i }),
+    ).toHaveTextContent('6,4 MB');
+
+    // Switch to Honda Civic EG6 -> verifies asset ID and rifdanzz CC BY 4.0 attribution
+    fireEvent.click(within(switcher).getByRole('button', { name: /Honda Civic EG6/i }));
+    expect(await screen.findByTestId('mock-ruby-studio-canvas')).toHaveAttribute(
+      'data-asset-id',
+      HONDA_CIVIC_EG6_ASSET.assetId,
+    );
+    expect(
+      screen.getByRole('link', { name: /Representativo de geração · rifdanzz · CC BY 4\.0/i }),
+    ).toHaveAttribute('href', HONDA_CIVIC_EG6_ASSET.sourceUrl);
+
+    // Switch to Peugeot 208 -> verifies asset ID and muha692 CC BY 4.0 attribution
+    fireEvent.click(within(switcher).getByRole('button', { name: /Peugeot 208/i }));
+    expect(screen.getByTestId('mock-ruby-studio-canvas')).toHaveAttribute(
+      'data-asset-id',
+      PEUGEOT_208_CMP_ASSET.assetId,
+    );
+    expect(
+      screen.getByRole('link', { name: /Representativo de geração · muha692 · CC BY 4\.0/i }),
+    ).toHaveAttribute('href', PEUGEOT_208_CMP_ASSET.sourceUrl);
+
+    // Switch to Lamborghini Gallardo -> verifies asset ID and ALIEEEN CC BY 4.0 attribution
+    fireEvent.click(within(switcher).getByRole('button', { name: /Lamborghini Gallardo/i }));
+    expect(screen.getByTestId('mock-ruby-studio-canvas')).toHaveAttribute(
+      'data-asset-id',
+      LAMBORGHINI_GALLARDO_ASSET.assetId,
+    );
+    expect(
+      screen.getByRole('link', { name: /Representativo de geração · ALIEEEN · CC BY 4\.0/i }),
+    ).toHaveAttribute('href', LAMBORGHINI_GALLARDO_ASSET.sourceUrl);
   });
 });

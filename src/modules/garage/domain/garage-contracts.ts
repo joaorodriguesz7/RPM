@@ -11,6 +11,7 @@ import type {
   GarageRefuelItem,
   GarageServiceItem,
   GarageVehicleSummary,
+  SavedSimulationType,
 } from '@/shared/api-contracts';
 import { DomainError } from '@/shared/errors';
 import { MoneyDecimal, ZERO, brlToCents, centsToBrl, toDecimal } from '@/shared/money';
@@ -34,6 +35,66 @@ export const ALLOWED_ODOMETER_SOURCES = [
   'refuel',
   'inspection',
 ] as const satisfies readonly GarageOdometerSource[];
+
+export const ALLOWED_SAVED_SIMULATION_TYPES = [
+  'finance',
+  'amortization',
+  'consortium',
+  'fuel',
+  'ownership',
+  'depreciation',
+] as const satisfies readonly SavedSimulationType[];
+
+export const MAX_SIMULATION_SNAPSHOT_JSON_CHARS = 8_192;
+
+const FORBIDDEN_SNAPSHOT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function deduplicateVersionIds(versionIds: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const rawId of versionIds) {
+    const normalized = rawId.trim().toLowerCase();
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      unique.push(normalized);
+    }
+  }
+  return unique;
+}
+
+export function hasForbiddenSnapshotKeys(value: unknown, depth = 0): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  if (depth > 12) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasForbiddenSnapshotKeys(item, depth + 1));
+  }
+  const proto = Object.getPrototypeOf(value) as unknown;
+  if (proto !== Object.prototype && proto !== null) {
+    return true;
+  }
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    if (FORBIDDEN_SNAPSHOT_KEYS.has(key)) {
+      return true;
+    }
+    if (hasForbiddenSnapshotKeys((value as Record<string, unknown>)[key], depth + 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getSerializedSnapshotLength(value: Record<string, unknown>): number | null {
+  try {
+    const serialized = JSON.stringify(value);
+    return typeof serialized === 'string' ? serialized.length : null;
+  } catch {
+    return null;
+  }
+}
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -235,12 +296,76 @@ export const CreateGarageOdometerSchema = z.strictObject({
   source: z.enum(ALLOWED_ODOMETER_SOURCES).default('manual'),
 });
 
+export const CreateSavedComparisonSchema = z
+  .strictObject({
+    title: z
+      .string({ error: 'Título deve ser uma string.' })
+      .trim()
+      .min(1, 'Título não pode ser vazio.')
+      .max(120, 'Título deve ter no máximo 120 caracteres.')
+      .optional()
+      .nullable(),
+    versionIds: z
+      .array(UuidParamSchema, { error: 'Informe uma lista de 2 a 4 versões UUID.' })
+      .min(2, 'Selecione ao menos 2 versões para comparar.')
+      .max(4, 'Selecione no máximo 4 versões para comparar.'),
+    onlyDifferences: z.boolean({ error: 'onlyDifferences deve ser booleano.' }).optional(),
+  })
+  .refine((value) => deduplicateVersionIds(value.versionIds).length >= 2, {
+    path: ['versionIds'],
+    message: 'Informe ao menos 2 versões distintas para salvar a comparação.',
+  });
+
+const BoundedSnapshotSchema = z
+  .unknown()
+  .refine(
+    (val): val is Record<string, unknown> =>
+      val !== null && typeof val === 'object' && !Array.isArray(val),
+    { message: 'Snapshot deve ser um objeto JSON válido.' },
+  )
+  .refine((val) => !hasForbiddenSnapshotKeys(val), {
+    message: 'Snapshot contém chaves não permitidas ou profundidade excessiva.',
+  })
+  .pipe(z.record(z.string(), z.unknown()))
+  .refine(
+    (val) => {
+      const length = getSerializedSnapshotLength(val);
+      return length !== null && length <= MAX_SIMULATION_SNAPSHOT_JSON_CHARS;
+    },
+    {
+      message: `Snapshot excede o limite máximo de ${MAX_SIMULATION_SNAPSHOT_JSON_CHARS} caracteres.`,
+    },
+  );
+
+export const CreateSavedSimulationSchema = z.strictObject({
+  simulationType: z.enum(ALLOWED_SAVED_SIMULATION_TYPES, {
+    error: 'Tipo de simulação inválido.',
+  }),
+  formulaVersion: z
+    .string({ error: 'Informe a versão da fórmula utilizada.' })
+    .trim()
+    .min(1, 'Versão da fórmula não pode ser vazia.')
+    .max(48, 'Versão da fórmula excede 48 caracteres.'),
+  title: z
+    .string({ error: 'Título deve ser uma string.' })
+    .trim()
+    .min(1, 'Título não pode ser vazio.')
+    .max(120, 'Título deve ter no máximo 120 caracteres.')
+    .optional()
+    .nullable(),
+  versionId: UuidParamSchema.optional().nullable(),
+  assumptionsSnapshot: BoundedSnapshotSchema,
+  resultSummarySnapshot: BoundedSnapshotSchema,
+});
+
 export type CreateGarageVehicleInput = z.infer<typeof CreateGarageVehicleSchema>;
 export type UpdateGarageVehicleInput = z.infer<typeof UpdateGarageVehicleSchema>;
 export type CreateGarageServiceInput = z.infer<typeof CreateGarageServiceSchema>;
 export type CreateGarageRefuelInput = z.infer<typeof CreateGarageRefuelSchema>;
 export type CreateGarageExpenseInput = z.infer<typeof CreateGarageExpenseSchema>;
 export type CreateGarageOdometerInput = z.infer<typeof CreateGarageOdometerSchema>;
+export type CreateSavedComparisonInput = z.infer<typeof CreateSavedComparisonSchema>;
+export type CreateSavedSimulationInput = z.infer<typeof CreateSavedSimulationSchema>;
 
 // ============================================================================
 // Exact Decimal / Monetary Helpers
@@ -364,6 +489,29 @@ export interface GarageOdometerRecord {
   createdAt: Date;
 }
 
+export interface SavedComparisonRecord {
+  id: string;
+  ownerId: string;
+  title: string | null;
+  versionIds: string[];
+  onlyDifferences: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface SavedSimulationRecord {
+  id: string;
+  ownerId: string;
+  simulationType: SavedSimulationType;
+  formulaVersion: string;
+  title: string | null;
+  versionId: string | null;
+  assumptionsSnapshot: Record<string, unknown>;
+  resultSummarySnapshot: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface FipeSnapshotPrice {
   priceBrl: string;
   referenceMonth: string;
@@ -478,6 +626,36 @@ export interface GarageRepository {
       source: GarageOdometerSource;
     },
   ): Promise<GarageOdometerRecord>;
+
+  // Saved comparisons (strictly owner-scoped)
+  listSavedComparisons(ownerId: string): Promise<SavedComparisonRecord[]>;
+  createSavedComparison(
+    ownerId: string,
+    input: {
+      title: string | null;
+      versionIds: string[];
+      onlyDifferences: boolean;
+    },
+  ): Promise<SavedComparisonRecord>;
+  deleteSavedComparison(ownerId: string, comparisonId: string): Promise<boolean>;
+
+  // Saved simulations (strictly owner-scoped)
+  listSavedSimulations(
+    ownerId: string,
+    simulationType?: SavedSimulationType,
+  ): Promise<SavedSimulationRecord[]>;
+  createSavedSimulation(
+    ownerId: string,
+    input: {
+      simulationType: SavedSimulationType;
+      formulaVersion: string;
+      title: string | null;
+      versionId: string | null;
+      assumptionsSnapshot: Record<string, unknown>;
+      resultSummarySnapshot: Record<string, unknown>;
+    },
+  ): Promise<SavedSimulationRecord>;
+  deleteSavedSimulation(ownerId: string, simulationId: string): Promise<boolean>;
 }
 
 // ============================================================================

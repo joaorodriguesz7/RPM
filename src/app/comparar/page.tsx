@@ -1,15 +1,43 @@
+import { randomUUID } from 'node:crypto';
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { PageHeader } from '@/components/layout/page-header';
 import { CompareWorkspace } from '@/components/domain/compare-workspace';
 import { PageReveal } from '@/components/ui/motion-provider';
 import { Skeleton } from '@/components/ui/skeleton';
+import { VehicleIdParamSchema } from '@/modules/catalog/domain/catalog-contracts';
+import { getComparisonService } from '@/modules/comparison/application/comparison-service';
+import type { CompareVehiclesResponse } from '@/shared/api-contracts';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Comparar',
 };
+
+function parseInitialVehicleIds(raw: string | string[] | undefined): string[] {
+  const entries = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const unique: string[] = [];
+
+  for (const entry of entries) {
+    for (const part of entry.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed || unique.length >= 4) continue;
+      const parsed = VehicleIdParamSchema.safeParse(trimmed);
+      if (parsed.success && !unique.includes(parsed.data)) {
+        unique.push(parsed.data);
+      }
+    }
+  }
+
+  return unique;
+}
+
+function parseOnlyDifferences(raw: string | string[] | undefined): boolean {
+  const candidate = Array.isArray(raw) ? raw[0] : raw;
+  const normalized = candidate?.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1';
+}
 
 function CompareFallback() {
   return (
@@ -23,7 +51,27 @@ function CompareFallback() {
   );
 }
 
-export default function CompararPage() {
+export default async function CompararPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ v?: string | string[]; diff?: string | string[] }>;
+}) {
+  const resolvedParams = await searchParams;
+  const initialVehicleIds = parseInitialVehicleIds(resolvedParams?.v);
+  const initialOnlyDifferences = parseOnlyDifferences(resolvedParams?.diff);
+
+  let initialComparison: CompareVehiclesResponse | undefined;
+  if (initialVehicleIds.length >= 1) {
+    try {
+      initialComparison = await getComparisonService().compareVehicles(
+        { ids: initialVehicleIds, onlyDifferences: initialOnlyDifferences },
+        randomUUID(),
+      );
+    } catch {
+      initialComparison = undefined;
+    }
+  }
+
   return (
     <PageReveal>
       <PageHeader
@@ -34,7 +82,11 @@ export default function CompararPage() {
         statusVariant="ruby"
       />
       <Suspense fallback={<CompareFallback />}>
-        <CompareWorkspace />
+        <CompareWorkspace
+          initialComparison={initialComparison}
+          initialVehicleIds={initialVehicleIds}
+          initialOnlyDifferences={initialOnlyDifferences}
+        />
       </Suspense>
     </PageReveal>
   );

@@ -4,12 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
+  AuthSessionResponse,
   CatalogListResponse,
   CompareVehicleColumnData,
   CompareVehiclesResponse,
+  SavedComparisonsListResponse,
 } from '@/shared/api-contracts';
 import type { Evidence } from '@/shared/provenance';
 import { compareVehicleVersions } from '@/modules/comparison/domain/comparison-engine';
+import { AuthProvider } from '@/components/providers/auth-provider';
+import { ToastProvider } from '@/components/ui/toast';
 import {
   buildComparisonCsv,
   buildComparisonMarkdown,
@@ -906,6 +910,202 @@ describe('CompareWorkspace', () => {
         '/comparar?v=veh-corolla-2025&v=veh-civic-2025',
         { scroll: false },
       );
+    });
+  });
+
+  it('hydrates synchronously from SSR initialComparison without firing a client /api/v1/compare fetch', () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const ssrResponse: CompareVehiclesResponse = {
+      data: {
+        vehicles: [COROLLA_COL, UNO_COL],
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-ssr-cmp',
+        latestReferenceMonth: '2026-12',
+        generatedAt: '2026-12-16T20:00:00.000Z',
+      },
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 0 } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <CompareWorkspace
+          initialComparison={ssrResponse}
+          initialVehicleIds={['veh-corolla-2025', 'veh-uno-2013']}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('8,03')).toBeInTheDocument();
+    expect(screen.getByText('12,58')).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 154.200,00').length).toBeGreaterThan(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('saves comparisons via POST /api/v1/me/comparisons and lazily loads + deletes inside Minhas comparações salvas', async () => {
+    mockSearchParams = new URLSearchParams('v=veh-corolla-2025&v=veh-uno-2013');
+
+    const sessionPayload: AuthSessionResponse = {
+      data: {
+        authenticated: true,
+        user: {
+          id: '11111111-1111-4111-8111-111111111111',
+          name: 'Ana RPM',
+          email: 'ana@rpm.local',
+          image: null,
+          role: 'user',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+        providers: { credentials: true, google: false },
+        databaseState: 'ready',
+      },
+      meta: { requestId: 'req-cmp-auth', generatedAt: '2026-12-16T20:00:00.000Z' },
+    };
+
+    let savedList: SavedComparisonsListResponse['data']['items'] = [];
+    const postBodies: unknown[] = [];
+    let getComparisonsCount = 0;
+    let deletedId: string | null = null;
+
+    const ssrResponse: CompareVehiclesResponse = {
+      data: {
+        vehicles: [COROLLA_COL, UNO_COL],
+        databaseState: 'ready',
+      },
+      meta: {
+        requestId: 'req-ssr-save-cmp',
+        latestReferenceMonth: '2026-12',
+        generatedAt: '2026-12-16T20:00:00.000Z',
+      },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.includes('/api/v1/auth/me')) {
+        return new Response(JSON.stringify(sessionPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/v1/me/favorites')) {
+        return new Response(
+          JSON.stringify({
+            data: { items: [], total: 0 },
+            meta: { requestId: 'req-fav', generatedAt: '2026-12-16T20:00:00.000Z' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/v1/me/comparisons') && method === 'GET') {
+        getComparisonsCount += 1;
+        const payload: SavedComparisonsListResponse = {
+          data: { items: savedList, total: savedList.length },
+          meta: { requestId: 'req-saved-list', generatedAt: '2026-12-16T20:01:00.000Z' },
+        };
+        return new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/me/comparisons') && method === 'POST') {
+        const parsed = JSON.parse(String(init?.body)) as {
+          versionIds: string[];
+          onlyDifferences: boolean;
+          title: string;
+        };
+        postBodies.push({ body: parsed, headers: init?.headers });
+        savedList = [
+          {
+            id: 'cmp-saved-1',
+            title: parsed.title,
+            versionIds: parsed.versionIds,
+            onlyDifferences: parsed.onlyDifferences,
+            vehicles: [COROLLA_COL.detail.vehicle, UNO_COL.detail.vehicle],
+            createdAt: '2026-12-16T20:05:00.000Z',
+            updatedAt: '2026-12-16T20:05:00.000Z',
+          },
+        ];
+        return new Response(
+          JSON.stringify({
+            data: { item: savedList[0] },
+            meta: { requestId: 'req-saved-post', generatedAt: '2026-12-16T20:05:00.000Z' },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/api/v1/me/comparisons/cmp-saved-1') && method === 'DELETE') {
+        deletedId = 'cmp-saved-1';
+        savedList = [];
+        return new Response(
+          JSON.stringify({
+            data: { deleted: true },
+            meta: { requestId: 'req-saved-del', generatedAt: '2026-12-16T20:06:00.000Z' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify(ssrResponse), { status: 200 });
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <AuthProvider>
+            <CompareWorkspace
+              initialComparison={ssrResponse}
+              initialVehicleIds={['veh-corolla-2025', 'veh-uno-2013']}
+            />
+          </AuthProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    const toggleSavedButton = await screen.findByRole('button', {
+      name: /Minhas comparações salvas/i,
+    });
+    expect(toggleSavedButton).toHaveAttribute('aria-expanded', 'false');
+    expect(getComparisonsCount).toBe(0);
+
+    // Save current comparison
+    fireEvent.click(screen.getByRole('button', { name: /Salvar comparação/i }));
+    await waitFor(() => {
+      expect(postBodies).toHaveLength(1);
+    });
+    expect(postBodies[0]).toEqual(
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Requested-With': 'RPM' }),
+        body: {
+          versionIds: ['veh-corolla-2025', 'veh-uno-2013'],
+          onlyDifferences: false,
+          title: 'Toyota Corolla vs Fiat Uno',
+        },
+      }),
+    );
+
+    // Expand saved comparisons drawer -> renders saved entry and deletes it cleanly
+    fireEvent.click(toggleSavedButton);
+    const savedListEl = await screen.findByRole('list');
+    expect(within(savedListEl).getByText('Toyota Corolla vs Fiat Uno')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(savedListEl).getByRole('button', {
+        name: /Excluir comparação salva Toyota Corolla vs Fiat Uno/i,
+      }),
+    );
+    await waitFor(() => {
+      expect(deletedId).toBe('cmp-saved-1');
     });
   });
 });

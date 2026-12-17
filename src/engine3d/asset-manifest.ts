@@ -53,6 +53,70 @@ export const FIAT_UNO_2001_ASSET: Homologated3dAssetMetadata = {
   eligibleFamilyLabel: 'Fiat Uno 1ª Geração (Tipo 146 / Mille)',
 };
 
+export const HONDA_CIVIC_EG6_ASSET: Homologated3dAssetMetadata = {
+  assetId: 'honda-civic-eg6-rifdanzz-cc-by-4',
+  modelUrl: '/assets/3d/models/honda-civic-eg6-rifdanzz.glb',
+  hdriUrl: STUDIO_HDRI_ASSET.url,
+  hdriLicenseId: STUDIO_HDRI_ASSET.licenseId,
+  hdriAttribution: STUDIO_HDRI_ASSET.attribution,
+  title: 'Honda Civic 5ª Geração (EG6 · 1991–1995)',
+  licenseId: 'CC-BY-4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  author: 'rifdanzz',
+  authorUrl: 'https://sketchfab.com/rifdanzz',
+  sourceUrl: 'https://sketchfab.com/3d-models/1991-honda-civic-eg6-f81da34570b145deb463fa091604d251',
+  checksumSha256: '0bf94a7d3d3f6dd574a64b15c08820735cdaf78a7213d4d747af438a886d3710',
+  fileSizeBytes: 1_677_568,
+  triangleCount: 21_594,
+  correspondence: 'generation_representative',
+  correspondenceNote:
+    'Modelo 3D representativo da 5ª geração Honda Civic (EG/EJ, 1991–1995). Nunca exibido para Civic G6–G11.',
+  eligibleFamilyLabel: 'Honda Civic 5ª Geração (EG/EJ · 1991–1995)',
+};
+
+export const PEUGEOT_208_CMP_ASSET: Homologated3dAssetMetadata = {
+  assetId: 'peugeot-208-muha692-cc-by-4',
+  modelUrl: '/assets/3d/models/peugeot-208-muha692.glb',
+  hdriUrl: STUDIO_HDRI_ASSET.url,
+  hdriLicenseId: STUDIO_HDRI_ASSET.licenseId,
+  hdriAttribution: STUDIO_HDRI_ASSET.attribution,
+  title: 'Peugeot 208 (2ª geração · Plataforma CMP)',
+  licenseId: 'CC-BY-4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  author: 'muha692',
+  authorUrl: 'https://sketchfab.com/muha692',
+  sourceUrl: 'https://sketchfab.com/3d-models/peugeot-208-low-poly-1acd0a4c70ea47888040f0c2cda3f408',
+  checksumSha256: '03d74d757224929528c6be9096583596b1a3b963daec7d2482d8595f33e55b3d',
+  fileSizeBytes: 1_526_372,
+  triangleCount: 20_522,
+  correspondence: 'generation_representative',
+  correspondenceNote:
+    'Modelo 3D representativo da 2ª geração Peugeot 208 (CMP, 2020–2026). Nunca aplicado à 1ª geração (2013–2019).',
+  eligibleFamilyLabel: 'Peugeot 208 2ª Geração (CMP)',
+};
+
+export const LAMBORGHINI_GALLARDO_ASSET: Homologated3dAssetMetadata = {
+  assetId: 'lamborghini-gallardo-alieeen-cc-by-4',
+  modelUrl: '/assets/3d/models/lamborghini-gallardo-alieeen.glb',
+  hdriUrl: STUDIO_HDRI_ASSET.url,
+  hdriLicenseId: STUDIO_HDRI_ASSET.licenseId,
+  hdriAttribution: STUDIO_HDRI_ASSET.attribution,
+  title: 'Lamborghini Gallardo (1ª geração · Coupé)',
+  licenseId: 'CC-BY-4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+  author: 'ALIEEEN',
+  authorUrl: 'https://sketchfab.com/ALIEEEN',
+  sourceUrl:
+    'https://sketchfab.com/3d-models/free-lamborghini-gallardo-2004-e6a7d7e98f4c46ca841eb930184b0f09',
+  checksumSha256: '8f249dffc5ffbdf03044ee22829b8fdf1a6b71bcf5160a2b4e13fba605919e57',
+  fileSizeBytes: 6_665_604,
+  triangleCount: 82_146,
+  correspondence: 'generation_representative',
+  correspondenceNote:
+    'Modelo 3D representativo da família Lamborghini Gallardo (carroceria Coupé, 2004–2013).',
+  eligibleFamilyLabel: 'Lamborghini Gallardo (1ª Geração)',
+};
+
 const HOMOLOGATED_3D_ENTRIES: readonly Homologated3dManifestEntry[] = [
   {
     metadata: FIAT_UNO_2001_ASSET,
@@ -71,6 +135,32 @@ const HOMOLOGATED_3D_ENTRIES: readonly Homologated3dManifestEntry[] = [
       }
 
       return true;
+    },
+  },
+  {
+    metadata: HONDA_CIVIC_EG6_ASSET,
+    matches: ({ manufacturer, model, modelYear }) => {
+      const mfg = manufacturer.trim().toLowerCase();
+      const mdl = model.trim().toLowerCase();
+      if (mfg !== 'honda' || mdl !== 'civic') return false;
+      return modelYear !== null && modelYear >= 1991 && modelYear <= 1995;
+    },
+  },
+  {
+    metadata: PEUGEOT_208_CMP_ASSET,
+    matches: ({ manufacturer, model, modelYear }) => {
+      const mfg = manufacturer.trim().toLowerCase();
+      const mdl = model.trim().toLowerCase();
+      if (mfg !== 'peugeot' || mdl !== '208') return false;
+      return modelYear !== null && modelYear >= 2020;
+    },
+  },
+  {
+    metadata: LAMBORGHINI_GALLARDO_ASSET,
+    matches: ({ manufacturer, model }) => {
+      const mfg = manufacturer.trim().toLowerCase();
+      const mdl = model.trim().toLowerCase();
+      return mfg === 'lamborghini' && mdl === 'gallardo';
     },
   },
 ];
@@ -99,9 +189,13 @@ export function resolveHomologated3dAsset(
 
 /**
  * Returns the primary Gate G8 homologated showcase asset for explicit user-triggered 3D inspection
- * on /garagem (always clearly labeled as Fiat Uno 2001 · CC BY 4.0 · B.M.A).
+ * on /garagem (always clearly labeled with author, license, and correspondence level).
  */
-export function getGateG8ShowcaseAsset(): Homologated3dAssetMetadata {
+export function getGateG8ShowcaseAsset(assetId?: string): Homologated3dAssetMetadata {
+  if (assetId) {
+    const matched = HOMOLOGATED_3D_ENTRIES.find((entry) => entry.metadata.assetId === assetId);
+    if (matched) return matched.metadata;
+  }
   return FIAT_UNO_2001_ASSET;
 }
 

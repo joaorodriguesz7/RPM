@@ -4,11 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
+  AuthSessionResponse,
   CatalogListResponse,
+  FavoritesListResponse,
   HealthCheckResponse,
   MarketRankingsResponse,
 } from '@/shared/api-contracts';
+import { AuthProvider } from '@/components/providers/auth-provider';
 import { HomeWorkspace } from '@/components/domain/home-workspace';
+import { mapCatalogSummaryToCardData, VehicleCard } from '@/components/domain/vehicle-card';
+import { ToastProvider } from '@/components/ui/toast';
 
 vi.mock('next/link', () => ({
   default: ({
@@ -313,5 +318,157 @@ describe('HomeWorkspace', () => {
     await waitFor(() => {
       expect(fetchSpy.mock.calls.length).toBeGreaterThan(callsBefore);
     });
+  });
+
+  it('hydrates synchronously from SSR initialData without firing duplicate client fetches', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 0 } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <HomeWorkspace
+          initialCatalog={CATALOG_FIXTURE}
+          initialRankings={makeRankingsFixture('top_depreciation')}
+          initialHealth={HEALTH_FIXTURE}
+        />
+      </QueryClientProvider>,
+    );
+
+    const panorama = screen.getByRole('region', { name: 'Panorama da plataforma' });
+    expect(within(panorama).getByText('2.450')).toBeInTheDocument();
+    expect(within(panorama).getByText('2.400')).toBeInTheDocument();
+    expect(within(panorama).getByText('20')).toBeInTheDocument();
+    expect(screen.getByText('-8,08%')).toBeInTheDocument();
+    expect(screen.getByText('Corolla')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('syncs accessible VehicleCard favorite toggle with AuthProvider and /api/v1/me/favorites', async () => {
+    let isFavoritedInBackend = false;
+    const mutationCalls: Array<{ url: string; method: string; headers: HeadersInit | undefined }> = [];
+
+    const sessionPayload: AuthSessionResponse = {
+      data: {
+        authenticated: true,
+        user: {
+          id: '11111111-1111-4111-8111-111111111111',
+          name: 'Carla RPM',
+          email: 'carla@rpm.local',
+          image: null,
+          role: 'user',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+        providers: { credentials: true, google: false },
+        databaseState: 'ready',
+      },
+      meta: { requestId: 'req-fav-auth', generatedAt: '2026-12-16T20:00:00.000Z' },
+    };
+
+    const corollaItem = CATALOG_FIXTURE.data.items[0]!;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.includes('/api/v1/auth/me')) {
+        return new Response(JSON.stringify(sessionPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/me/favorites') && method === 'GET') {
+        const list: FavoritesListResponse = {
+          data: {
+            items: isFavoritedInBackend
+              ? [
+                  {
+                    id: 'fav-1',
+                    versionId: corollaItem.id,
+                    createdAt: '2026-12-16T21:00:00.000Z',
+                    vehicle: corollaItem,
+                  },
+                ]
+              : [],
+            total: isFavoritedInBackend ? 1 : 0,
+          },
+          meta: { requestId: 'req-fav-list', generatedAt: '2026-12-16T21:00:00.000Z' },
+        };
+        return new Response(JSON.stringify(list), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/api/v1/me/favorites') && method === 'POST') {
+        isFavoritedInBackend = true;
+        mutationCalls.push({ url, method, headers: init?.headers });
+        return new Response(
+          JSON.stringify({
+            data: { versionId: corollaItem.id, favorited: true },
+            meta: { requestId: 'req-fav-post', generatedAt: '2026-12-16T21:01:00.000Z' },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes(`/api/v1/me/favorites/${corollaItem.id}`) && method === 'DELETE') {
+        isFavoritedInBackend = false;
+        mutationCalls.push({ url, method, headers: init?.headers });
+        return new Response(
+          JSON.stringify({
+            data: { versionId: corollaItem.id, favorited: false },
+            meta: { requestId: 'req-fav-del', generatedAt: '2026-12-16T21:02:00.000Z' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <AuthProvider>
+            <VehicleCard vehicle={mapCatalogSummaryToCardData(corollaItem)} />
+          </AuthProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    const favButton = await screen.findByRole('button', { name: 'Salvar nos favoritos' });
+    expect(favButton).toHaveAttribute('aria-pressed', 'false');
+
+    // Wait for session auth hydration before toggling
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        '/api/v1/me/favorites',
+        expect.objectContaining({ method: 'GET' }),
+      );
+    });
+
+    fireEvent.click(favButton);
+
+    const activeFavButton = await screen.findByRole('button', { name: 'Remover dos favoritos' });
+    expect(activeFavButton).toHaveAttribute('aria-pressed', 'true');
+    expect(mutationCalls[0]).toEqual(
+      expect.objectContaining({
+        url: '/api/v1/me/favorites',
+        method: 'POST',
+        headers: expect.objectContaining({ 'X-Requested-With': 'RPM' }),
+      }),
+    );
+
+    fireEvent.click(activeFavButton);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Salvar nos favoritos' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    });
+    expect(mutationCalls[1]?.method).toBe('DELETE');
   });
 });

@@ -34,7 +34,7 @@ import type {
   GarageVehicleSummary,
 } from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
-import { getGateG8ShowcaseAsset } from '@/engine3d/asset-manifest';
+import { getGateG8ShowcaseAsset, listHomologated3dAssets } from '@/engine3d/asset-manifest';
 import { fetchApiJson } from '@/components/providers/query-provider';
 import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
@@ -232,7 +232,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
   const [activeTab, setActiveTab] = useState<GarageTabKey>('resumo');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [demo3dActive, setDemo3dActive] = useState(false);
+  const [selectedDemoAssetId, setSelectedDemoAssetId] = useState<string>(
+    () => getGateG8ShowcaseAsset().assetId,
+  );
   const [authBannerDismissed, setAuthBannerDismissed] = useState(false);
+
+  const homologated3dAssets = useMemo(() => listHomologated3dAssets(), []);
 
   // Add Vehicle Dialog state
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -722,7 +727,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
   // VISITOR MODE (Unauthenticated)
   // ============================================================================
   if (!authenticated && !authLoading) {
-    const showcaseAsset = demo3dActive ? getGateG8ShowcaseAsset() : null;
+    const showcaseAsset = demo3dActive ? getGateG8ShowcaseAsset(selectedDemoAssetId) : null;
 
     return (
       <div className="space-y-5">
@@ -750,8 +755,13 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               vehicleTitle={null}
               asset3d={showcaseAsset}
               isDemoMode={demo3dActive}
+              demoAssets={homologated3dAssets}
+              onSelectDemoAsset={setSelectedDemoAssetId}
               onRequestDemo3d={() => setDemo3dActive(true)}
-              onExitDemo3d={() => setDemo3dActive(false)}
+              onExitDemo3d={() => {
+                setDemo3dActive(false);
+                setSelectedDemoAssetId(getGateG8ShowcaseAsset().assetId);
+              }}
               onRequestAddVehicle={() => openAuthDialog('login')}
               addVehicleLabel="Entrar para vincular veículo"
             />
@@ -891,7 +901,9 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
   const secondaryFuelAverages = activeVehicle?.metrics.fuelAverages.slice(1) ?? [];
   const nextAlert = activeVehicle?.metrics.nextServiceAlert ?? null;
   const effectiveStageAsset =
-    demo3dActive && !activeVehicle ? getGateG8ShowcaseAsset() : (activeVehicle?.asset3d ?? null);
+    demo3dActive && !activeVehicle
+      ? getGateG8ShowcaseAsset(selectedDemoAssetId)
+      : (activeVehicle?.asset3d ?? null);
 
   return (
     <div className="space-y-5">
@@ -968,8 +980,17 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
             photoAttribution={activeVehicle?.catalogVehicle?.photoAttribution ?? null}
             asset3d={effectiveStageAsset}
             isDemoMode={demo3dActive && !activeVehicle}
+            demoAssets={homologated3dAssets}
+            onSelectDemoAsset={setSelectedDemoAssetId}
             onRequestDemo3d={!activeVehicle ? () => setDemo3dActive(true) : undefined}
-            onExitDemo3d={demo3dActive && !activeVehicle ? () => setDemo3dActive(false) : undefined}
+            onExitDemo3d={
+              demo3dActive && !activeVehicle
+                ? () => {
+                    setDemo3dActive(false);
+                    setSelectedDemoAssetId(getGateG8ShowcaseAsset().assetId);
+                  }
+                : undefined
+            }
             onRequestAddVehicle={
               !activeVehicle
                 ? () => {

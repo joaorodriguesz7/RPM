@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Homologated3dAssetMetadata } from '@/shared/api-contracts';
+import { listHomologated3dAssets } from '@/engine3d/asset-manifest';
 import {
   CAMERA_LIMITS,
   GARAGE_CAMERA_PRESETS,
@@ -63,11 +64,24 @@ export interface GarageStageFrameProps {
   asset3d?: Homologated3dAssetMetadata | null;
   hasHomologatedGlb?: boolean;
   isDemoMode?: boolean;
+  demoAssets?: readonly Homologated3dAssetMetadata[];
+  onSelectDemoAsset?: (assetId: string) => void;
   onRequestDemo3d?: () => void;
   onExitDemo3d?: () => void;
   onRequestAddVehicle?: () => void;
   addVehicleLabel?: string;
   className?: string;
+}
+
+const DEMO_MODEL_SHORT_LABELS: Readonly<Record<string, string>> = {
+  'fiat-uno-2001-bma-cc-by-4': 'Fiat Uno 2001',
+  'honda-civic-eg6-rifdanzz-cc-by-4': 'Honda Civic EG6',
+  'peugeot-208-muha692-cc-by-4': 'Peugeot 208',
+  'lamborghini-gallardo-alieeen-cc-by-4': 'Lamborghini Gallardo',
+};
+
+function getDemoModelShortLabel(asset: Homologated3dAssetMetadata): string {
+  return DEMO_MODEL_SHORT_LABELS[asset.assetId] ?? (asset.title.split('(')[0]?.trim() || asset.title);
 }
 
 function formatTrianglesShort(triangles: number): string {
@@ -91,6 +105,8 @@ export function GarageStageFrame({
   asset3d = null,
   hasHomologatedGlb,
   isDemoMode = false,
+  demoAssets,
+  onSelectDemoAsset,
   onRequestDemo3d,
   onExitDemo3d,
   onRequestAddVehicle,
@@ -100,6 +116,7 @@ export function GarageStageFrame({
   const stageContainerRef = useRef<HTMLElement | null>(null);
 
   const activeAsset3d = asset3d ?? null;
+  const availableDemoAssets = demoAssets ?? listHomologated3dAssets();
   const hasReal3dAsset = Boolean(activeAsset3d) || Boolean(hasHomologatedGlb && activeAsset3d);
 
   const [viewMode, setViewMode] = useState<'3d' | 'photo'>(hasReal3dAsset ? '3d' : 'photo');
@@ -222,10 +239,13 @@ export function GarageStageFrame({
     ? (activeAsset3d?.title ?? 'Fiat Uno 2001 (1ª geração · Tipo 146 / Mille)')
     : (vehicleTitle ?? 'Nenhum veículo vinculado');
 
-  const effectiveSubtitle = isDemoMode
-    ? 'Demonstração Gate G8 · Asset licenciado CC BY 4.0 (B.M.A) com HDRI Poly Haven (CC0 1.0)'
-    : (versionSubtitle ??
-      'Entre para vincular seu veículo real ou inspecione o palco 3D homologado sob demanda.');
+  const effectiveSubtitle =
+    isDemoMode && activeAsset3d
+      ? `Demonstração Gate G8 · ${activeAsset3d.author} (${activeAsset3d.licenseId.replace(/-/g, ' ')}) · ${activeAsset3d.hdriAttribution}`
+      : isDemoMode
+        ? 'Demonstração Gate G8 · Asset licenciado CC BY 4.0 com HDRI Poly Haven (CC0 1.0)'
+        : (versionSubtitle ??
+          'Entre para vincular seu veículo real ou inspecione o palco 3D homologado sob demanda.');
 
   const correspondenceLabel =
     activeAsset3d?.correspondence === 'exact_version'
@@ -233,21 +253,21 @@ export function GarageStageFrame({
       : 'Representativo de geração';
 
   return (
-    <section
-      ref={stageContainerRef}
-      tabIndex={is3dActive ? 0 : undefined}
-      onKeyDown={handleStageKeyDown}
-      aria-label="Palco da garagem Ruby Studio"
-      className={cn(
-        'rpm-studio-stage relative flex flex-col justify-between overflow-hidden rounded-[18px] border border-white/[0.1] focus-visible:outline-2 focus-visible:outline-[#DC7387]',
-        isFullscreen
-          ? 'min-h-dvh rounded-none border-0'
-          : is3dActive
-            ? 'min-h-[540px] sm:min-h-[490px]'
-            : 'min-h-[400px] sm:min-h-[470px]',
-        className,
-      )}
-    >
+    <div className={cn('space-y-3', className)}>
+      <section
+        ref={stageContainerRef}
+        tabIndex={is3dActive ? 0 : undefined}
+        onKeyDown={handleStageKeyDown}
+        aria-label="Palco da garagem Ruby Studio"
+        className={cn(
+          'rpm-studio-stage relative flex flex-col justify-between overflow-hidden rounded-[18px] border border-white/[0.1] focus-visible:outline-2 focus-visible:outline-[#DC7387]',
+          isFullscreen
+            ? 'min-h-dvh rounded-none border-0'
+            : is3dActive
+              ? 'min-h-[540px] sm:min-h-[490px]'
+              : 'min-h-[400px] sm:min-h-[470px]',
+        )}
+      >
       {/* STATE 1: Active Homologated 3D WebGL Canvas (strictly lazy-loaded) */}
       {is3dActive && activeAsset3d ? (
         <div className="absolute inset-0 z-0">
@@ -459,7 +479,7 @@ export function GarageStageFrame({
                   </span>
                   {onRequestDemo3d ? (
                     <span className="font-mono text-[10px]">
-                      Download sob demanda · 9,1 MB GLB + HDRI CC0
+                      Download sob demanda · {availableDemoAssets.length} modelos homologados (1,5–9,1 MB GLB) + HDRI CC0
                     </span>
                   ) : null}
                 </div>
@@ -481,7 +501,7 @@ export function GarageStageFrame({
         <div className="flex-1" />
       )}
 
-      {/* Bottom Studio Controls Bar: Optional Measured Telemetry + Selective Liquid Glass Camera Toolbar */}
+      {/* Bottom Studio Controls Bar: Telemetry + Selective Liquid Glass Camera Toolbar */}
       <div className="relative z-10 flex flex-col gap-2.5 p-4 pt-0 sm:p-6 sm:pt-0">
         <div className="flex flex-wrap items-end justify-between gap-3">
           {/* Measured Real Telemetry Chip (NEVER fabricated FPS) or Photo Credit */}
@@ -599,6 +619,55 @@ export function GarageStageFrame({
           </div>
         </div>
       </div>
-    </section>
+      </section>
+
+      {/* Docked Multi-Model Gate G8 Showroom Selector (outside 3D canvas so vehicles remain 100% unobstructed) */}
+      {isDemoMode && is3dActive && availableDemoAssets.length > 1 && onSelectDemoAsset ? (
+        <div
+          role="group"
+          aria-label="Selecionar modelo 3D homologado Gate G8"
+          className="flex flex-wrap items-center gap-2 rounded-[14px] border border-white/[0.08] bg-[#12161C] px-3.5 py-2.5"
+        >
+          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DC7387]">
+            Showroom Gate G8 ({availableDemoAssets.length})
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {availableDemoAssets.map((item) => {
+              const selected = activeAsset3d?.assetId === item.assetId;
+              const shortLabel = getDemoModelShortLabel(item);
+              const sizeLabel = formatAssetSizeMb(item.fileSizeBytes);
+              return (
+                <button
+                  key={item.assetId}
+                  type="button"
+                  aria-pressed={selected}
+                  title={`${item.title} · ${item.author} (${item.licenseId.replace(/-/g, ' ')})`}
+                  onClick={() => onSelectDemoAsset(item.assetId)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1.5 text-xs font-medium cursor-pointer',
+                    'transition-[background-color,border-color,color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]',
+                    selected
+                      ? 'border-[#DC7387]/65 bg-[#8C1025] text-[#F2F1F0] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                      : 'border-white/[0.08] bg-[#171C24] text-[#C4C7CE] hover:border-white/[0.22] hover:bg-[#1E2430] hover:text-[#F2F1F0]',
+                  )}
+                >
+                  <span>{shortLabel}</span>
+                  <span
+                    className={cn(
+                      'rounded-[5px] px-1.5 py-0.5 font-mono text-[10px] tabular-nums',
+                      selected
+                        ? 'bg-black/25 text-[#F5D3DA]'
+                        : 'bg-white/[0.05] text-[#969AA3]',
+                    )}
+                  >
+                    {sizeLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

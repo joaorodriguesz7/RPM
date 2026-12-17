@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  Bookmark,
   Calculator,
   Car,
   ChevronDown,
@@ -15,23 +16,30 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { VehicleIdParamSchema } from '@/modules/catalog/domain/catalog-contracts';
 import type {
   CatalogListResponse,
   CatalogVehicleSummary,
+  SavedSimulationItem,
+  SavedSimulationsListResponse,
+  SavedSimulationType,
   VehicleDetailResponse,
 } from '@/shared/api-contracts';
 import type { ApiErrorEnvelope } from '@/shared/errors';
 import { formatBrlDisplay } from '@/shared/money';
 import { FINANCIAL_DISCLAIMER } from '@/shared/provenance';
 import type { ConsumptionUnit, FuelType } from '@/shared/units';
+import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
+import { cn } from '@/components/ui/cn';
 import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useToast } from '@/components/ui/toast';
 import { SimulatorInput, SimulatorSelect } from '@/components/domain/simulator-input';
 import { normalizeSimulationResponse } from './response-normalizer';
 import type {
@@ -46,6 +54,26 @@ import type {
 
 export interface SimulatorsWorkbenchProps {
   initialVehicleId?: string;
+  initialVehicleDetail?: VehicleDetailResponse['data'];
+}
+
+const SAVED_SIMULATION_TYPE_LABELS: Record<SavedSimulationType, string> = {
+  finance: 'Financiamento',
+  amortization: 'Amortização',
+  consortium: 'Consórcio',
+  fuel: 'Combustível',
+  ownership: 'Custo de propriedade',
+  depreciation: 'Depreciação',
+};
+
+function formatSavedSimDatePtBr(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(parsed);
 }
 
 interface PbevFuelOption {
@@ -337,21 +365,67 @@ function extractPbevFuelOptions(detail: VehicleDetailResponse['data']): PbevFuel
   });
 }
 
-export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchProps = {}) {
-  const [activeTab, setActiveTab] = useState<SimulatorType>('finance');
-  const [finance, setFinance] = useState<FinanceFormState>(INITIAL_FINANCE);
-  const [amortization, setAmortization] = useState<AmortizationFormState>(INITIAL_AMORTIZATION);
-  const [consortium, setConsortium] = useState<ConsortiumFormState>(INITIAL_CONSORTIUM);
-  const [fuel, setFuel] = useState<FuelFormState>(INITIAL_FUEL);
-  const [ownership, setOwnership] = useState<OwnershipFormState>(INITIAL_OWNERSHIP);
+function derivePrefilledForms(detail: VehicleDetailResponse['data'] | null | undefined): {
+  finance: FinanceFormState;
+  consortium: ConsortiumFormState;
+  ownership: OwnershipFormState;
+  fuel: FuelFormState;
+} {
+  if (!detail) {
+    return {
+      finance: INITIAL_FINANCE,
+      consortium: INITIAL_CONSORTIUM,
+      ownership: INITIAL_OWNERSHIP,
+      fuel: INITIAL_FUEL,
+    };
+  }
 
-  const [loading, setLoading] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [requestError, setRequestError] = useState<RequestErrorState | null>(null);
-  const [resultsByTab, setResultsByTab] = useState<
-    Partial<Record<SimulatorType, NormalizedSimulationResult>>
-  >({});
-  const [showFullSchedule, setShowFullSchedule] = useState(false);
+  const verifiedFipe =
+    detail.vehicle.latestFipePriceBrl && isPositiveDecimal(detail.vehicle.latestFipePriceBrl)
+      ? normalizeDecimalInput(detail.vehicle.latestFipePriceBrl)
+      : '';
+
+  const pbevOptions = extractPbevFuelOptions(detail);
+  let nextFuel: FuelFormState;
+  if (pbevOptions.length > 0) {
+    const primary = pbevOptions[0]!;
+    nextFuel = {
+      ...INITIAL_FUEL,
+      fuelType: primary.fuelType,
+      consumptionUnit: primary.unit,
+      consumptionValue: primary.value,
+    };
+  } else if (isElectricLabel(detail.vehicle.fuelType)) {
+    nextFuel = {
+      ...INITIAL_FUEL,
+      fuelType: 'electric',
+      consumptionUnit: 'kWh/100km',
+      consumptionValue: '',
+    };
+  } else {
+    nextFuel = {
+      ...INITIAL_FUEL,
+      fuelType: mapFuelLabelToType(detail.vehicle.fuelType, 'km/l'),
+      consumptionUnit: 'km/l',
+      consumptionValue: '',
+    };
+  }
+
+  return {
+    finance: { ...INITIAL_FINANCE, vehiclePriceBrl: verifiedFipe },
+    consortium: { ...INITIAL_CONSORTIUM, creditAmountBrl: verifiedFipe },
+    ownership: { ...INITIAL_OWNERSHIP, acquisitionOutflowTotalBrl: verifiedFipe },
+    fuel: nextFuel,
+  };
+}
+
+export function SimulatorsWorkbench({
+  initialVehicleId,
+  initialVehicleDetail,
+}: SimulatorsWorkbenchProps = {}) {
+  const { user, authenticated, openAuthDialog } = useAuth();
+  const authOwnerKey = authenticated ? (user?.id ?? 'authenticated') : null;
+  const { notify } = useToast();
 
   // Defense-in-depth: validate initialVehicleId against canonical schema before any fetch
   const safeInitialVehicleId = useMemo(() => {
@@ -360,9 +434,60 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
     return parsed.success ? parsed.data : undefined;
   }, [initialVehicleId]);
 
-  // Real catalog vehicle pre-fill state (strictly zero fetches unless valid initialVehicleId or user opens picker)
-  const [loadedVehicle, setLoadedVehicle] = useState<VehicleDetailResponse['data'] | null>(null);
-  const [vehicleLoading, setVehicleLoading] = useState<boolean>(Boolean(safeInitialVehicleId));
+  const [initialPrefill] = useState(() => derivePrefilledForms(initialVehicleDetail));
+
+  const [activeTab, setActiveTab] = useState<SimulatorType>('finance');
+  const [finance, setFinance] = useState<FinanceFormState>(() => initialPrefill.finance);
+  const [amortization, setAmortization] = useState<AmortizationFormState>(INITIAL_AMORTIZATION);
+  const [consortium, setConsortium] = useState<ConsortiumFormState>(
+    () => initialPrefill.consortium,
+  );
+  const [fuel, setFuel] = useState<FuelFormState>(() => initialPrefill.fuel);
+  const [ownership, setOwnership] = useState<OwnershipFormState>(() => initialPrefill.ownership);
+
+  const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [requestError, setRequestError] = useState<RequestErrorState | null>(null);
+  const [resultsByTab, setResultsByTab] = useState<
+    Partial<Record<SimulatorType, NormalizedSimulationResult>>
+  >({});
+  const [lastPayloadByTab, setLastPayloadByTab] = useState<
+    Partial<Record<SimulatorType, Record<string, unknown>>>
+  >({});
+  const [showFullSchedule, setShowFullSchedule] = useState(false);
+
+  // Saved simulations (lazy-fetched strictly when authenticated user expands drawer — NEVER on mount;
+  // keyed by authOwnerKey so same-tab sign-out / account switch never displays a previous user's items)
+  const [savingSimulation, setSavingSimulation] = useState(false);
+  const [savedSimsOpen, setSavedSimsOpen] = useState(false);
+  const [savedSimsLoading, setSavedSimsLoading] = useState(false);
+  const [savedSimsError, setSavedSimsError] = useState<string | null>(null);
+  const [savedSimsStore, setSavedSimsStore] = useState<{
+    ownerKey: string | null;
+    loaded: boolean;
+    items: SavedSimulationItem[];
+  }>({ ownerKey: null, loaded: false, items: [] });
+  const [deletingSavedSimId, setDeletingSavedSimId] = useState<string | null>(null);
+
+  const savedSimsLoaded =
+    authOwnerKey !== null && savedSimsStore.ownerKey === authOwnerKey && savedSimsStore.loaded;
+  const savedSimulations =
+    authOwnerKey !== null && savedSimsStore.ownerKey === authOwnerKey ? savedSimsStore.items : [];
+
+  const hasMatchingSsrDetail = Boolean(
+    initialVehicleDetail &&
+      (!safeInitialVehicleId ||
+        initialVehicleDetail.vehicle.id === safeInitialVehicleId ||
+        initialVehicleDetail.vehicle.canonicalKey === safeInitialVehicleId),
+  );
+
+  // Real catalog vehicle pre-fill state (strictly zero fetches unless valid initialVehicleId without SSR detail, or user opens picker)
+  const [loadedVehicle, setLoadedVehicle] = useState<VehicleDetailResponse['data'] | null>(
+    () => initialVehicleDetail ?? null,
+  );
+  const [vehicleLoading, setVehicleLoading] = useState<boolean>(
+    () => Boolean(safeInitialVehicleId && !hasMatchingSsrDetail),
+  );
   const [vehicleError, setVehicleError] = useState<RequestErrorState | null>(null);
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -376,6 +501,7 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
 
   const catalogAbortRef = useRef<AbortController | null>(null);
   const vehicleAbortRef = useRef<AbortController | null>(null);
+  const savedSimsAbortRef = useRef<AbortController | null>(null);
   const searchTimerRef = useRef<number | null>(null);
   const pickerInputId = useId();
   const pickerListboxId = useId();
@@ -429,9 +555,9 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
     }
   }, []);
 
-  // Auto-fetch ONLY when a validated initialVehicleId is explicitly supplied (e.g., via /simuladores?v=...)
+  // Auto-fetch ONLY when a validated initialVehicleId is explicitly supplied WITHOUT SSR initialVehicleDetail
   useEffect(() => {
-    if (!safeInitialVehicleId) return;
+    if (!safeInitialVehicleId || hasMatchingSsrDetail) return;
     const controller = new AbortController();
     let cancelled = false;
 
@@ -475,7 +601,7 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
       cancelled = true;
       controller.abort();
     };
-  }, [safeInitialVehicleId, applyLoadedVehicleDetail]);
+  }, [safeInitialVehicleId, hasMatchingSsrDetail, applyLoadedVehicleDetail]);
 
   // Cleanup active timers and abort controllers on unmount
   useEffect(() => {
@@ -485,8 +611,154 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
       }
       catalogAbortRef.current?.abort();
       vehicleAbortRef.current?.abort();
+      savedSimsAbortRef.current?.abort();
     };
   }, []);
+
+  const loadSavedSimulations = useCallback(async () => {
+    savedSimsAbortRef.current?.abort();
+    const controller = new AbortController();
+    savedSimsAbortRef.current = controller;
+
+    setSavedSimsLoading(true);
+    setSavedSimsError(null);
+    try {
+      const response = await fetch('/api/v1/me/simulations', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      const body = (await response.json().catch(() => null)) as
+        | (SavedSimulationsListResponse & Partial<ApiErrorEnvelope>)
+        | Partial<ApiErrorEnvelope>
+        | null;
+      if (controller.signal.aborted) return;
+
+      if (!response.ok) {
+        setSavedSimsError(
+          body && 'error' in body && body.error?.message
+            ? body.error.message
+            : `Não foi possível carregar simulações salvas (HTTP ${response.status}).`,
+        );
+        return;
+      }
+
+      const payload = body as SavedSimulationsListResponse | null;
+      setSavedSimsStore({
+        ownerKey: authOwnerKey,
+        loaded: true,
+        items: payload?.data?.items ?? [],
+      });
+    } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        return;
+      }
+      setSavedSimsError('Falha de conexão ao carregar simulações salvas.');
+    } finally {
+      if (!controller.signal.aborted) {
+        setSavedSimsLoading(false);
+      }
+    }
+  }, [authOwnerKey]);
+
+  function handleToggleSavedSimulations() {
+    setSavedSimsOpen((prev) => {
+      const next = !prev;
+      if (next && authenticated && !savedSimsLoaded && !savedSimsLoading) {
+        void loadSavedSimulations();
+      }
+      return next;
+    });
+  }
+
+  async function handleSaveSimulation() {
+    if (!activeResult || savingSimulation) return;
+    if (!authenticated) {
+      openAuthDialog('login');
+      return;
+    }
+
+    const vehiclePart = loadedVehicle
+      ? ` · ${loadedVehicle.vehicle.manufacturer} ${loadedVehicle.vehicle.model}`
+      : '';
+    const title = `${activeTabInfo.label}${vehiclePart} — ${activeResult.headlineValue}`.slice(
+      0,
+      120,
+    );
+
+    const assumptionsSnapshot = lastPayloadByTab[activeTab] ?? {};
+    const resultSummarySnapshot: Record<string, unknown> = {
+      engine: activeResult.meta.engine,
+      formulaVersion: activeResult.meta.formulaVersion,
+      headlineLabel: activeResult.headlineLabel,
+      headlineValue: activeResult.headlineValue,
+      headlineSubtitle: activeResult.headlineSubtitle ?? null,
+      metrics: activeResult.metrics.map((metric) => ({
+        key: metric.key,
+        label: metric.label,
+        value: metric.value,
+      })),
+    };
+
+    setSavingSimulation(true);
+    try {
+      await mutateApiJson<{ data: { item: SavedSimulationItem } }>('/api/v1/me/simulations', {
+        method: 'POST',
+        body: {
+          simulationType: activeTab,
+          formulaVersion: activeResult.meta.formulaVersion,
+          title,
+          versionId: loadedVehicle?.vehicle.id ?? null,
+          assumptionsSnapshot,
+          resultSummarySnapshot,
+        },
+      });
+      notify({
+        title: 'Simulação salva',
+        description: title,
+        tone: 'success',
+      });
+      if (savedSimsOpen || savedSimsLoaded) {
+        void loadSavedSimulations();
+      }
+    } catch (error: unknown) {
+      notify({
+        title: 'Não foi possível salvar a simulação',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setSavingSimulation(false);
+    }
+  }
+
+  async function handleDeleteSavedSimulation(id: string) {
+    if (deletingSavedSimId === id) return;
+    setDeletingSavedSimId(id);
+    try {
+      await mutateApiJson<{ data: { deleted: boolean } }>(
+        `/api/v1/me/simulations/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      setSavedSimsStore((prev) => ({
+        ...prev,
+        items: prev.items.filter((item) => item.id !== id),
+      }));
+      notify({
+        title: 'Simulação removida',
+        tone: 'neutral',
+      });
+    } catch (error: unknown) {
+      notify({
+        title: 'Não foi possível excluir simulação',
+        description: error instanceof Error ? error.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setDeletingSavedSimId((current) => (current === id ? null : current));
+    }
+  }
 
   async function runCatalogSearch(query: string) {
     catalogAbortRef.current?.abort();
@@ -957,6 +1229,10 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
 
       const normalized = normalizeSimulationResponse(activeTab, body);
       setResultsByTab((prev) => ({ ...prev, [activeTab]: normalized }));
+      setLastPayloadByTab((prev) => ({
+        ...prev,
+        [activeTab]: payload as unknown as Record<string, unknown>,
+      }));
     } catch {
       setRequestError({
         message:
@@ -979,7 +1255,7 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
   return (
     <div className="space-y-5">
       {/* Real Catalog Vehicle Pre-fill Bar */}
-      <Card className="bg-[#111316] p-4 sm:p-5 space-y-3.5">
+      <Card className="min-h-[86px] bg-[#111316] p-4 sm:p-5 space-y-3.5">
         {vehicleLoading ? (
           <div
             role="status"
@@ -1236,6 +1512,115 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
           </div>
         ) : null}
       </Card>
+
+      {/* Collapsible Saved Simulations Bar (Authenticated only, lazily loaded on expand) */}
+      {authenticated ? (
+        <div className="rounded-[14px] border border-white/[0.08] bg-[#111316]">
+          <button
+            type="button"
+            aria-expanded={savedSimsOpen}
+            onClick={handleToggleSavedSimulations}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-[150ms] hover:bg-white/[0.03] cursor-pointer rounded-[14px]"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#F2F1F0]">
+              <Bookmark className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+              <span>Simulações salvas</span>
+              {savedSimsLoaded ? (
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {savedSimulations.length}
+                </Badge>
+              ) : null}
+            </span>
+            <ChevronDown
+              className={cn(
+                'h-4 w-4 text-[#A5A9B1] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+                savedSimsOpen && 'scale-y-[-1]',
+              )}
+              aria-hidden="true"
+            />
+          </button>
+
+          {savedSimsOpen ? (
+            <div className="border-t border-white/[0.07] px-4 py-3 space-y-2.5">
+              {savedSimsLoading ? (
+                <div className="space-y-2" role="status" aria-label="Carregando simulações salvas">
+                  <Skeleton className="h-12 w-full rounded-[9px]" />
+                  <Skeleton className="h-12 w-full rounded-[9px]" />
+                </div>
+              ) : savedSimsError ? (
+                <ErrorState
+                  title="Não foi possível carregar simulações salvas"
+                  message={savedSimsError}
+                  onRetry={() => {
+                    void loadSavedSimulations();
+                  }}
+                />
+              ) : savedSimulations.length === 0 ? (
+                <p className="text-xs text-[#A5A9B1]">
+                  Nenhuma simulação salva ainda. Execute qualquer cálculo abaixo e clique em{' '}
+                  <strong className="text-[#F2F1F0]">Salvar simulação</strong>.
+                </p>
+              ) : (
+                <ul className="space-y-2" role="list">
+                  {savedSimulations.map((item) => {
+                    const typeLabel =
+                      SAVED_SIMULATION_TYPE_LABELS[item.simulationType] ?? item.simulationType;
+                    const displayTitle = item.title?.trim() || typeLabel;
+                    const headlineVal =
+                      typeof item.resultSummarySnapshot?.headlineValue === 'string'
+                        ? item.resultSummarySnapshot.headlineValue
+                        : null;
+
+                    return (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/[0.07] bg-[#161920] px-3 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="ruby" className="px-1.5 py-0 text-[10px]">
+                              {typeLabel}
+                            </Badge>
+                            <Badge variant="outline" className="font-mono px-1.5 py-0 text-[10px]">
+                              {item.formulaVersion}
+                            </Badge>
+                            <span className="font-mono text-[10.5px] text-[#969AA3]">
+                              {formatSavedSimDatePtBr(item.createdAt)}
+                            </span>
+                          </div>
+                          <div className="truncate text-xs font-medium text-[#F2F1F0]">
+                            {displayTitle}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A5A9B1]">
+                            {item.vehicleLabel ? (
+                              <span className="truncate">{item.vehicleLabel}</span>
+                            ) : null}
+                            {headlineVal ? (
+                              <span className="font-mono font-medium text-[#E5E7EB] tabular-nums">
+                                {headlineVal}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={deletingSavedSimId === item.id}
+                          aria-label={`Excluir simulação salva ${displayTitle}`}
+                          onClick={() => void handleDeleteSavedSimulation(item.id)}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] transition-colors duration-[150ms] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <Tabs
         value={activeTab}
@@ -1911,9 +2296,21 @@ export function SimulatorsWorkbench({ initialVehicleId }: SimulatorsWorkbenchPro
                     </h2>
                   </div>
                   {activeResult ? (
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {activeResult.meta.engine} · {activeResult.meta.formulaVersion}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        {activeResult.meta.engine} · {activeResult.meta.formulaVersion}
+                      </Badge>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        loading={savingSimulation}
+                        onClick={() => void handleSaveSimulation()}
+                      >
+                        <Bookmark className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                        <span>Salvar simulação</span>
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
 

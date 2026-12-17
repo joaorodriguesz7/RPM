@@ -13,6 +13,8 @@ import type {
   AuthProvidersStatus,
   AuthSessionResponse,
   AuthUser,
+  FavoriteMutationResponse,
+  FavoritesListResponse,
 } from '@/shared/api-contracts';
 import type { ApiErrorEnvelope } from '@/shared/errors';
 import { ApiClientError } from '@/components/providers/query-provider';
@@ -94,6 +96,9 @@ export interface AuthContextValue {
   databaseState: 'ready' | 'not_configured';
   authDialogOpen: boolean;
   authDialogTab: AuthDialogTab;
+  favoriteVersionIds: ReadonlySet<string>;
+  togglingFavoriteId: string | null;
+  toggleFavorite: (versionId: string) => Promise<void>;
   openAuthDialog: (tab?: AuthDialogTab) => void;
   closeAuthDialog: () => void;
   refreshSession: () => Promise<void>;
@@ -102,6 +107,8 @@ export interface AuthContextValue {
   register: (input: { name?: string; email: string; password: string }) => Promise<void>;
   signOut: () => Promise<void>;
 }
+
+const EMPTY_FAVORITES_SET: ReadonlySet<string> = new Set<string>();
 
 const DEFAULT_VISITOR_SESSION: AuthSessionResponse['data'] = {
   authenticated: false,
@@ -118,6 +125,9 @@ const DEFAULT_VISITOR_CONTEXT: AuthContextValue = {
   databaseState: 'ready',
   authDialogOpen: false,
   authDialogTab: 'login',
+  favoriteVersionIds: EMPTY_FAVORITES_SET,
+  togglingFavoriteId: null,
+  toggleFavorite: async () => undefined,
   openAuthDialog: () => undefined,
   closeAuthDialog: () => undefined,
   refreshSession: async () => undefined,
@@ -162,11 +172,28 @@ async function fetchAuthSession(signal?: AbortSignal): Promise<AuthSessionRespon
   }
 }
 
+async function fetchUserFavorites(signal?: AbortSignal): Promise<FavoritesListResponse | null> {
+  const response = await fetch('/api/v1/me/favorites', {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    signal,
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const payload = (await response.json().catch(() => null)) as FavoritesListResponse | null;
+  return payload && typeof payload === 'object' && payload.data ? payload : null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authDialogTab, setAuthDialogTab] = useState<AuthDialogTab>('login');
+  const [togglingFavoriteId, setTogglingFavoriteId] = useState<string | null>(null);
 
   const sessionQuery = useQuery({
     queryKey: ['auth', 'session'],
@@ -176,6 +203,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const sessionData = sessionQuery.data ?? DEFAULT_VISITOR_SESSION;
+
+  const favoritesQuery = useQuery({
+    queryKey: ['favorites'],
+    enabled: sessionData.authenticated,
+    queryFn: ({ signal }) => fetchUserFavorites(signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const favoriteVersionIds = useMemo<ReadonlySet<string>>(() => {
+    if (!sessionData.authenticated) return EMPTY_FAVORITES_SET;
+    const items = favoritesQuery.data?.data?.items;
+    if (!items || items.length === 0) return EMPTY_FAVORITES_SET;
+    return new Set(items.map((item) => item.versionId));
+  }, [favoritesQuery.data?.data?.items, sessionData.authenticated]);
 
   const openAuthDialog = useCallback((tab: AuthDialogTab = 'login') => {
     setAuthDialogTab(tab);
@@ -190,6 +232,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
   }, [queryClient]);
 
+  const toggleFavorite = useCallback(
+    async (versionId: string) => {
+      if (!sessionData.authenticated) {
+        openAuthDialog('login');
+        return;
+      }
+      if (!versionId || togglingFavoriteId === versionId) {
+        return;
+      }
+
+      const isCurrentlyFavorited = favoriteVersionIds.has(versionId);
+      setTogglingFavoriteId(versionId);
+
+      try {
+        if (isCurrentlyFavorited) {
+          await mutateApiJson<FavoriteMutationResponse>(
+            `/api/v1/me/favorites/${encodeURIComponent(versionId)}`,
+            { method: 'DELETE' },
+          );
+          notify({
+            title: 'Removido dos favoritos',
+            tone: 'neutral',
+          });
+        } else {
+          await mutateApiJson<FavoriteMutationResponse>('/api/v1/me/favorites', {
+            method: 'POST',
+            body: { versionId },
+          });
+          notify({
+            title: 'Salvo nos favoritos',
+            description: 'Versão sincronizada com sua conta.',
+            tone: 'success',
+          });
+        }
+
+        await queryClient.invalidateQueries({ queryKey: ['favorites'] });
+      } catch (error: unknown) {
+        notify({
+          title: isCurrentlyFavorited
+            ? 'Não foi possível remover dos favoritos'
+            : 'Não foi possível salvar nos favoritos',
+          description: error instanceof Error ? error.message : undefined,
+          tone: 'error',
+        });
+      } finally {
+        setTogglingFavoriteId((current) => (current === versionId ? null : current));
+      }
+    },
+    [
+      favoriteVersionIds,
+      notify,
+      openAuthDialog,
+      queryClient,
+      sessionData.authenticated,
+      togglingFavoriteId,
+    ],
+  );
+
   const signIn = useCallback(
     async (input: { email: string; password: string }) => {
       const response = await mutateApiJson<AuthSessionResponse>('/api/v1/auth/login', {
@@ -201,6 +301,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['favorites'] }),
         queryClient.invalidateQueries({ queryKey: ['garage'] }),
+        queryClient.invalidateQueries({ queryKey: ['saved-comparisons'] }),
+        queryClient.invalidateQueries({ queryKey: ['saved-simulations'] }),
       ]);
 
       notify({
@@ -225,6 +327,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['favorites'] }),
         queryClient.invalidateQueries({ queryKey: ['garage'] }),
+        queryClient.invalidateQueries({ queryKey: ['saved-comparisons'] }),
+        queryClient.invalidateQueries({ queryKey: ['saved-simulations'] }),
       ]);
 
       notify({
@@ -245,6 +349,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } satisfies AuthSessionResponse['data']);
     queryClient.removeQueries({ queryKey: ['favorites'] });
     queryClient.removeQueries({ queryKey: ['garage'] });
+    queryClient.removeQueries({ queryKey: ['saved-comparisons'] });
+    queryClient.removeQueries({ queryKey: ['saved-simulations'] });
   }, [queryClient, sessionData.databaseState, sessionData.providers]);
 
   const signOut = useCallback(async () => {
@@ -271,6 +377,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       databaseState: sessionData.databaseState,
       authDialogOpen,
       authDialogTab,
+      favoriteVersionIds,
+      togglingFavoriteId,
+      toggleFavorite,
       openAuthDialog,
       closeAuthDialog,
       refreshSession,
@@ -284,6 +393,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authDialogTab,
       clearLocalAccountCache,
       closeAuthDialog,
+      favoriteVersionIds,
       openAuthDialog,
       refreshSession,
       register,
@@ -294,6 +404,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionQuery.isLoading,
       signIn,
       signOut,
+      toggleFavorite,
+      togglingFavoriteId,
     ],
   );
 

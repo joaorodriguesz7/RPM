@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizeErrorMessage } from '@/infrastructure/db/env';
-import { resolveHomologated3dAsset } from '@/engine3d/asset-manifest';
+import { listHomologated3dAssets, resolveHomologated3dAsset } from '@/engine3d/asset-manifest';
 import {
+  ALLOWED_SAVED_SIMULATION_TYPES,
   AddFavoriteBodySchema,
   CreateGarageExpenseSchema,
   CreateGarageOdometerSchema,
   CreateGarageRefuelSchema,
   CreateGarageServiceSchema,
   CreateGarageVehicleSchema,
+  CreateSavedComparisonSchema,
+  CreateSavedSimulationSchema,
+  MAX_SIMULATION_SNAPSHOT_JSON_CHARS,
   UpdateGarageVehicleSchema,
   computeGarageFuelAverages,
   computeGarageVehicleMetrics,
   computeNextServiceAlert,
   computeRefuelTotalCostCents,
+  deduplicateVersionIds,
   formatCentsToBrlDecimal,
   parseBrlDecimalToCents,
   type GarageExpenseRecord,
@@ -28,6 +33,10 @@ import {
 } from '@/modules/identity';
 
 const SAMPLE_UUID = '11111111-1111-4111-8111-111111111111';
+const SAMPLE_UUID_2 = '22222222-2222-4222-8222-222222222222';
+const SAMPLE_UUID_3 = '33333333-3333-4333-8333-333333333333';
+const SAMPLE_UUID_4 = '44444444-4444-4444-8444-444444444444';
+const SAMPLE_UUID_5 = '55555555-5555-4555-8555-555555555555';
 
 describe('Identity password hashing (scrypt + timingSafeEqual)', () => {
   it('hashes with scrypt$16384$8$1 format, unique 16-byte salts, and verifies correctly', async () => {
@@ -466,10 +475,192 @@ describe('Strict zero-PII & anti-mass-assignment Zod schemas', () => {
           [key]: value,
         }).success,
       ).toBe(false);
+
+      expect(
+        CreateSavedComparisonSchema.safeParse({
+          title: 'Comparativo Urbano',
+          versionIds: [SAMPLE_UUID, SAMPLE_UUID_2],
+          onlyDifferences: true,
+          [key]: value,
+        }).success,
+      ).toBe(false);
+
+      expect(
+        CreateSavedSimulationSchema.safeParse({
+          simulationType: 'finance',
+          formulaVersion: 'finance-v1.0',
+          title: 'Financiamento 48x',
+          versionId: SAMPLE_UUID,
+          assumptionsSnapshot: { principalBrl: '100000.00', months: 48 },
+          resultSummarySnapshot: { monthlyInstallmentBrl: '2890.10' },
+          [key]: value,
+        }).success,
+      ).toBe(false);
     },
   );
 
-  it('resolves homologated 3D asset strictly for Fiat Uno 1st gen and never substitutes others', () => {
+  it('validates CreateSavedComparisonSchema bounds, uniqueness, and order-preserving deduplication', () => {
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        title: '  Uno vs Corolla  ',
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID_2],
+        onlyDifferences: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID_2, SAMPLE_UUID_3, SAMPLE_UUID_4],
+      }).success,
+    ).toBe(true);
+
+    // Fewer than 2 or more than 4 UUIDs rejected
+    expect(CreateSavedComparisonSchema.safeParse({ versionIds: [SAMPLE_UUID] }).success).toBe(false);
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID_2, SAMPLE_UUID_3, SAMPLE_UUID_4, SAMPLE_UUID_5],
+      }).success,
+    ).toBe(false);
+
+    // Duplicate-only list (even with mixed casing) resolves to < 2 unique UUIDs and is rejected
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID],
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        versionIds: [SAMPLE_UUID.toUpperCase(), SAMPLE_UUID.toLowerCase()],
+      }).success,
+    ).toBe(false);
+
+    // Blank title or oversized title rejected; null/omitted accepted
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        title: '   ',
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID_2],
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        title: 'a'.repeat(121),
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID_2],
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateSavedComparisonSchema.safeParse({
+        title: null,
+        versionIds: [SAMPLE_UUID, SAMPLE_UUID_2],
+      }).success,
+    ).toBe(true);
+
+    // Order-preserving deduplication
+    expect(deduplicateVersionIds([SAMPLE_UUID_2, SAMPLE_UUID, SAMPLE_UUID_2.toUpperCase()])).toEqual([
+      SAMPLE_UUID_2,
+      SAMPLE_UUID,
+    ]);
+  });
+
+  it('validates CreateSavedSimulationSchema types, snapshot size bounds, and prototype key safety', () => {
+    for (const simulationType of ALLOWED_SAVED_SIMULATION_TYPES) {
+      const parsed = CreateSavedSimulationSchema.safeParse({
+        simulationType,
+        formulaVersion: `${simulationType}-v1.0`,
+        title: `Simulação ${simulationType}`,
+        versionId: SAMPLE_UUID,
+        assumptionsSnapshot: { input: 100 },
+        resultSummarySnapshot: { output: 200 },
+      });
+      expect(parsed.success).toBe(true);
+    }
+
+    // Invalid simulation type rejected
+    expect(
+      CreateSavedSimulationSchema.safeParse({
+        simulationType: 'crypto_lease',
+        formulaVersion: 'v1',
+        assumptionsSnapshot: {},
+        resultSummarySnapshot: {},
+      }).success,
+    ).toBe(false);
+
+    // Empty or oversized formulaVersion rejected
+    expect(
+      CreateSavedSimulationSchema.safeParse({
+        simulationType: 'fuel',
+        formulaVersion: '   ',
+        assumptionsSnapshot: {},
+        resultSummarySnapshot: {},
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateSavedSimulationSchema.safeParse({
+        simulationType: 'fuel',
+        formulaVersion: 'v'.repeat(49),
+        assumptionsSnapshot: {},
+        resultSummarySnapshot: {},
+      }).success,
+    ).toBe(false);
+
+    // Bounded snapshot size: exact 8192 allowed, 8193 rejected
+    const overhead = '{"pad":""}'.length;
+    const exactMaxSnapshot = { pad: 'x'.repeat(MAX_SIMULATION_SNAPSHOT_JSON_CHARS - overhead) };
+    expect(JSON.stringify(exactMaxSnapshot).length).toBe(MAX_SIMULATION_SNAPSHOT_JSON_CHARS);
+    expect(
+      CreateSavedSimulationSchema.safeParse({
+        simulationType: 'ownership',
+        formulaVersion: 'tco-v1',
+        assumptionsSnapshot: exactMaxSnapshot,
+        resultSummarySnapshot: { totalBrl: '42000.00' },
+      }).success,
+    ).toBe(true);
+
+    const oversizedSnapshot = { pad: 'x'.repeat(MAX_SIMULATION_SNAPSHOT_JSON_CHARS - overhead + 1) };
+    expect(JSON.stringify(oversizedSnapshot).length).toBe(MAX_SIMULATION_SNAPSHOT_JSON_CHARS + 1);
+    expect(
+      CreateSavedSimulationSchema.safeParse({
+        simulationType: 'ownership',
+        formulaVersion: 'tco-v1',
+        assumptionsSnapshot: oversizedSnapshot,
+        resultSummarySnapshot: { totalBrl: '42000.00' },
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateSavedSimulationSchema.safeParse({
+        simulationType: 'ownership',
+        formulaVersion: 'tco-v1',
+        assumptionsSnapshot: { ok: true },
+        resultSummarySnapshot: oversizedSnapshot,
+      }).success,
+    ).toBe(false);
+
+    // Prototype-polluting keys inside snapshot rejected (top-level and nested)
+    for (const rawJson of [
+      '{"__proto__":{"polluted":true}}',
+      '{"nested":{"constructor":{"prototype":{"polluted":true}}}}',
+      '{"prototype":{"x":1}}',
+    ]) {
+      const pollutedSnapshot = JSON.parse(rawJson) as Record<string, unknown>;
+      expect(
+        CreateSavedSimulationSchema.safeParse({
+          simulationType: 'depreciation',
+          formulaVersion: 'dep-v1',
+          assumptionsSnapshot: pollutedSnapshot,
+          resultSummarySnapshot: { ok: true },
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('resolves all 4 homologated CC BY 4.0 3D assets strictly by generation and never substitutes other models', () => {
+    const manifestAssets = listHomologated3dAssets();
+    expect(manifestAssets).toHaveLength(4);
+    for (const asset of manifestAssets) {
+      expect(asset.licenseId).toBe('CC-BY-4.0');
+      expect(asset.checksumSha256).toMatch(/^[0-9a-f]{64}$/);
+    }
+
+    // 1. Fiat Uno 1st gen (Tipo 146 / Mille) vs Novo Uno (Projeto 327)
     const uno2001 = resolveHomologated3dAsset({
       manufacturer: 'Fiat',
       model: 'Uno',
@@ -477,15 +668,79 @@ describe('Strict zero-PII & anti-mass-assignment Zod schemas', () => {
       modelYear: 2001,
     });
     expect(uno2001?.assetId).toBe('fiat-uno-2001-bma-cc-by-4');
+    expect(uno2001?.author).toBe('B.M.A');
 
-    const novoUno = resolveHomologated3dAsset({
+    const novoUno2015 = resolveHomologated3dAsset({
       manufacturer: 'Fiat',
       model: 'Uno',
       versionName: 'Uno Way 1.4 Evo',
       modelYear: 2015,
     });
-    expect(novoUno).toBeNull();
+    expect(novoUno2015).toBeNull();
 
+    const novoUno2012Keyword = resolveHomologated3dAsset({
+      manufacturer: 'Fiat',
+      model: 'Uno',
+      versionName: 'Vivace 1.0 Evo Flex',
+      modelYear: 2012,
+    });
+    expect(novoUno2012Keyword).toBeNull();
+
+    // 2. Honda Civic 5th gen (EG6, 1991–1995) vs Civic G10/G11 (2021)
+    const civic1995 = resolveHomologated3dAsset({
+      manufacturer: 'Honda',
+      model: 'Civic',
+      versionName: 'EX 1.6 16V',
+      modelYear: 1995,
+    });
+    expect(civic1995?.assetId).toBe('honda-civic-eg6-rifdanzz-cc-by-4');
+    expect(civic1995?.author).toBe('rifdanzz');
+
+    const civic2021 = resolveHomologated3dAsset({
+      manufacturer: 'Honda',
+      model: 'Civic',
+      versionName: 'Touring 1.5 Turbo',
+      modelYear: 2021,
+    });
+    expect(civic2021).toBeNull();
+
+    const civic1996 = resolveHomologated3dAsset({
+      manufacturer: 'Honda',
+      model: 'Civic',
+      versionName: 'LX 1.6',
+      modelYear: 1996,
+    });
+    expect(civic1996).toBeNull();
+
+    // 3. Peugeot 208 2nd gen (CMP, 2020+) vs Peugeot 208 1st gen (2018)
+    const peugeot208_2025 = resolveHomologated3dAsset({
+      manufacturer: 'Peugeot',
+      model: '208',
+      versionName: 'GT Turbo 200 CVT',
+      modelYear: 2025,
+    });
+    expect(peugeot208_2025?.assetId).toBe('peugeot-208-muha692-cc-by-4');
+    expect(peugeot208_2025?.author).toBe('muha692');
+
+    const peugeot208_2018 = resolveHomologated3dAsset({
+      manufacturer: 'Peugeot',
+      model: '208',
+      versionName: 'Active Pack 1.2 Flex',
+      modelYear: 2018,
+    });
+    expect(peugeot208_2018).toBeNull();
+
+    // 4. Lamborghini Gallardo (1st gen Coupé)
+    const gallardo = resolveHomologated3dAsset({
+      manufacturer: 'Lamborghini',
+      model: 'Gallardo',
+      versionName: 'LP 560-4 Coupé 5.2 V10',
+      modelYear: 2009,
+    });
+    expect(gallardo?.assetId).toBe('lamborghini-gallardo-alieeen-cc-by-4');
+    expect(gallardo?.author).toBe('ALIEEEN');
+
+    // Non-homologated models MUST return null (never substitute a generic mesh)
     const corolla = resolveHomologated3dAsset({
       manufacturer: 'Toyota',
       model: 'Corolla',
@@ -493,6 +748,16 @@ describe('Strict zero-PII & anti-mass-assignment Zod schemas', () => {
       modelYear: 2025,
     });
     expect(corolla).toBeNull();
+
+    const onix = resolveHomologated3dAsset({
+      manufacturer: 'Chevrolet',
+      model: 'Onix',
+      versionName: 'LTZ 1.0 Turbo Aut.',
+      modelYear: 2025,
+    });
+    expect(onix).toBeNull();
+
+    expect(resolveHomologated3dAsset(null)).toBeNull();
   });
 
   it('masks Bearer tokens, scrypt PHC hashes, and OAuth code_verifier in sanitizeErrorMessage (F-09c)', () => {
