@@ -490,11 +490,18 @@ export function HomeWorkspace({
   const withPbevCount =
     typeof healthDb?.withPbevCount === 'number' ? healthDb.withPbevCount : null;
 
-  // Select the first featured vehicle with a valid licensed photograph for the Hero studio frame
+  // Select a flagship featured vehicle with a valid licensed photograph (preferring curated complete specs)
   const heroVehicle =
     featuredItems.find(
+      (item) =>
+        item.coverageTier === 'curated_complete' &&
+        Boolean(item.photoUrl) &&
+        item.photoUrl !== failedHeroPhotoUrl,
+    ) ??
+    featuredItems.find(
       (item) => Boolean(item.photoUrl) && item.photoUrl !== failedHeroPhotoUrl,
-    ) ?? null;
+    ) ??
+    null;
 
   // Keep featured catalog list free of duplicating the hero showcase when other vehicles exist
   const secondaryFeaturedItems = heroVehicle
@@ -521,8 +528,9 @@ export function HomeWorkspace({
       {/* 1. Asymmetric Automotive Editorial Hero (.rpm-studio-hero) */}
       <section
         aria-label="Destaque editorial RPM"
-        className="rpm-studio-hero relative overflow-hidden rounded-[18px] border border-white/[0.1] p-5 sm:p-7 lg:p-9"
+        className="rpm-studio-hero relative overflow-hidden rounded-[18px] border border-white/[0.11] p-5 sm:p-7 lg:p-9"
       >
+        <div aria-hidden="true" className="rpm-hero-rim" />
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-center lg:gap-9">
           {/* Editorial Copy & Primary Hierarchy */}
           <div className="space-y-5 lg:col-span-6">
@@ -550,24 +558,29 @@ export function HomeWorkspace({
               </p>
             </div>
 
-            {/* Hierarchical CTAs — 100% ButtonLink */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <ButtonLink href="/explorar" variant="primary" size="lg">
-                <Compass className="h-4 w-4" aria-hidden="true" />
-                <span>Explorar catálogo</span>
-              </ButtonLink>
-              <ButtonLink href="/mercado" variant="secondary" size="md">
-                <LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
-                <span>Mercado FIPE</span>
-              </ButtonLink>
-              <ButtonLink href="/simuladores" variant="ghost" size="md">
-                <Calculator className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
-                <span>Simuladores</span>
-              </ButtonLink>
-              <ButtonLink href="/garagem" variant="ghost" size="md">
-                <CarFront className="h-4 w-4 text-rpm-secondary" aria-hidden="true" />
-                <span>Minha garagem</span>
-              </ButtonLink>
+            {/* Hierarchical CTAs — primary hero action + balanced secondary utility rail */}
+            <div className="space-y-3 pt-1">
+              <div>
+                <ButtonLink href="/explorar" variant="primary" size="lg">
+                  <Compass className="h-4 w-4" aria-hidden="true" />
+                  <span>Explorar catálogo</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </ButtonLink>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <ButtonLink href="/mercado" variant="secondary" size="sm">
+                  <LineChart className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                  <span>Mercado FIPE</span>
+                </ButtonLink>
+                <ButtonLink href="/simuladores" variant="ghost" size="sm">
+                  <Calculator className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                  <span>Simuladores</span>
+                </ButtonLink>
+                <ButtonLink href="/garagem" variant="ghost" size="sm">
+                  <CarFront className="h-3.5 w-3.5 text-rpm-secondary" aria-hidden="true" />
+                  <span>Minha garagem</span>
+                </ButtonLink>
+              </div>
             </div>
 
             {/* Honest Personalization Strip */}
@@ -630,7 +643,7 @@ export function HomeWorkspace({
               <div className="space-y-2">
                 <Link
                   href={`/explorar/${encodeURIComponent(heroVehicle.id)}`}
-                  className="group relative block aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-white/[0.12] bg-rpm-inset shadow-[0_20px_48px_rgba(0,0,0,0.48)]"
+                  className="rpm-card-automotive group relative block aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-white/[0.12] bg-rpm-inset shadow-[0_22px_52px_rgba(0,0,0,0.52)]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -754,21 +767,20 @@ export function HomeWorkspace({
         className="rounded-[16px] border border-white/[0.09] bg-rpm-surface p-5 sm:p-6"
       >
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end">
-          <div className="space-y-1.5 lg:col-span-4">
+          <div className="space-y-1.5 lg:col-span-3">
             <SectionEyebrow>Comparador rápido</SectionEyebrow>
             <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em] text-rpm-text">
               Lado a lado, sem ruído.
             </h2>
             <p className="text-xs leading-relaxed text-rpm-secondary">
-              Selecione duas versões reais do catálogo para cruzar FIPE, desempenho, consumo PBEV,
-              equipamentos e custo de propriedade.
+              Cruze FIPE, consumo PBEV, ficha técnica e custos de 2 versões reais.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-6">
             <QuickCompareSlotPicker
               slotLabel="Veículo 1"
-              placeholder="Veículo 1 · marca ou modelo"
+              placeholder="Veículo 1 (ex.: Corolla)"
               selected={quickVehicle1}
               excludedVehicleId={quickVehicle2?.id ?? null}
               onSelect={setQuickVehicle1}
@@ -776,7 +788,7 @@ export function HomeWorkspace({
             />
             <QuickCompareSlotPicker
               slotLabel="Veículo 2"
-              placeholder="Veículo 2 · marca ou modelo"
+              placeholder="Veículo 2 (ex.: Civic)"
               selected={quickVehicle2}
               excludedVehicleId={quickVehicle1?.id ?? null}
               onSelect={setQuickVehicle2}

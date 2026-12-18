@@ -373,13 +373,13 @@ export function VehicleCard({
     <Card
       interactive
       className={cn(
-        'group flex flex-col gap-4 p-4 sm:p-5',
+        'rpm-card-automotive group flex flex-col gap-4 p-4 sm:p-5',
         className,
       )}
     >
       {/* Level 1: Clean Studio Photograph (16:10) with ONLY 1 discrete top-left pill + Favorite button */}
       <div className="space-y-1.5">
-        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[12px] border border-white/[0.09] bg-rpm-inset">
+        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[12px] border border-white/[0.09] bg-rpm-inset ring-1 ring-inset ring-white/[0.06] transition-shadow duration-200 group-hover:ring-white/[0.15]">
           {showPhoto && activeImageUrl ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}

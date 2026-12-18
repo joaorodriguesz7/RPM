@@ -265,7 +265,7 @@ export function GarageStageFrame({
         onKeyDown={handleStageKeyDown}
         aria-label="Palco da garagem Ruby Studio"
         className={cn(
-          'rpm-studio-stage relative flex flex-col justify-between overflow-hidden rounded-[18px] border border-white/[0.1] focus-visible:outline-2 focus-visible:outline-rpm-ruby-text',
+          'rpm-studio-stage relative flex flex-col justify-between overflow-hidden rounded-[18px] border border-white/[0.11] focus-visible:outline-2 focus-visible:outline-rpm-ruby-text',
           isFullscreen
             ? 'min-h-dvh rounded-none border-0'
             : is3dActive
@@ -273,6 +273,7 @@ export function GarageStageFrame({
               : 'min-h-[420px] sm:min-h-[476px]',
         )}
       >
+        {!isFullscreen ? <div aria-hidden="true" className="rpm-hero-rim z-10" /> : null}
         {/* STATE 1: Active Homologated 3D WebGL Canvas (strictly lazy-loaded) */}
         {is3dActive && activeAsset3d ? (
           <div className="absolute inset-0 z-0">
@@ -668,13 +669,19 @@ export function GarageStageFrame({
                   title={`${item.title} · ${item.author} (${item.licenseId.replace(/-/g, ' ')})`}
                   onClick={() => onSelectDemoAsset(item.assetId)}
                   className={cn(
-                    'flex min-h-[96px] flex-col justify-between gap-2 rounded-[12px] border p-3 text-left cursor-pointer',
-                    'transition-[background-color,border-color,color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]',
+                    'rpm-card-automotive relative flex min-h-[96px] flex-col justify-between gap-2 overflow-hidden rounded-[12px] border p-3 text-left cursor-pointer',
+                    'active:scale-[0.985]',
                     selected
-                      ? 'border-rpm-ruby-light/65 bg-rpm-ruby/22 text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                      ? 'border-rpm-ruby-light/70 bg-rpm-ruby/22 text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_24px_rgba(140,16,37,0.22)]'
                       : 'border-white/[0.08] bg-rpm-raised/85 text-rpm-label hover:border-white/[0.2] hover:bg-rpm-elevated hover:text-rpm-text',
                   )}
                 >
+                  {selected ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-b-full bg-rpm-ruby-text"
+                    />
+                  ) : null}
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-2">
                       <span className="font-[family-name:var(--font-display)] text-xs font-semibold leading-snug text-rpm-text">

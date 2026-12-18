@@ -573,8 +573,9 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
       {/* Automotive Specifications Studio Hero (.rpm-studio-hero) */}
       <section
         aria-label="Resumo técnico e cotação FIPE"
-        className="rpm-studio-hero overflow-hidden rounded-[18px] border border-white/[0.1] p-5 sm:p-7 space-y-6"
+        className="rpm-studio-hero relative overflow-hidden rounded-[18px] border border-white/[0.11] p-5 sm:p-7 space-y-6"
       >
+        <div aria-hidden="true" className="rpm-hero-rim" />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
           {/* Studio Photography Frame (16:10) or Honest Editorial Fallback */}
           <div className="space-y-2 lg:col-span-5">

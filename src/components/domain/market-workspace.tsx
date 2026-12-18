@@ -980,13 +980,28 @@ export function MarketWorkspace() {
             }}
           />
         ) : selectedIds.length === 0 ? (
-          <EmptyState
-            compact
-            eyebrow="Terminal histórico FIPE"
-            title="Selecione até 4 veículos reais para traçar a evolução FIPE"
-            description="Pesquise acima por modelo, versão ou código FIPE — ou clique em uma sugestão rápida ou item do ranking abaixo para abrir a série mensal sem interpolação."
-            icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-          />
+          <div className="relative overflow-hidden rounded-[14px] border border-white/[0.08] bg-rpm-inset/60">
+            {/* Precision architectural financial axes watermark (honest empty canvas — zero synthetic data lines) */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 800 220"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-40"
+            >
+              <line x1="0" y1="44" x2="800" y2="44" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
+              <line x1="0" y1="92" x2="800" y2="92" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
+              <line x1="0" y1="140" x2="800" y2="140" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
+              <line x1="0" y1="188" x2="800" y2="188" stroke="rgba(255,255,255,0.12)" />
+            </svg>
+            <EmptyState
+              compact
+              eyebrow="Terminal histórico FIPE"
+              title="Selecione até 4 veículos reais para traçar a evolução FIPE"
+              description="Pesquise acima por modelo, versão ou código FIPE — ou clique em uma sugestão rápida ou item do ranking abaixo para abrir a série mensal sem interpolação."
+              icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+              className="relative z-10 border-0 bg-transparent py-9"
+            />
+          </div>
         ) : !hasChartablePoints ? (
           <EmptyState
             eyebrow="Sem pontos observados"
