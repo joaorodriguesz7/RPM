@@ -27,7 +27,7 @@ export function DifferenceFilter({
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-3 rounded-[11px] border border-white/[0.09] bg-[#15171C] px-3 py-2',
+        'inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-3 rounded-[11px] border border-white/[0.09] bg-rpm-surface px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]',
         disabled && 'opacity-55',
         className,
       )}
@@ -41,18 +41,18 @@ export function DifferenceFilter({
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer',
+          'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer',
           checked
-            ? 'border-[#DC7387]/60 bg-[#8C1025]'
-            : 'border-white/[0.14] bg-[#0B0C0F]',
+            ? 'border-rpm-ruby-text/60 bg-rpm-ruby'
+            : 'border-white/[0.15] bg-rpm-bg',
           'disabled:cursor-not-allowed',
         )}
       >
         <span
           aria-hidden="true"
           className={cn(
-            'inline-block h-3.5 w-3.5 rounded-full bg-[#F2F1F0] transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
-            checked ? 'translate-x-[18px]' : 'translate-x-[3px]',
+            'inline-block h-4 w-4 rounded-full bg-rpm-text shadow-sm transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+            checked ? 'translate-x-[20px]' : 'translate-x-[3px]',
           )}
         />
       </button>
@@ -60,16 +60,16 @@ export function DifferenceFilter({
       <label
         htmlFor={id}
         className={cn(
-          'inline-flex items-center gap-1.5 text-xs font-medium text-[#F2F1F0] select-none',
+          'inline-flex items-center gap-1.5 text-xs font-medium text-rpm-text select-none',
           disabled ? 'cursor-not-allowed' : 'cursor-pointer',
         )}
       >
-        <SlidersHorizontal className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+        <SlidersHorizontal className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
         <span>{label}</span>
       </label>
 
       {typeof differenceCount === 'number' ? (
-        <Badge variant={checked ? 'ruby' : 'neutral'} className="font-mono text-[10px]">
+        <Badge variant={checked ? 'ruby' : 'neutral'} className="font-mono text-[11px]">
           {differenceCount}
         </Badge>
       ) : null}

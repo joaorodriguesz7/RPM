@@ -17,7 +17,7 @@ export function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'rpm-overlay fixed inset-0 z-50 bg-black/70 backdrop-blur-[6px]',
+        'rpm-overlay fixed inset-0 z-50 bg-black/72 backdrop-blur-[8px]',
         className,
       )}
       {...props}
@@ -38,7 +38,7 @@ export function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          'rpm-dialog-content rpm-glass fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[18px] border p-5 sm:p-6 text-[#F2F1F0] focus:outline-none',
+          'rpm-dialog-content rpm-glass fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[18px] border p-5 sm:p-6 text-rpm-text focus:outline-none',
           className,
         )}
         {...props}
@@ -47,7 +47,7 @@ export function DialogContent({
         {showClose ? (
           <DialogPrimitive.Close
             aria-label="Fechar"
-            className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] bg-white/[0.04] text-[#A5A9B1] transition-colors duration-[170ms] hover:bg-white/[0.1] hover:text-[#F2F1F0]"
+            className="absolute right-3.5 top-3.5 inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.1] bg-white/[0.04] text-rpm-secondary transition-[background-color,color,border-color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-white/[0.18] hover:bg-white/[0.1] hover:text-rpm-text active:scale-[0.96] cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </DialogPrimitive.Close>
@@ -61,7 +61,7 @@ export function DialogHeader({
   className,
   ...props
 }: ComponentPropsWithoutRef<'div'>) {
-  return <div className={cn('space-y-1.5 pr-8', className)} {...props} />;
+  return <div className={cn('space-y-1.5 pr-10', className)} {...props} />;
 }
 
 export function DialogTitle({
@@ -71,7 +71,7 @@ export function DialogTitle({
   return (
     <DialogPrimitive.Title
       className={cn(
-        'font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-[#F2F1F0]',
+        'font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text',
         className,
       )}
       {...props}
@@ -85,7 +85,7 @@ export function DialogDescription({
 }: ComponentPropsWithoutRef<typeof DialogPrimitive.Description>) {
   return (
     <DialogPrimitive.Description
-      className={cn('text-[13px] text-[#A5A9B1] leading-relaxed', className)}
+      className={cn('text-[13px] text-rpm-secondary leading-relaxed', className)}
       {...props}
     />
   );

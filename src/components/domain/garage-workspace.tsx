@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  ArrowRight,
+  Bookmark,
   Box,
   Calculator,
   CalendarClock,
@@ -13,9 +15,11 @@ import {
   ExternalLink,
   Fuel,
   Gauge,
+  Heart,
   LogIn,
   Plus,
   Receipt,
+  Scale,
   Search,
   ShieldCheck,
   Trash2,
@@ -26,19 +30,23 @@ import {
 import type {
   CatalogListResponse,
   CatalogVehicleSummary,
+  FavoritesListResponse,
   GarageExpenseCategory,
   GarageListResponse,
   GarageOdometerSource,
   GarageQuantityUnit,
   GarageVehicleDetailResponse,
   GarageVehicleSummary,
+  SavedComparisonsListResponse,
+  SavedSimulationsListResponse,
+  SavedSimulationType,
 } from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
 import { getGateG8ShowcaseAsset, listHomologated3dAssets } from '@/engine3d/asset-manifest';
 import { fetchApiJson } from '@/components/providers/query-provider';
 import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -54,7 +62,24 @@ import { cn } from '@/components/ui/cn';
 import { GarageStageFrame } from './garage-stage-frame';
 import { MetricCard } from './metric-card';
 
-type GarageTabKey = 'resumo' | 'manutencao' | 'abastecimentos' | 'despesas' | 'odometro';
+type GarageTabKey =
+  | 'resumo'
+  | 'manutencao'
+  | 'abastecimentos'
+  | 'despesas'
+  | 'odometro'
+  | 'favoritos'
+  | 'comparacoes'
+  | 'simulacoes';
+
+const SAVED_SIMULATION_TYPE_LABELS: Record<SavedSimulationType, string> = {
+  finance: 'Financiamento',
+  amortization: 'Amortização',
+  consortium: 'Consórcio',
+  fuel: 'Combustível',
+  ownership: 'Custo de propriedade',
+  depreciation: 'Depreciação',
+};
 
 const EXPENSE_CATEGORY_LABELS: Record<GarageExpenseCategory, string> = {
   insurance: 'Seguro',
@@ -218,6 +243,27 @@ const VISITOR_TABS: readonly {
     emptyDescription:
       'Mantenha o histórico cronológico da quilometragem manual ou sincronizada a partir de revisões e abastecimentos.',
   },
+  {
+    key: 'favoritos',
+    label: 'Favoritos',
+    emptyTitle: 'Nenhum veículo favoritado nesta sessão',
+    emptyDescription:
+      'Entre na sua conta para salvar versões favoritas do catálogo e acessá-las rapidamente a partir da garagem.',
+  },
+  {
+    key: 'comparacoes',
+    label: 'Comparações salvas',
+    emptyTitle: 'Nenhuma comparação salva nesta sessão',
+    emptyDescription:
+      'Salve comparativos técnicos entre 2 e 4 versões reais no Comparador para retomá-los quando quiser.',
+  },
+  {
+    key: 'simulacoes',
+    label: 'Simulações salvas',
+    emptyTitle: 'Nenhuma simulação salva nesta sessão',
+    emptyDescription:
+      'Guarde cenários determinísticos de financiamento, amortização, consórcio, combustível ou custo de posse na sua conta.',
+  },
 ];
 
 export interface GarageWorkspaceProps {
@@ -336,6 +382,37 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
   const refuels = vehicleDetailQuery.data?.data.refuels ?? [];
   const expenses = vehicleDetailQuery.data?.data.expenses ?? [];
   const odometerHistory = vehicleDetailQuery.data?.data.odometerHistory ?? [];
+
+  // Strictly lazy personal account tabs (NEVER fire on mount — only when the user selects the tab)
+  const favoritesQuery = useQuery({
+    queryKey: ['garage', 'personal', 'favorites'],
+    enabled: authenticated && activeTab === 'favoritos',
+    queryFn: ({ signal }) => fetchPrivateJson<FavoritesListResponse>('/api/v1/me/favorites', signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const savedComparisonsQuery = useQuery({
+    queryKey: ['garage', 'personal', 'comparisons'],
+    enabled: authenticated && activeTab === 'comparacoes',
+    queryFn: ({ signal }) =>
+      fetchPrivateJson<SavedComparisonsListResponse>('/api/v1/me/comparisons', signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const savedSimulationsQuery = useQuery({
+    queryKey: ['garage', 'personal', 'simulations'],
+    enabled: authenticated && activeTab === 'simulacoes',
+    queryFn: ({ signal }) =>
+      fetchPrivateJson<SavedSimulationsListResponse>('/api/v1/me/simulations', signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const favoriteItems = favoritesQuery.data?.data.items ?? [];
+  const savedComparisonItems = savedComparisonsQuery.data?.data.items ?? [];
+  const savedSimulationItems = savedSimulationsQuery.data?.data.items ?? [];
 
   // Debounced live catalog search inside "Adicionar veículo" dialog
   useEffect(() => {
@@ -734,7 +811,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
         {initialAuthError === 'oauth_cancelled' && !authBannerDismissed ? (
           <div
             role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#F59E0B]/35 bg-[#201A10] px-4 py-3 text-xs text-[#FDE68A]"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-rpm-warning/35 bg-rpm-warning-surface px-4 py-3 text-xs text-rpm-warning-text"
           >
             <span>
               Login com Google cancelado. Você pode tentar novamente ou entrar com e-mail e senha.
@@ -785,15 +862,15 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               subtitle="Calculado por combustível nos abastecimentos"
             />
 
-            <Card className="mt-auto space-y-3 bg-[#12161C]">
+            <Card className="mt-auto space-y-3 bg-rpm-raised/85">
               <div className="flex items-center justify-between gap-2">
                 <SectionEyebrow>Acesso privado</SectionEyebrow>
                 <Badge variant="outline">Visitante</Badge>
               </div>
-              <p className="text-xs text-[#A5A9B1] leading-relaxed">
+              <p className="text-xs text-rpm-secondary leading-relaxed">
                 Sua garagem pessoal é isolada por conta e nunca exige placa, Renavam ou CPF.
               </p>
-              <div className="inline-flex items-center gap-1.5 text-[11px] text-[#86EFAC]">
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-rpm-verified-text">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Sem placa, Renavam ou CPF</span>
               </div>
@@ -817,12 +894,10 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                 </Button>
               </div>
               <div className="flex justify-end">
-                <Link href="/simuladores">
-                  <Button variant="ghost" size="sm">
-                    <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                    Abrir simuladores
-                  </Button>
-                </Link>
+                <ButtonLink href="/simuladores" variant="ghost" size="sm">
+                  <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                  Abrir simuladores
+                </ButtonLink>
               </div>
             </Card>
           </div>
@@ -850,6 +925,18 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               <TabsTrigger value="odometro">
                 <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
                 Odômetro
+              </TabsTrigger>
+              <TabsTrigger value="favoritos">
+                <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                Favoritos
+              </TabsTrigger>
+              <TabsTrigger value="comparacoes">
+                <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                Comparações
+              </TabsTrigger>
+              <TabsTrigger value="simulacoes">
+                <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                Simulações
               </TabsTrigger>
             </TabsList>
 
@@ -920,7 +1007,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
       ) : null}
 
       {/* Vehicle Switcher Strip + Add Vehicle CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-white/[0.08] bg-[#111316] px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-white/[0.08] bg-rpm-surface px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <SectionEyebrow className="mr-1">Seus veículos ({vehicles.length})</SectionEyebrow>
           {vehicles.map((v) => {
@@ -936,19 +1023,19 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                   setFormError(null);
                 }}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
+                  'inline-flex min-h-[36px] sm:min-h-[34px] items-center gap-2 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
                   isSelected
-                    ? 'border-[#D45368]/45 bg-[#8C1025]/25 text-[#F2F1F0]'
-                    : 'border-white/[0.08] bg-[#171C24] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                    ? 'border-rpm-ruby-light/45 bg-rpm-ruby/25 text-rpm-text'
+                    : 'border-white/[0.08] bg-rpm-raised text-rpm-secondary hover:border-white/[0.18] hover:text-rpm-text',
                 )}
               >
-                <CarFront className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <CarFront className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                 <span className="truncate max-w-[180px]">{v.nickname}</span>
                 {v.modelYear ? (
-                  <span className="font-mono text-[10.5px] opacity-75">{v.modelYear}</span>
+                  <span className="font-mono text-[11px] opacity-80">{v.modelYear}</span>
                 ) : null}
                 {v.asset3d ? (
-                  <Badge variant="verified" className="px-1.5 py-0 text-[9.5px]">
+                  <Badge variant="verified" className="px-1.5 py-0 text-[11px]">
                     3D
                   </Badge>
                 ) : null}
@@ -1054,7 +1141,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
             }
           />
 
-          <Card className="mt-auto space-y-3 bg-[#12161C]">
+          <Card className="mt-auto space-y-3 bg-rpm-raised/85">
             <div className="flex items-center justify-between gap-2">
               <SectionEyebrow>Ações rápidas</SectionEyebrow>
               <Badge variant="verified">Conta ativa</Badge>
@@ -1062,27 +1149,29 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
 
             {activeVehicle ? (
               <div className="flex flex-wrap gap-2">
-                <Link
+                <ButtonLink
                   href={
                     activeVehicle.versionId
                       ? `/simuladores?v=${encodeURIComponent(activeVehicle.versionId)}`
                       : '/simuladores'
                   }
+                  variant="secondary"
+                  size="sm"
                   className="flex-1"
                 >
-                  <Button variant="secondary" size="sm" className="w-full">
-                    <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                    Simular custos
-                  </Button>
-                </Link>
+                  <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                  Simular custos
+                </ButtonLink>
 
                 {activeVehicle.versionId ? (
-                  <Link href={`/explorar/${encodeURIComponent(activeVehicle.versionId)}`}>
-                    <Button variant="ghost" size="sm">
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      Ver ficha
-                    </Button>
-                  </Link>
+                  <ButtonLink
+                    href={`/explorar/${encodeURIComponent(activeVehicle.versionId)}`}
+                    variant="ghost"
+                    size="sm"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ver ficha
+                  </ButtonLink>
                 ) : null}
 
                 <Button
@@ -1096,7 +1185,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                 </Button>
               </div>
             ) : (
-              <p className="text-xs text-[#A5A9B1] leading-relaxed">
+              <p className="text-xs text-rpm-secondary leading-relaxed">
                 Vincule seu veículo ao catálogo real para liberar FIPE automática, simuladores
                 pré-preenchidos e histórico completo.
               </p>
@@ -1105,20 +1194,20 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
         </div>
       </div>
 
-      {/* Bottom Interactive CRUD Tabs (only populated when a vehicle is selected) */}
+      {/* Bottom Interactive Personal & Vehicle CRUD Tabs */}
       <Card className="space-y-4">
         {formError ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[11px] border border-[#F27482]/35 bg-[#1B1215] px-3.5 py-2.5 text-xs text-[#F9C6CE]"
+            className="flex items-start gap-2 rounded-[11px] border border-rpm-error/35 bg-rpm-danger-well px-3.5 py-2.5 text-xs text-rpm-error-text"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rpm-error" aria-hidden="true" />
             <span className="flex-1">{formError}</span>
             <button
               type="button"
               aria-label="Fechar aviso de erro"
               onClick={() => setFormError(null)}
-              className="text-[#A5A9B1] hover:text-[#F2F1F0] cursor-pointer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-rpm-secondary hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -1153,58 +1242,76 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
               Odômetro
             </TabsTrigger>
+            <TabsTrigger value="favoritos">
+              <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+              Favoritos
+            </TabsTrigger>
+            <TabsTrigger value="comparacoes">
+              <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+              Comparações
+            </TabsTrigger>
+            <TabsTrigger value="simulacoes">
+              <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+              Simulações
+            </TabsTrigger>
           </TabsList>
 
           {!activeVehicle ? (
-            <div className="mt-4">
-              <EmptyState
-                compact
-                eyebrow="Garagem vazia"
-                title="Adicione seu primeiro veículo"
-                description="Vincule uma versão do catálogo real ou crie um registro personalizado sem placa, Renavam ou CPF."
-                action={
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      resetAddVehicleForm();
-                      setAddDialogOpen(true);
-                    }}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Adicionar veículo
-                  </Button>
-                }
-              />
-            </div>
+            <>
+              {(['resumo', 'manutencao', 'abastecimentos', 'despesas', 'odometro'] as const).map(
+                (tabKey) => (
+                  <TabsContent key={tabKey} value={tabKey}>
+                    <EmptyState
+                      compact
+                      eyebrow="Garagem vazia"
+                      title="Adicione seu primeiro veículo"
+                      description="Vincule uma versão do catálogo real ou crie um registro personalizado sem placa, Renavam ou CPF."
+                      action={
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            resetAddVehicleForm();
+                            setAddDialogOpen(true);
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          Adicionar veículo
+                        </Button>
+                      }
+                    />
+                  </TabsContent>
+                ),
+              )}
+            </>
           ) : (
             <>
               {/* TAB 1: RESUMO */}
               <TabsContent value="resumo" className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
-                    <span className="text-[11px] text-[#A5A9B1]">Data de aquisição</span>
-                    <p className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-3.5 space-y-1">
+                    <span className="text-[11px] text-rpm-secondary">Data de aquisição</span>
+                    <p className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                       {formatIsoDatePtBr(activeVehicle.purchaseDate)}
                     </p>
                   </div>
-                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
-                    <span className="text-[11px] text-[#A5A9B1]">Valor de compra</span>
-                    <p className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-3.5 space-y-1">
+                    <span className="text-[11px] text-rpm-secondary">Valor de compra</span>
+                    <p className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                       {activeVehicle.purchasePriceBrl
                         ? formatBrlDisplay(activeVehicle.purchasePriceBrl)
                         : '—'}
                     </p>
                   </div>
-                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
-                    <span className="text-[11px] text-[#A5A9B1]">Gasto total registrado</span>
-                    <p className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-3.5 space-y-1">
+                    <span className="text-[11px] text-rpm-secondary">Gasto total registrado</span>
+                    <p className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                       {formatBrlDisplay(activeVehicle.metrics.totalTrackedSpendBrl)}
                     </p>
                   </div>
-                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-3.5 space-y-1">
-                    <span className="text-[11px] text-[#A5A9B1]">Cobertura 3D (Gate G8)</span>
-                    <p className="text-xs font-medium text-[#F2F1F0]">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-3.5 space-y-1">
+                    <span className="text-[11px] text-rpm-secondary">Cobertura 3D (Gate G8)</span>
+                    <p className="text-xs font-medium text-rpm-text">
                       {activeVehicle.asset3d
                         ? `${activeVehicle.asset3d.author} · ${activeVehicle.asset3d.licenseId}`
                         : 'Modo fotográfico'}
@@ -1214,21 +1321,21 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
 
                 {/* Spend Breakdown */}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <div className="rounded-[12px] border border-white/[0.07] bg-[#12161C] p-3.5 flex items-center justify-between">
-                    <span className="text-xs text-[#A5A9B1]">Manutenção</span>
-                    <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                  <div className="rounded-[12px] border border-white/[0.07] bg-rpm-raised/85 p-3.5 flex items-center justify-between">
+                    <span className="text-xs text-rpm-secondary">Manutenção</span>
+                    <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                       {formatBrlDisplay(activeVehicle.metrics.totalServicesCostBrl)}
                     </span>
                   </div>
-                  <div className="rounded-[12px] border border-white/[0.07] bg-[#12161C] p-3.5 flex items-center justify-between">
-                    <span className="text-xs text-[#A5A9B1]">Abastecimentos</span>
-                    <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                  <div className="rounded-[12px] border border-white/[0.07] bg-rpm-raised/85 p-3.5 flex items-center justify-between">
+                    <span className="text-xs text-rpm-secondary">Abastecimentos</span>
+                    <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                       {formatBrlDisplay(activeVehicle.metrics.totalRefuelsCostBrl)}
                     </span>
                   </div>
-                  <div className="rounded-[12px] border border-white/[0.07] bg-[#12161C] p-3.5 flex items-center justify-between">
-                    <span className="text-xs text-[#A5A9B1]">Despesas fixas/gerais</span>
-                    <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                  <div className="rounded-[12px] border border-white/[0.07] bg-rpm-raised/85 p-3.5 flex items-center justify-between">
+                    <span className="text-xs text-rpm-secondary">Despesas fixas/gerais</span>
+                    <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                       {formatBrlDisplay(activeVehicle.metrics.totalExpensesCostBrl)}
                     </span>
                   </div>
@@ -1236,17 +1343,19 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
 
                 {/* Next Service Alert */}
                 {nextAlert ? (
-                  <div className="rounded-[12px] border border-[#F59E0B]/30 bg-[#1A1610] p-4 flex flex-wrap items-start justify-between gap-3">
+                  <div className="rounded-[12px] border border-rpm-warning/30 bg-rpm-warning-surface p-4 flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-2.5">
                       <CalendarClock
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-rpm-warning"
                         aria-hidden="true"
                       />
                       <div className="space-y-1">
-                        <p className="text-xs font-semibold text-[#F2F1F0]">
+                        <p className="text-xs font-semibold text-rpm-text">
                           Próxima revisão agendada
                         </p>
-                        <p className="text-xs text-[#E6C792]">{nextAlert.serviceDescription}</p>
+                        <p className="text-xs text-rpm-warning-text">
+                          {nextAlert.serviceDescription}
+                        </p>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
@@ -1273,23 +1382,23 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
 
                 {/* Separated Fuel Averages Breakdown */}
                 {activeVehicle.metrics.fuelAverages.length > 0 ? (
-                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-2.5">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-4 space-y-2.5">
                     <SectionEyebrow>Consumo médio real separado por combustível</SectionEyebrow>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {activeVehicle.metrics.fuelAverages.map((avg) => (
                         <div
                           key={`${avg.fuelType}-${avg.unit}`}
-                          className="flex items-center justify-between rounded-[10px] border border-white/[0.07] bg-[#141820] px-3 py-2"
+                          className="flex items-center justify-between rounded-[10px] border border-white/[0.07] bg-rpm-surface px-3.5 py-2.5"
                         >
                           <div>
-                            <p className="text-xs font-medium text-[#F2F1F0]">{avg.fuelType}</p>
-                            <p className="text-[11px] text-[#969AA3]">
+                            <p className="text-xs font-medium text-rpm-text">{avg.fuelType}</p>
+                            <p className="text-[11px] text-rpm-muted">
                               {avg.sampleIntervals}{' '}
                               {avg.sampleIntervals === 1 ? 'trecho' : 'trechos'} ·{' '}
                               {formatKmNumber(avg.totalDistanceKm)} km
                             </p>
                           </div>
-                          <span className="font-mono text-sm font-semibold text-[#4ADE80] tabular-nums">
+                          <span className="font-mono text-sm font-semibold text-rpm-verified tabular-nums">
                             {avg.averageValue.replace('.', ',')} {avg.unit}
                           </span>
                         </div>
@@ -1299,9 +1408,9 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                 ) : null}
 
                 {activeVehicle.notes ? (
-                  <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-1">
+                  <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-4 space-y-1">
                     <SectionEyebrow>Observações pessoais</SectionEyebrow>
-                    <p className="text-xs text-[#C4C7CE] leading-relaxed whitespace-pre-line">
+                    <p className="text-xs text-rpm-label leading-relaxed whitespace-pre-line">
                       {activeVehicle.notes}
                     </p>
                   </div>
@@ -1312,12 +1421,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               <TabsContent value="manutencao" className="space-y-4">
                 <form
                   onSubmit={handleCreateService}
-                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                  className="rounded-[13px] border border-white/[0.08] bg-rpm-inset p-4 space-y-3.5"
                 >
                   <SectionEyebrow>Registrar manutenção ou revisão</SectionEyebrow>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1">
-                      <label htmlFor="svc-date" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="svc-date" className="block text-[11px] text-rpm-secondary">
                         Data *
                       </label>
                       <input
@@ -1326,22 +1435,22 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         required
                         value={serviceDate}
                         onChange={(e) => setServiceDate(e.target.value)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="svc-category" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="svc-category" className="block text-[11px] text-rpm-secondary">
                         Categoria *
                       </label>
                       <select
                         id="svc-category"
                         value={serviceCategory}
                         onChange={(e) => setServiceCategory(e.target.value)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       >
                         {SERVICE_CATEGORY_SUGGESTIONS.map((cat) => (
-                          <option key={cat} value={cat}>
+                          <option key={cat} value={cat} className="bg-rpm-input text-rpm-text">
                             {cat}
                           </option>
                         ))}
@@ -1349,7 +1458,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="svc-cost" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="svc-cost" className="block text-[11px] text-rpm-secondary">
                         Custo (R$) *
                       </label>
                       <input
@@ -1360,12 +1469,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={serviceCost}
                         onChange={(e) => setServiceCost(e.target.value)}
                         placeholder="450,00"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="svc-km" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="svc-km" className="block text-[11px] text-rpm-secondary">
                         Odômetro (km)
                       </label>
                       <input
@@ -1375,14 +1484,14 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={serviceOdometer}
                         onChange={(e) => setServiceOdometer(e.target.value)}
                         placeholder="50000"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1 sm:col-span-1">
-                      <label htmlFor="svc-desc" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="svc-desc" className="block text-[11px] text-rpm-secondary">
                         Descrição *
                       </label>
                       <input
@@ -1393,12 +1502,15 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={serviceDescription}
                         onChange={(e) => setServiceDescription(e.target.value)}
                         placeholder="Troca de óleo 5W30 + filtro de óleo"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="svc-next-date" className="block text-[11px] text-[#A5A9B1]">
+                      <label
+                        htmlFor="svc-next-date"
+                        className="block text-[11px] text-rpm-secondary"
+                      >
                         Próxima revisão (data)
                       </label>
                       <input
@@ -1406,12 +1518,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         type="date"
                         value={serviceNextDate}
                         onChange={(e) => setServiceNextDate(e.target.value)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="svc-next-km" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="svc-next-km" className="block text-[11px] text-rpm-secondary">
                         Próxima revisão (km)
                       </label>
                       <input
@@ -1421,7 +1533,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={serviceNextKm}
                         onChange={(e) => setServiceNextKm(e.target.value)}
                         placeholder="60000"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
                   </div>
@@ -1445,25 +1557,25 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     {services.map((item) => (
                       <li
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#12161C] px-3.5 py-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-3"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant="ruby">{item.category}</Badge>
-                            <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                            <span className="font-mono text-[11px] text-rpm-secondary tabular-nums">
                               {formatIsoDatePtBr(item.serviceDate)}
                             </span>
                             {item.odometerKm !== null ? (
-                              <span className="font-mono text-[11px] text-[#969AA3] tabular-nums">
+                              <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
                                 · {formatKmNumber(item.odometerKm)} km
                               </span>
                             ) : null}
                           </div>
-                          <p className="text-xs font-medium text-[#F2F1F0]">{item.description}</p>
+                          <p className="text-xs font-medium text-rpm-text">{item.description}</p>
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                          <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                             {formatBrlDisplay(item.costBrl)}
                           </span>
                           <button
@@ -1471,7 +1583,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                             disabled={deletingEntryId === item.id}
                             aria-label={`Excluir manutenção ${item.description}`}
                             onClick={() => void handleDeleteEntry('services', item.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-rpm-secondary transition-colors duration-[150ms] hover:border-rpm-error/45 hover:bg-rpm-danger-surface hover:text-rpm-error-text disabled:opacity-45 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1486,12 +1598,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               <TabsContent value="abastecimentos" className="space-y-4">
                 <form
                   onSubmit={handleCreateRefuel}
-                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                  className="rounded-[13px] border border-white/[0.08] bg-rpm-inset p-4 space-y-3.5"
                 >
                   <SectionEyebrow>Registrar abastecimento ou recarga</SectionEyebrow>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1">
-                      <label htmlFor="ref-date" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="ref-date" className="block text-[11px] text-rpm-secondary">
                         Data *
                       </label>
                       <input
@@ -1500,12 +1612,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         required
                         value={refuelDate}
                         onChange={(e) => setRefuelDate(e.target.value)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="ref-km" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="ref-km" className="block text-[11px] text-rpm-secondary">
                         Odômetro (km) *
                       </label>
                       <input
@@ -1516,12 +1628,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={refuelOdometer}
                         onChange={(e) => setRefuelOdometer(e.target.value)}
                         placeholder="50420"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="ref-fuel" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="ref-fuel" className="block text-[11px] text-rpm-secondary">
                         Combustível *
                       </label>
                       <select
@@ -1536,10 +1648,10 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                             setRefuelUnit('L');
                           }
                         }}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       >
                         {FUEL_TYPE_OPTIONS.map((fuel) => (
-                          <option key={fuel} value={fuel}>
+                          <option key={fuel} value={fuel} className="bg-rpm-input text-rpm-text">
                             {fuel}
                           </option>
                         ))}
@@ -1547,24 +1659,28 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="ref-unit" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="ref-unit" className="block text-[11px] text-rpm-secondary">
                         Unidade *
                       </label>
                       <select
                         id="ref-unit"
                         value={refuelUnit}
                         onChange={(e) => setRefuelUnit(e.target.value as GarageQuantityUnit)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       >
-                        <option value="L">Litros (L)</option>
-                        <option value="kWh">Quilowatt-hora (kWh)</option>
+                        <option value="L" className="bg-rpm-input text-rpm-text">
+                          Litros (L)
+                        </option>
+                        <option value="kWh" className="bg-rpm-input text-rpm-text">
+                          Quilowatt-hora (kWh)
+                        </option>
                       </select>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1">
-                      <label htmlFor="ref-qty" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="ref-qty" className="block text-[11px] text-rpm-secondary">
                         Quantidade ({refuelUnit}) *
                       </label>
                       <input
@@ -1575,12 +1691,15 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={refuelQuantity}
                         onChange={(e) => setRefuelQuantity(e.target.value)}
                         placeholder="42,5"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="ref-unit-price" className="block text-[11px] text-[#A5A9B1]">
+                      <label
+                        htmlFor="ref-unit-price"
+                        className="block text-[11px] text-rpm-secondary"
+                      >
                         Preço unitário (R$/{refuelUnit}) *
                       </label>
                       <input
@@ -1591,12 +1710,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={refuelUnitPrice}
                         onChange={(e) => setRefuelUnitPrice(e.target.value)}
                         placeholder="5,89"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="ref-total" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="ref-total" className="block text-[11px] text-rpm-secondary">
                         Total pago (R$ · opcional)
                       </label>
                       <input
@@ -1606,18 +1725,18 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={refuelTotalCost}
                         onChange={(e) => setRefuelTotalCost(e.target.value)}
                         placeholder="Calculado automaticamente"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <label className="inline-flex items-center gap-2 text-xs text-[#D0D3DA] cursor-pointer select-none">
+                    <label className="inline-flex min-h-[36px] items-center gap-2 text-xs text-rpm-label cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={refuelFullTank}
                         onChange={(e) => setRefuelFullTank(e.target.checked)}
-                        className="h-4 w-4 accent-[#8C1025]"
+                        className="h-4 w-4 accent-rpm-ruby"
                       />
                       <span>Tanque cheio / carga completa (usado no cálculo do consumo médio)</span>
                     </label>
@@ -1640,25 +1759,25 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     {refuels.map((item) => (
                       <li
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#12161C] px-3.5 py-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-3"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant="outline">{item.fuelType}</Badge>
                             {item.fullTank ? <Badge variant="verified">Tanque cheio</Badge> : null}
-                            <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                            <span className="font-mono text-[11px] text-rpm-secondary tabular-nums">
                               {formatIsoDatePtBr(item.refuelDate)} ·{' '}
                               {formatKmNumber(item.odometerKm)} km
                             </span>
                           </div>
-                          <p className="font-mono text-xs text-[#D0D3DA] tabular-nums">
+                          <p className="font-mono text-xs text-rpm-label tabular-nums">
                             {item.quantity.replace('.', ',')} {item.quantityUnit} ×{' '}
                             {formatBrlDisplay(item.unitPriceBrl)}/{item.quantityUnit}
                           </p>
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                          <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                             {formatBrlDisplay(item.totalCostBrl)}
                           </span>
                           <button
@@ -1666,7 +1785,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                             disabled={deletingEntryId === item.id}
                             aria-label={`Excluir abastecimento de ${formatIsoDatePtBr(item.refuelDate)}`}
                             onClick={() => void handleDeleteEntry('refuels', item.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-rpm-secondary transition-colors duration-[150ms] hover:border-rpm-error/45 hover:bg-rpm-danger-surface hover:text-rpm-error-text disabled:opacity-45 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1681,12 +1800,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               <TabsContent value="despesas" className="space-y-4">
                 <form
                   onSubmit={handleCreateExpense}
-                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                  className="rounded-[13px] border border-white/[0.08] bg-rpm-inset p-4 space-y-3.5"
                 >
                   <SectionEyebrow>Registrar despesa do veículo</SectionEyebrow>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1">
-                      <label htmlFor="exp-date" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="exp-date" className="block text-[11px] text-rpm-secondary">
                         Data *
                       </label>
                       <input
@@ -1695,12 +1814,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         required
                         value={expenseDate}
                         onChange={(e) => setExpenseDate(e.target.value)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="exp-cat" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="exp-cat" className="block text-[11px] text-rpm-secondary">
                         Categoria *
                       </label>
                       <select
@@ -1709,7 +1828,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         onChange={(e) =>
                           setExpenseCategory(e.target.value as GarageExpenseCategory)
                         }
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       >
                         {(
                           Object.entries(EXPENSE_CATEGORY_LABELS) as [
@@ -1717,7 +1836,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                             string,
                           ][]
                         ).map(([value, label]) => (
-                          <option key={value} value={value}>
+                          <option key={value} value={value} className="bg-rpm-input text-rpm-text">
                             {label}
                           </option>
                         ))}
@@ -1725,7 +1844,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="exp-amount" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="exp-amount" className="block text-[11px] text-rpm-secondary">
                         Valor (R$) *
                       </label>
                       <input
@@ -1736,12 +1855,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={expenseAmount}
                         onChange={(e) => setExpenseAmount(e.target.value)}
                         placeholder="1850,00"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="exp-desc" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="exp-desc" className="block text-[11px] text-rpm-secondary">
                         Descrição
                       </label>
                       <input
@@ -1751,7 +1870,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={expenseDescription}
                         onChange={(e) => setExpenseDescription(e.target.value)}
                         placeholder="Apólice anual ou parcela"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
                   </div>
@@ -1775,24 +1894,24 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     {expenses.map((item) => (
                       <li
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#12161C] px-3.5 py-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-3"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge variant="outline">
                               {EXPENSE_CATEGORY_LABELS[item.category]}
                             </Badge>
-                            <span className="font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                            <span className="font-mono text-[11px] text-rpm-secondary tabular-nums">
                               {formatIsoDatePtBr(item.expenseDate)}
                             </span>
                           </div>
                           {item.description ? (
-                            <p className="text-xs text-[#F2F1F0]">{item.description}</p>
+                            <p className="text-xs text-rpm-text">{item.description}</p>
                           ) : null}
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                          <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                             {formatBrlDisplay(item.amountBrl)}
                           </span>
                           <button
@@ -1800,7 +1919,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                             disabled={deletingEntryId === item.id}
                             aria-label={`Excluir despesa ${EXPENSE_CATEGORY_LABELS[item.category]}`}
                             onClick={() => void handleDeleteEntry('expenses', item.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-rpm-secondary transition-colors duration-[150ms] hover:border-rpm-error/45 hover:bg-rpm-danger-surface hover:text-rpm-error-text disabled:opacity-45 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -1815,12 +1934,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               <TabsContent value="odometro" className="space-y-4">
                 <form
                   onSubmit={handleCreateOdometer}
-                  className="rounded-[13px] border border-white/[0.08] bg-[#0E1116] p-4 space-y-3"
+                  className="rounded-[13px] border border-white/[0.08] bg-rpm-inset p-4 space-y-3.5"
                 >
                   <SectionEyebrow>Atualizar quilometragem</SectionEyebrow>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div className="space-y-1">
-                      <label htmlFor="odo-date" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="odo-date" className="block text-[11px] text-rpm-secondary">
                         Data da leitura *
                       </label>
                       <input
@@ -1829,12 +1948,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         required
                         value={odometerDate}
                         onChange={(e) => setOdometerDate(e.target.value)}
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="odo-km" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="odo-km" className="block text-[11px] text-rpm-secondary">
                         Quilometragem (km) *
                       </label>
                       <input
@@ -1845,12 +1964,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         value={odometerValue}
                         onChange={(e) => setOdometerValue(e.target.value)}
                         placeholder="51200"
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 font-mono text-xs tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label htmlFor="odo-source" className="block text-[11px] text-[#A5A9B1]">
+                      <label htmlFor="odo-source" className="block text-[11px] text-rpm-secondary">
                         Origem
                       </label>
                       <select
@@ -1859,12 +1978,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         onChange={(e) =>
                           setOdometerSource(e.target.value as GarageOdometerSource)
                         }
-                        className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                        className="rpm-input px-3 text-xs"
                       >
                         {(
                           Object.entries(ODOMETER_SOURCE_LABELS) as [GarageOdometerSource, string][]
                         ).map(([value, label]) => (
-                          <option key={value} value={value}>
+                          <option key={value} value={value} className="bg-rpm-input text-rpm-text">
                             {label}
                           </option>
                         ))}
@@ -1891,15 +2010,15 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     {odometerHistory.map((item) => (
                       <li
                         key={item.id}
-                        className="flex items-center justify-between gap-3 rounded-[11px] border border-white/[0.08] bg-[#12161C] px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-3 rounded-[11px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-2.5"
                       >
                         <div className="flex items-center gap-2.5">
                           <Badge variant="outline">{ODOMETER_SOURCE_LABELS[item.source]}</Badge>
-                          <span className="font-mono text-xs text-[#A5A9B1] tabular-nums">
+                          <span className="font-mono text-xs text-rpm-secondary tabular-nums">
                             {formatIsoDatePtBr(item.recordedDate)}
                           </span>
                         </div>
-                        <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+                        <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
                           {formatKmNumber(item.odometerKm)} km
                         </span>
                       </li>
@@ -1909,6 +2028,227 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
               </TabsContent>
             </>
           )}
+
+          {/* TAB 6: FAVORITOS (Account-scoped, lazily fetched on tab activation) */}
+          <TabsContent value="favoritos" className="space-y-4">
+            {favoritesQuery.isLoading ? (
+              <div className="space-y-2" role="status" aria-label="Carregando veículos favoritos">
+                <Skeleton className="h-14 w-full rounded-[11px]" />
+                <Skeleton className="h-14 w-full rounded-[11px]" />
+              </div>
+            ) : favoritesQuery.isError ? (
+              <ErrorState
+                title="Não foi possível carregar seus favoritos"
+                message={
+                  favoritesQuery.error instanceof Error
+                    ? favoritesQuery.error.message
+                    : 'Erro temporário ao consultar favoritos.'
+                }
+                onRetry={() => void favoritesQuery.refetch()}
+              />
+            ) : favoriteItems.length === 0 ? (
+              <EmptyState
+                compact
+                title="Nenhum veículo favoritado ainda"
+                description="Explore o catálogo técnico e salve versões favoritas para consultá-las rapidamente aqui."
+                action={
+                  <ButtonLink href="/explorar" variant="secondary" size="sm">
+                    Explorar catálogo
+                  </ButtonLink>
+                }
+              />
+            ) : (
+              <ul className="space-y-2" role="list">
+                {favoriteItems.map((fav) => (
+                  <li
+                    key={fav.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-3"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <Link
+                        href={`/explorar/${encodeURIComponent(fav.versionId)}`}
+                        className="truncate block text-xs font-semibold text-rpm-text transition-colors hover:text-rpm-ruby-text"
+                      >
+                        {fav.vehicle.manufacturer} {fav.vehicle.model}{' '}
+                        {fav.vehicle.modelYear ? `(${fav.vehicle.modelYear})` : ''}
+                      </Link>
+                      <p className="truncate text-[11px] text-rpm-secondary">
+                        {fav.vehicle.versionName}
+                        {fav.vehicle.fipeCode ? ` · FIPE ${fav.vehicle.fipeCode}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {fav.vehicle.latestFipePriceBrl ? (
+                        <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
+                          {formatBrlDisplay(fav.vehicle.latestFipePriceBrl)}
+                        </span>
+                      ) : null}
+                      <ButtonLink
+                        href={`/explorar/${encodeURIComponent(fav.versionId)}`}
+                        variant="ghost"
+                        size="sm"
+                      >
+                        <span>Ver ficha</span>
+                        <ArrowRight className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                      </ButtonLink>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </TabsContent>
+
+          {/* TAB 7: COMPARAÇÕES SALVAS (Account-scoped, lazily fetched on tab activation) */}
+          <TabsContent value="comparacoes" className="space-y-4">
+            {savedComparisonsQuery.isLoading ? (
+              <div className="space-y-2" role="status" aria-label="Carregando comparações salvas">
+                <Skeleton className="h-14 w-full rounded-[11px]" />
+                <Skeleton className="h-14 w-full rounded-[11px]" />
+              </div>
+            ) : savedComparisonsQuery.isError ? (
+              <ErrorState
+                title="Não foi possível carregar comparações salvas"
+                message={
+                  savedComparisonsQuery.error instanceof Error
+                    ? savedComparisonsQuery.error.message
+                    : 'Erro temporário ao consultar comparações.'
+                }
+                onRetry={() => void savedComparisonsQuery.refetch()}
+              />
+            ) : savedComparisonItems.length === 0 ? (
+              <EmptyState
+                compact
+                title="Nenhuma comparação salva ainda"
+                description="Compare de 2 a 4 versões reais no Comparador e salve suas análises para retomá-las aqui."
+                action={
+                  <ButtonLink href="/comparar" variant="secondary" size="sm">
+                    Abrir comparador
+                  </ButtonLink>
+                }
+              />
+            ) : (
+              <ul className="space-y-2" role="list">
+                {savedComparisonItems.map((cmp) => {
+                  const fallbackLabel =
+                    cmp.vehicles.length > 0
+                      ? cmp.vehicles.map((v) => `${v.manufacturer} ${v.model}`).join(' vs ')
+                      : `${cmp.versionIds.length} versões`;
+                  const displayTitle = cmp.title?.trim() || fallbackLabel;
+                  const href = `/comparar?${cmp.versionIds
+                    .map((id) => `v=${encodeURIComponent(id)}`)
+                    .join('&')}${cmp.onlyDifferences ? '&diff=true' : ''}`;
+
+                  return (
+                    <li
+                      key={cmp.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="truncate text-xs font-semibold text-rpm-text">
+                          {displayTitle}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-rpm-muted">
+                          <span className="font-mono">{cmp.versionIds.length} versões</span>
+                          {cmp.onlyDifferences ? (
+                            <Badge variant="ruby" className="px-2 py-0 text-[11px]">
+                              Somente diferenças
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </div>
+                      <ButtonLink href={href} variant="ghost" size="sm">
+                        <span>Reabrir</span>
+                        <ArrowRight className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                      </ButtonLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </TabsContent>
+
+          {/* TAB 8: SIMULAÇÕES SALVAS (Account-scoped, lazily fetched on tab activation) */}
+          <TabsContent value="simulacoes" className="space-y-4">
+            {savedSimulationsQuery.isLoading ? (
+              <div className="space-y-2" role="status" aria-label="Carregando simulações salvas">
+                <Skeleton className="h-14 w-full rounded-[11px]" />
+                <Skeleton className="h-14 w-full rounded-[11px]" />
+              </div>
+            ) : savedSimulationsQuery.isError ? (
+              <ErrorState
+                title="Não foi possível carregar simulações salvas"
+                message={
+                  savedSimulationsQuery.error instanceof Error
+                    ? savedSimulationsQuery.error.message
+                    : 'Erro temporário ao consultar simulações.'
+                }
+                onRetry={() => void savedSimulationsQuery.refetch()}
+              />
+            ) : savedSimulationItems.length === 0 ? (
+              <EmptyState
+                compact
+                title="Nenhuma simulação salva ainda"
+                description="Calcule cenários determinísticos de financiamento, consórcio, combustível ou posse e salve na sua conta."
+                action={
+                  <ButtonLink href="/simuladores" variant="secondary" size="sm">
+                    Abrir simuladores
+                  </ButtonLink>
+                }
+              />
+            ) : (
+              <ul className="space-y-2" role="list">
+                {savedSimulationItems.map((sim) => {
+                  const typeLabel =
+                    SAVED_SIMULATION_TYPE_LABELS[sim.simulationType] ?? sim.simulationType;
+                  const displayTitle = sim.title?.trim() || typeLabel;
+                  const headlineVal =
+                    typeof sim.resultSummarySnapshot?.headlineValue === 'string'
+                      ? sim.resultSummarySnapshot.headlineValue
+                      : null;
+
+                  return (
+                    <li
+                      key={sim.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-raised/80 px-3.5 py-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="ruby" className="px-2 py-0 text-[11px]">
+                            {typeLabel}
+                          </Badge>
+                          <Badge variant="outline" className="font-mono px-2 py-0 text-[11px]">
+                            {sim.formulaVersion}
+                          </Badge>
+                        </div>
+                        <p className="truncate text-xs font-semibold text-rpm-text">
+                          {displayTitle}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {headlineVal ? (
+                          <span className="font-mono text-sm font-semibold text-rpm-text tabular-nums">
+                            {headlineVal}
+                          </span>
+                        ) : null}
+                        <ButtonLink
+                          href={
+                            sim.versionId
+                              ? `/simuladores?v=${encodeURIComponent(sim.versionId)}`
+                              : '/simuladores'
+                          }
+                          variant="ghost"
+                          size="sm"
+                        >
+                          <span>Simuladores</span>
+                          <ArrowRight className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                        </ButtonLink>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </TabsContent>
         </Tabs>
       </Card>
 
@@ -1932,9 +2272,9 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
             {addVehicleError ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[11px] border border-[#F27482]/35 bg-[#1B1215] px-3 py-2.5 text-xs text-[#F9C6CE]"
+                className="flex items-start gap-2 rounded-[11px] border border-rpm-error/35 bg-rpm-danger-well px-3 py-2.5 text-xs text-rpm-error-text"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]" aria-hidden="true" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rpm-error" aria-hidden="true" />
                 <span>{addVehicleError}</span>
               </div>
             ) : null}
@@ -1943,20 +2283,20 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
             <div className="space-y-1.5">
               <label
                 htmlFor="garage-catalog-search"
-                className="block text-xs font-medium text-[#D0D3DA]"
+                className="block text-xs font-medium text-rpm-label"
               >
                 Vincular versão do catálogo real{' '}
-                <span className="font-normal text-[#969AA3]">(recomendado)</span>
+                <span className="font-normal text-rpm-muted">(recomendado)</span>
               </label>
 
               {selectedCatalogItem ? (
-                <div className="flex items-center justify-between gap-2 rounded-[11px] border border-[#4ADE80]/35 bg-[#121C16] px-3 py-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-[11px] border border-rpm-verified/35 bg-rpm-verified/10 px-3 py-2.5 text-xs">
                   <div className="min-w-0">
-                    <p className="font-semibold text-[#F2F1F0] truncate">
+                    <p className="font-semibold text-rpm-text truncate">
                       {selectedCatalogItem.manufacturer} {selectedCatalogItem.model}{' '}
                       {selectedCatalogItem.modelYear ? `· ${selectedCatalogItem.modelYear}` : ''}
                     </p>
-                    <p className="text-[11px] text-[#A5A9B1] truncate">
+                    <p className="text-[11px] text-rpm-secondary truncate">
                       {selectedCatalogItem.versionName}
                       {selectedCatalogItem.latestFipePriceBrl
                         ? ` · ${formatBrlDisplay(selectedCatalogItem.latestFipePriceBrl)}`
@@ -1967,7 +2307,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                     type="button"
                     aria-label="Desvincular versão do catálogo"
                     onClick={() => setSelectedCatalogItem(null)}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#A5A9B1] hover:bg-white/[0.08] hover:text-[#F2F1F0] cursor-pointer"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-rpm-secondary hover:bg-white/[0.08] hover:text-rpm-text cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -1976,7 +2316,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                 <div className="space-y-2">
                   <div className="relative">
                     <Search
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-muted"
                       aria-hidden="true"
                     />
                     <input
@@ -1992,15 +2332,15 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                         }
                       }}
                       placeholder="Buscar Fiat Uno, Corolla, Onix, Civic..."
-                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-3 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                      className="rpm-input pl-9 pr-3 text-sm"
                     />
                   </div>
 
                   {catalogSearching ? (
-                    <p className="text-[11px] text-[#969AA3]">Consultando catálogo…</p>
+                    <p className="text-[11px] text-rpm-muted">Consultando catálogo…</p>
                   ) : catalogResults.length > 0 ? (
                     <ul
-                      className="max-h-44 space-y-1 overflow-y-auto rounded-[10px] border border-white/[0.1] bg-[#0D0F13] p-1.5"
+                      className="max-h-44 space-y-1 overflow-y-auto rounded-[10px] border border-white/[0.1] bg-rpm-inset p-1.5"
                       role="list"
                     >
                       {catalogResults.map((item) => (
@@ -2008,23 +2348,23 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                           <button
                             type="button"
                             onClick={() => handleSelectCatalogVehicle(item)}
-                            className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors hover:bg-white/[0.06] cursor-pointer"
+                            className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors hover:bg-white/[0.06] cursor-pointer"
                           >
                             <span className="min-w-0 flex-1">
-                              <span className="block font-medium text-[#F2F1F0] truncate">
+                              <span className="block font-medium text-rpm-text truncate">
                                 {item.manufacturer} {item.model}{' '}
                                 {item.modelYear ? `(${item.modelYear})` : ''}
                               </span>
-                              <span className="block text-[11px] text-[#A5A9B1] truncate">
+                              <span className="block text-[11px] text-rpm-secondary truncate">
                                 {item.versionName}
                               </span>
                             </span>
                             {item.latestFipePriceBrl ? (
-                              <span className="shrink-0 font-mono text-[11px] text-[#DC7387] tabular-nums">
+                              <span className="shrink-0 font-mono text-[11px] text-rpm-ruby-text tabular-nums">
                                 {formatBrlDisplay(item.latestFipePriceBrl)}
                               </span>
                             ) : null}
-                            <Check className="h-3.5 w-3.5 shrink-0 text-[#4ADE80] opacity-70" />
+                            <Check className="h-3.5 w-3.5 shrink-0 text-rpm-verified opacity-70" />
                           </button>
                         </li>
                       ))}
@@ -2036,7 +2376,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label htmlFor="veh-nickname" className="block text-xs font-medium text-[#D0D3DA]">
+                <label htmlFor="veh-nickname" className="block text-xs font-medium text-rpm-label">
                   Apelido na garagem *
                 </label>
                 <input
@@ -2047,12 +2387,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                   value={vehicleNickname}
                   onChange={(e) => setVehicleNickname(e.target.value)}
                   placeholder="Ex.: Uno Mille 2001"
-                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-3 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                  className="rpm-input px-3 text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="veh-year" className="block text-xs font-medium text-[#D0D3DA]">
+                <label htmlFor="veh-year" className="block text-xs font-medium text-rpm-label">
                   Ano-modelo
                 </label>
                 <input
@@ -2062,14 +2402,17 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                   value={vehicleYear}
                   onChange={(e) => setVehicleYear(e.target.value)}
                   placeholder="2024"
-                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-3 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
-                <label htmlFor="veh-purchase-date" className="block text-[11px] text-[#A5A9B1]">
+                <label
+                  htmlFor="veh-purchase-date"
+                  className="block text-[11px] text-rpm-secondary"
+                >
                   Data de compra
                 </label>
                 <input
@@ -2077,12 +2420,15 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                   type="date"
                   value={vehiclePurchaseDate}
                   onChange={(e) => setVehiclePurchaseDate(e.target.value)}
-                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387] focus:outline-none"
+                  className="rpm-input px-3 text-xs"
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="veh-purchase-price" className="block text-[11px] text-[#A5A9B1]">
+                <label
+                  htmlFor="veh-purchase-price"
+                  className="block text-[11px] text-rpm-secondary"
+                >
                   Valor pago (R$)
                 </label>
                 <input
@@ -2092,12 +2438,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                   value={vehiclePurchasePrice}
                   onChange={(e) => setVehiclePurchasePrice(e.target.value)}
                   placeholder="68500,00"
-                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
                 />
               </div>
 
               <div className="space-y-1">
-                <label htmlFor="veh-odometer" className="block text-[11px] text-[#A5A9B1]">
+                <label htmlFor="veh-odometer" className="block text-[11px] text-rpm-secondary">
                   Km atual
                 </label>
                 <input
@@ -2107,14 +2453,14 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                   value={vehicleOdometer}
                   onChange={(e) => setVehicleOdometer(e.target.value)}
                   placeholder="42000"
-                  className="h-9 w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="veh-notes" className="block text-[11px] text-[#A5A9B1]">
-                Observações <span className="text-[#7E828C]">(opcional)</span>
+              <label htmlFor="veh-notes" className="block text-[11px] text-rpm-secondary">
+                Observações <span className="text-rpm-muted">(opcional)</span>
               </label>
               <textarea
                 id="veh-notes"
@@ -2123,12 +2469,12 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
                 value={vehicleNotes}
                 onChange={(e) => setVehicleNotes(e.target.value)}
                 placeholder="Histórico de revisões, pneus, cor ou lembretes pessoais..."
-                className="w-full rounded-[9px] border border-white/[0.12] bg-[#14171C] px-3 py-2 text-xs text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387] focus:outline-none"
+                className="rpm-input min-h-[76px] px-3 py-2 text-xs"
               />
             </div>
 
-            <div className="flex items-center gap-2 rounded-[10px] border border-white/[0.07] bg-[#0D0F13] px-3 py-2 text-[11px] text-[#A5A9B1]">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#4ADE80]" aria-hidden="true" />
+            <div className="flex items-center gap-2 rounded-[10px] border border-white/[0.07] bg-rpm-inset px-3 py-2 text-[11px] text-rpm-secondary">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-rpm-verified" aria-hidden="true" />
               <span>Privacidade: nunca solicitamos placa, Renavam ou CPF.</span>
             </div>
 
@@ -2157,7 +2503,7 @@ export function GarageWorkspace({ initialAuthError }: GarageWorkspaceProps = {})
             <DialogTitle>Remover veículo da garagem?</DialogTitle>
             <DialogDescription>
               Esta ação exclui permanentemente{' '}
-              <strong className="text-[#F2F1F0]">{activeVehicle?.nickname}</strong> e todos os seus
+              <strong className="text-rpm-text">{activeVehicle?.nickname}</strong> e todos os seus
               registros de manutenção, abastecimentos, despesas e odômetro.
             </DialogDescription>
           </DialogHeader>

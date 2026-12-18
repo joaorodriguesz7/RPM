@@ -28,6 +28,53 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/components/ui/cn';
 
+/**
+ * Distinct per-slot visual identity for up to 4 compared vehicles
+ * (Ruby, Platinum, Amber, Emerald) — aids column scanning without assigning any global winner.
+ */
+export interface CompareSlotAccent {
+  readonly name: string;
+  readonly barClass: string;
+  readonly dotClass: string;
+  readonly badgeClass: string;
+  readonly borderActiveClass: string;
+}
+
+export const COMPARE_SLOT_ACCENTS: readonly CompareSlotAccent[] = [
+  {
+    name: 'Ruby',
+    barClass: 'bg-rpm-ruby-light',
+    dotClass: 'bg-rpm-ruby-light',
+    badgeClass: 'border-rpm-ruby-light/40 bg-rpm-ruby/25 text-rpm-ruby-soft',
+    borderActiveClass: 'border-rpm-ruby-light/55',
+  },
+  {
+    name: 'Platinum',
+    barClass: 'bg-rpm-label',
+    dotClass: 'bg-rpm-label',
+    badgeClass: 'border-white/25 bg-white/[0.08] text-rpm-text',
+    borderActiveClass: 'border-white/35',
+  },
+  {
+    name: 'Amber',
+    barClass: 'bg-rpm-warning',
+    dotClass: 'bg-rpm-warning',
+    badgeClass: 'border-rpm-warning/35 bg-rpm-warning/15 text-rpm-warning-text',
+    borderActiveClass: 'border-rpm-warning/50',
+  },
+  {
+    name: 'Emerald',
+    barClass: 'bg-rpm-verified',
+    dotClass: 'bg-rpm-verified',
+    badgeClass: 'border-rpm-verified/35 bg-rpm-verified/15 text-rpm-verified-text',
+    borderActiveClass: 'border-rpm-verified/50',
+  },
+] as const;
+
+export function getCompareSlotAccent(slotIndex: number): CompareSlotAccent {
+  return COMPARE_SLOT_ACCENTS[slotIndex % COMPARE_SLOT_ACCENTS.length] ?? COMPARE_SLOT_ACCENTS[0]!;
+}
+
 const COVERAGE_META: Record<
   CoverageTier,
   { label: string; variant: 'verified' | 'ruby' | 'outline'; icon: typeof CheckCircle2 }
@@ -132,6 +179,7 @@ function CompareSlotCard({
   const coverageMeta = slot.coverageTier ? COVERAGE_META[slot.coverageTier] : null;
   const CoverageIcon = coverageMeta?.icon;
   const canRemove = Boolean(onRemoveSlot && (populated || slot.vehicleId || totalSlots > 2));
+  const accent = getCompareSlotAccent(slot.slotIndex);
 
   const searchItems = catalogSearchQuery.data?.data.items ?? [];
   const searchDbState = catalogSearchQuery.data?.data.databaseState ?? 'ready';
@@ -140,18 +188,39 @@ function CompareSlotCard({
     <div
       ref={containerRef}
       className={cn(
-        'relative flex flex-col justify-between gap-3 rounded-[14px] border bg-[#16191F] p-4 transition-colors duration-[170ms]',
-        pickerOpen ? 'border-[#DC7387]/55' : 'border-white/[0.09]',
+        'relative flex flex-col gap-3.5 rounded-[16px] border bg-rpm-raised/90 p-4 pt-4.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-[border-color,background-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+        pickerOpen ? accent.borderActiveClass : 'border-white/[0.09] hover:border-white/[0.15]',
       )}
     >
+      {/* Discrete per-slot top identity accent bar */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-x-4 top-0 h-[2.5px] rounded-b-full transition-opacity duration-[170ms]',
+          accent.barClass,
+          populated ? 'opacity-95' : 'opacity-45',
+        )}
+      />
+
       {/* Slot top header */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={populated ? 'ruby' : 'outline'} className="font-mono text-[10px]">
-            Veículo {slot.slotIndex + 1}
-          </Badge>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap',
+              populated
+                ? accent.badgeClass
+                : 'border-white/[0.14] bg-transparent text-rpm-secondary',
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn('h-1.5 w-1.5 rounded-full shrink-0', accent.dotClass)}
+            />
+            <span>Veículo {slot.slotIndex + 1}</span>
+          </span>
           {coverageMeta && CoverageIcon ? (
-            <Badge variant={coverageMeta.variant} className="text-[10px]">
+            <Badge variant={coverageMeta.variant} className="text-[11px]">
               <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>{coverageMeta.label}</span>
             </Badge>
@@ -167,58 +236,71 @@ function CompareSlotCard({
                 ? `Remover ${slot.manufacturer} ${slot.model} do slot ${slot.slotIndex + 1}`
                 : `Remover slot ${slot.slotIndex + 1}`
             }
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] text-[#A5A9B1] hover:bg-white/[0.08] hover:text-[#F2F1F0] cursor-pointer"
+            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] border border-transparent text-rpm-secondary transition-colors duration-[150ms] hover:border-white/[0.1] hover:bg-white/[0.07] hover:text-rpm-text cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
       {/* Slot body */}
       {hasIdLoading ? (
-        <div className="space-y-2 py-2" role="status" aria-label={`Carregando veículo ${slot.slotIndex + 1}`}>
-          <Skeleton className="h-24 w-full rounded-[10px]" />
-          <Skeleton className="h-4 w-24" />
+        <div
+          className="space-y-2.5 py-1"
+          role="status"
+          aria-label={`Carregando veículo ${slot.slotIndex + 1}`}
+        >
+          <Skeleton className="aspect-[16/10] w-full rounded-[11px]" />
+          <Skeleton className="h-3.5 w-24" />
           <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-5 w-32" />
         </div>
       ) : populated ? (
-        <div className="space-y-2.5">
-          {/* Compact media preview (real licensed photo or honest unavailable frame) */}
-          <div className="relative flex aspect-[16/9] w-full items-center justify-center overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#101217]">
+        <div className="space-y-3">
+          {/* Refined 16:10 studio photography frame with bottom vignette & discrete credit */}
+          <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[11px] border border-white/[0.08] bg-rpm-inset">
             {showPhoto && slot.photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={slot.photoUrl}
-                alt={`${slot.manufacturer} ${slot.model} ${slot.versionLabel ?? ''}`}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                onError={() => setFailedPhotoUrl(slot.photoUrl ?? null)}
-                className="h-full w-full object-cover"
-              />
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={slot.photoUrl}
+                  alt={`${slot.manufacturer} ${slot.model} ${slot.versionLabel ?? ''}`}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setFailedPhotoUrl(slot.photoUrl ?? null)}
+                  className="h-full w-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-rpm-bg/90 via-rpm-bg/35 to-transparent"
+                />
+                {slot.photoAttribution ? (
+                  <p
+                    className="pointer-events-none absolute inset-x-2.5 bottom-1.5 truncate text-[11px] text-rpm-label/90"
+                    title={slot.photoAttribution}
+                  >
+                    Foto: {slot.photoAttribution}
+                  </p>
+                ) : null}
+              </>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-1 px-3 text-center">
-                <CameraOff className="h-4 w-4 text-[#7F848F]" aria-hidden="true" />
-                <span className="text-[10px] text-[#969AA3]">Foto licenciada indisponível</span>
+              <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center">
+                <CameraOff className="h-4 w-4 text-rpm-muted" aria-hidden="true" />
+                <span className="text-[11px] text-rpm-muted">Foto licenciada indisponível</span>
               </div>
             )}
           </div>
-          {showPhoto && slot.photoAttribution ? (
-            <p className="truncate text-[10px] text-[#969AA3]" title={slot.photoAttribution}>
-              Foto: {slot.photoAttribution}
-            </p>
-          ) : null}
 
-          <div className="space-y-1">
-            <div className="text-[11px] uppercase tracking-[0.08em] text-[#A5A9B1]">
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.09em] text-rpm-secondary">
               {slot.manufacturer}
               {yearTag ? ` · ${yearTag}` : ''}
             </div>
-            <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[#F2F1F0] leading-snug">
+            <h2 className="font-[family-name:var(--font-display)] text-[17px] font-semibold tracking-[-0.02em] text-rpm-text leading-snug">
               {slot.vehicleId ? (
                 <Link
                   href={`/explorar/${encodeURIComponent(slot.vehicleId)}`}
-                  className="hover:text-[#DC7387] transition-colors duration-[150ms]"
+                  className="hover:text-rpm-ruby-text transition-colors duration-[150ms]"
                 >
                   {slot.model}
                 </Link>
@@ -226,21 +308,24 @@ function CompareSlotCard({
                 slot.model
               )}
             </h2>
-            <p className="truncate text-xs text-[#A5A9B1]" title={slot.versionLabel}>
+            <p className="truncate text-xs text-rpm-secondary" title={slot.versionLabel}>
               {slot.versionLabel}
             </p>
-            <div className="pt-1 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-sm font-semibold text-[#F2F1F0] tabular-nums">
+
+            {/* Tabular FIPE Price Highlight */}
+            <div className="pt-1.5 flex items-baseline justify-between gap-2 border-t border-white/[0.07]">
+              <span className="font-mono text-base font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
                 {slot.fipePriceBrl ? formatBrlDisplay(slot.fipePriceBrl) : 'FIPE indisponível'}
               </span>
               {slot.fipeReferenceMonth ? (
-                <span className="font-mono text-[10px] text-[#969AA3]">
+                <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
                   Ref. {slot.fipeReferenceMonth}
                 </span>
               ) : null}
             </div>
+
             {slot.siblingVariants && slot.siblingVariants.length > 1 && onPickVehicle ? (
-              <div className="pt-1.5">
+              <div className="pt-1">
                 <label className="sr-only" htmlFor={`compare-slot-variant-${slot.slotIndex}`}>
                   Trocar ano ou configuração de {slot.manufacturer} {slot.model}
                 </label>
@@ -276,11 +361,13 @@ function CompareSlotCard({
                       photoAttribution: chosen.photoAttribution,
                     });
                   }}
-                  className="h-7 w-full rounded-[7px] border border-white/[0.1] bg-[#0E1014] px-2 font-mono text-[10.5px] text-[#E5E7EB] focus:border-[#DC7387]/65 focus:outline-none cursor-pointer"
+                  className="min-h-[40px] sm:min-h-[36px] w-full rounded-[9px] border border-white/[0.11] bg-rpm-input px-2.5 font-mono text-[11px] text-rpm-text transition-colors duration-[150ms] hover:border-white/[0.2] focus:border-rpm-ruby-text/70 focus:outline-none cursor-pointer"
                 >
                   {slot.siblingVariants.map((v) => {
-                    const yLabel = v.isZeroKm ? '0 km' : (v.modelYear ? String(v.modelYear) : 'N/D');
-                    const extras = [v.transmissionLabel, v.powertrainLabel].filter(Boolean).join(' · ');
+                    const yLabel = v.isZeroKm ? '0 km' : v.modelYear ? String(v.modelYear) : 'N/D';
+                    const extras = [v.transmissionLabel, v.powertrainLabel]
+                      .filter(Boolean)
+                      .join(' · ');
                     const takenElsewhere =
                       v.id !== slot.vehicleId && selectedVehicleIds.includes(v.id);
                     return (
@@ -288,7 +375,7 @@ function CompareSlotCard({
                         key={v.id}
                         value={v.id}
                         disabled={takenElsewhere}
-                        className="bg-[#111316]"
+                        className="bg-rpm-surface text-rpm-text"
                       >
                         {yLabel}
                         {extras ? ` · ${extras}` : ''}
@@ -302,20 +389,19 @@ function CompareSlotCard({
           </div>
         </div>
       ) : (
-        <div className="space-y-2 py-2">
-          <div className="flex items-center gap-2 text-[#A5A9B1]">
-            <Scale className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />
-            <span className="text-xs font-medium text-[#F2F1F0]">
-              Escolha um veículo real
-            </span>
+        <div className="space-y-2 py-2.5">
+          <div className="flex items-center gap-2 text-rpm-secondary">
+            <Scale className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
+            <span className="text-xs font-medium text-rpm-text">Escolha um veículo real</span>
           </div>
-          <p className="text-[11px] text-[#969AA3] leading-relaxed">
+          <p className="text-xs text-rpm-muted leading-relaxed">
             Pesquise por fabricante, modelo, versão, ano ou código FIPE para incluir nesta coluna.
           </p>
         </div>
       )}
 
       {/* Searchable Slot Trigger / Combobox */}
+      <div className="mt-auto">
       {pickerOpen ? (
         <div className="relative space-y-1.5">
           <label htmlFor={inputId} className="sr-only">
@@ -323,7 +409,7 @@ function CompareSlotCard({
           </label>
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#DC7387]"
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-rpm-ruby-text"
               aria-hidden="true"
             />
             <input
@@ -344,13 +430,13 @@ function CompareSlotCard({
                 }
               }}
               placeholder="Fabricante, modelo, versão, ano ou FIPE..."
-              className="h-9 w-full rounded-[9px] border border-[#DC7387]/60 bg-[#0E1014] pl-8 pr-8 text-xs text-[#F2F1F0] placeholder:text-[#8E939E] focus:outline-none"
+              className="min-h-[40px] sm:min-h-[38px] w-full rounded-[9px] border border-rpm-ruby-text/65 bg-rpm-input pl-9 pr-9 text-xs text-rpm-text placeholder:text-rpm-muted focus:outline-none"
             />
             <button
               type="button"
               aria-label={`Fechar busca do slot ${slot.slotIndex + 1}`}
               onClick={() => setPickerOpen(false)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded text-[#A5A9B1] hover:text-[#F2F1F0] cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-[7px] text-rpm-secondary hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -364,33 +450,32 @@ function CompareSlotCard({
           >
             {catalogSearchQuery.isLoading ? (
               <div className="p-2 space-y-1.5" role="status" aria-label="Carregando veículos">
-                <Skeleton className="h-10 w-full rounded-[8px]" />
-                <Skeleton className="h-10 w-full rounded-[8px]" />
-                <Skeleton className="h-10 w-full rounded-[8px]" />
+                <Skeleton className="h-11 w-full rounded-[8px]" />
+                <Skeleton className="h-11 w-full rounded-[8px]" />
+                <Skeleton className="h-11 w-full rounded-[8px]" />
               </div>
             ) : catalogSearchQuery.isError ? (
               <div className="p-2.5 space-y-2" role="alert">
-                <p className="text-[11px] text-[#F27482]">{catalogSearchQuery.error.message}</p>
+                <p className="text-xs text-rpm-error">{catalogSearchQuery.error.message}</p>
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="h-7 text-[11px]"
                   onClick={() => {
                     void catalogSearchQuery.refetch();
                   }}
                 >
-                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   Tentar novamente
                 </Button>
               </div>
             ) : searchDbState !== 'ready' ? (
-              <p className="p-2.5 text-[11px] text-[#A5A9B1]">
+              <p className="p-2.5 text-xs text-rpm-secondary">
                 {searchDbState === 'not_configured'
                   ? 'Banco PostgreSQL não conectado neste ambiente.'
                   : 'Catálogo sem versões publicadas.'}
               </p>
             ) : searchItems.length === 0 ? (
-              <p className="p-2.5 text-[11px] text-[#A5A9B1]">
+              <p className="p-2.5 text-xs text-rpm-secondary">
                 Nenhum veículo encontrado para &ldquo;{debouncedQuery}&rdquo;.
               </p>
             ) : (
@@ -415,39 +500,39 @@ function CompareSlotCard({
                           setPickerOpen(false);
                         }}
                         className={cn(
-                          'flex w-full items-start justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors duration-[140ms]',
+                          'flex min-h-[44px] w-full items-start justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left text-xs transition-colors duration-[140ms]',
                           alreadyInOtherSlot
-                            ? 'cursor-not-allowed bg-white/[0.03] text-[#7F848F]'
-                            : 'cursor-pointer text-[#F2F1F0] hover:bg-white/[0.08]',
+                            ? 'cursor-not-allowed bg-white/[0.03] text-rpm-muted'
+                            : 'cursor-pointer text-rpm-text hover:bg-white/[0.08]',
                         )}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium">
                             {item.manufacturer} {item.model}{' '}
                             {optionYearTag ? (
-                              <span className="font-mono text-[10px] text-[#A5A9B1]">
+                              <span className="font-mono text-[11px] text-rpm-secondary">
                                 ({optionYearTag})
                               </span>
                             ) : null}
                           </div>
-                          <div className="truncate text-[11px] text-[#969AA3]">
+                          <div className="truncate text-[11px] text-rpm-muted">
                             {item.versionName}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-[11px] text-[#E5E7EB] tabular-nums">
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px] text-rpm-label tabular-nums">
                               {item.latestFipePriceBrl
                                 ? formatBrlDisplay(item.latestFipePriceBrl)
                                 : 'Sem FIPE'}
                             </span>
-                            <Badge variant={optionCoverage.variant} className="px-1.5 py-0 text-[9.5px]">
+                            <Badge variant={optionCoverage.variant} className="px-2 py-0 text-[11px]">
                               {optionCoverage.label}
                             </Badge>
                           </div>
                         </div>
 
                         {alreadyInOtherSlot ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] text-[#86EFAC] shrink-0 pt-0.5">
-                            <Check className="h-3 w-3" aria-hidden="true" />
+                          <span className="inline-flex items-center gap-1 text-[11px] text-rpm-verified-text shrink-0 pt-0.5">
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             Selecionado
                           </span>
                         ) : null}
@@ -469,10 +554,11 @@ function CompareSlotCard({
           }}
           className="w-full"
         >
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          <Search className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
           <span>{populated ? 'Alterar versão' : 'Selecionar veículo'}</span>
         </Button>
       )}
+      </div>
     </div>
   );
 }
@@ -491,17 +577,17 @@ export function CompareHeader({
   const gridColsClass =
     slots.length === 2
       ? canAddMore
-        ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_210px]'
+        ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_216px]'
         : 'grid-cols-1 md:grid-cols-2'
       : slots.length === 3
         ? canAddMore
-          ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_190px]'
+          ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_196px]'
           : 'grid-cols-1 md:grid-cols-3'
         : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-4';
 
   return (
     <div className={cn('space-y-3', className)}>
-      <div className={cn('grid gap-3', gridColsClass)}>
+      <div className={cn('grid gap-3.5', gridColsClass)}>
         {slots.map((slot) => (
           <CompareSlotCard
             key={slot.slotIndex}
@@ -518,13 +604,13 @@ export function CompareHeader({
             type="button"
             disabled={!onAddSlot}
             onClick={() => onAddSlot?.()}
-            className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed border-white/[0.14] bg-[#111316]/70 p-4 text-center text-xs text-[#A5A9B1] transition-colors duration-[170ms] hover:border-white/[0.25] hover:text-[#F2F1F0] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="group flex min-h-[180px] flex-col items-center justify-center gap-2.5 rounded-[16px] border border-dashed border-white/[0.14] bg-rpm-inset/60 p-4 text-center text-xs text-rpm-secondary transition-[border-color,background-color,color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-rpm-ruby-light/45 hover:bg-rpm-surface/90 hover:text-rpm-text disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.1] bg-[#171A20]">
-              <Plus className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] bg-rpm-raised transition-colors duration-[170ms] group-hover:border-rpm-ruby-light/45 group-hover:bg-rpm-ruby/20">
+              <Plus className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
             </span>
-            <span className="font-medium text-[#F2F1F0]">+ Adicionar veículo</span>
-            <span className="text-[11px] text-[#969AA3]">Até {maxSlots} versões</span>
+            <span className="font-medium text-rpm-text">+ Adicionar veículo</span>
+            <span className="text-[11px] text-rpm-muted">Até {maxSlots} versões</span>
           </button>
         ) : null}
       </div>

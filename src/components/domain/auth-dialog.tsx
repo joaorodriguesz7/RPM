@@ -49,7 +49,8 @@ export function AuthDialog({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const isUnavailable = databaseState === 'not_configured' || (!providers.credentials && !providers.google);
+  const isUnavailable =
+    databaseState === 'not_configured' || (!providers.credentials && !providers.google);
 
   function resetTransientState() {
     setErrorMessage(null);
@@ -155,7 +156,7 @@ export function AuthDialog({
           {isUnavailable ? (
             <div
               role="status"
-              className="rounded-[12px] border border-[#F0B454]/30 bg-[#1B1710] px-3.5 py-3 text-xs text-[#E6C792] leading-relaxed"
+              className="rounded-[12px] border border-rpm-warning/30 bg-rpm-warning-surface px-3.5 py-3 text-xs text-rpm-warning-text leading-relaxed"
             >
               A autenticação por conta requer conexão ativa com o PostgreSQL neste ambiente. O
               catálogo, comparador, mercado FIPE e simuladores continuam abertos no modo visitante.
@@ -165,9 +166,9 @@ export function AuthDialog({
           {errorMessage ? (
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-[12px] border border-[#F27482]/35 bg-[#1B1215] px-3.5 py-3 text-xs text-[#F9C6CE]"
+              className="flex items-start gap-2.5 rounded-[12px] border border-rpm-error/35 bg-rpm-danger-well px-3.5 py-3 text-xs text-rpm-error-text"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F27482]" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rpm-error" aria-hidden="true" />
               <span className="leading-relaxed">{errorMessage}</span>
             </div>
           ) : null}
@@ -176,15 +177,16 @@ export function AuthDialog({
             <div className="space-y-3">
               <a
                 href="/api/v1/auth/google"
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-[10px] border border-white/[0.14] bg-[#16191F] px-4 text-[13px] font-medium text-[#F2F1F0] transition-colors duration-[170ms] hover:border-white/[0.28] hover:bg-[#1E222B]"
+                className="flex min-h-[44px] sm:min-h-[40px] w-full items-center justify-center gap-2 rounded-[10px] border border-white/[0.14] bg-rpm-elevated px-4 text-[13px] font-medium text-rpm-text transition-[background-color,border-color,transform] duration-[170ms] hover:border-white/[0.26] hover:bg-rpm-hover active:scale-[0.985]"
               >
                 <span>Continuar com Google</span>
               </a>
-              <div className="relative flex items-center justify-center">
-                <div className="h-px w-full bg-white/[0.08]" />
-                <span className="absolute bg-[#111316] px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#969AA3]">
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-white/[0.1]" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-muted">
                   ou e-mail e senha
                 </span>
+                <div className="h-px flex-1 bg-white/[0.1]" />
               </div>
             </div>
           ) : null}
@@ -200,13 +202,13 @@ export function AuthDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="rpm-login-email"
-                    className="block text-xs font-medium text-[#D0D3DA]"
+                    className="block text-xs font-medium text-rpm-label"
                   >
                     E-mail
                   </label>
                   <div className="relative">
                     <Mail
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-muted"
                       aria-hidden="true"
                     />
                     <input
@@ -219,7 +221,7 @@ export function AuthDialog({
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="voce@exemplo.com"
-                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-3 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387]/70 focus:outline-none disabled:opacity-50"
+                      className="rpm-input pl-9 pr-3 text-sm"
                     />
                   </div>
                 </div>
@@ -227,13 +229,13 @@ export function AuthDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="rpm-login-password"
-                    className="block text-xs font-medium text-[#D0D3DA]"
+                    className="block text-xs font-medium text-rpm-label"
                   >
                     Senha
                   </label>
                   <div className="relative">
                     <Lock
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-muted"
                       aria-hidden="true"
                     />
                     <input
@@ -246,18 +248,18 @@ export function AuthDialog({
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Sua senha"
-                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-10 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387]/70 focus:outline-none disabled:opacity-50"
+                      className="rpm-input pl-9 pr-11 text-sm"
                     />
                     <button
                       type="button"
                       onClick={() => setShowLoginPassword((prev) => !prev)}
                       aria-label={showLoginPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[#A5A9B1] hover:bg-white/[0.06] hover:text-[#F2F1F0] cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
                     >
                       {showLoginPassword ? (
-                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
                       ) : (
-                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Eye className="h-4 w-4" aria-hidden="true" />
                       )}
                     </button>
                   </div>
@@ -281,13 +283,13 @@ export function AuthDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="rpm-register-name"
-                    className="block text-xs font-medium text-[#D0D3DA]"
+                    className="block text-xs font-medium text-rpm-label"
                   >
-                    Nome <span className="font-normal text-[#969AA3]">(opcional)</span>
+                    Nome <span className="font-normal text-rpm-muted">(opcional)</span>
                   </label>
                   <div className="relative">
                     <UserRound
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-muted"
                       aria-hidden="true"
                     />
                     <input
@@ -300,7 +302,7 @@ export function AuthDialog({
                       value={registerName}
                       onChange={(e) => setRegisterName(e.target.value)}
                       placeholder="Como prefere ser chamado"
-                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-3 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387]/70 focus:outline-none disabled:opacity-50"
+                      className="rpm-input pl-9 pr-3 text-sm"
                     />
                   </div>
                 </div>
@@ -308,13 +310,13 @@ export function AuthDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="rpm-register-email"
-                    className="block text-xs font-medium text-[#D0D3DA]"
+                    className="block text-xs font-medium text-rpm-label"
                   >
                     E-mail
                   </label>
                   <div className="relative">
                     <Mail
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-muted"
                       aria-hidden="true"
                     />
                     <input
@@ -327,7 +329,7 @@ export function AuthDialog({
                       value={registerEmail}
                       onChange={(e) => setRegisterEmail(e.target.value)}
                       placeholder="voce@exemplo.com"
-                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-3 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387]/70 focus:outline-none disabled:opacity-50"
+                      className="rpm-input pl-9 pr-3 text-sm"
                     />
                   </div>
                 </div>
@@ -335,13 +337,13 @@ export function AuthDialog({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="rpm-register-password"
-                    className="block text-xs font-medium text-[#D0D3DA]"
+                    className="block text-xs font-medium text-rpm-label"
                   >
                     Senha
                   </label>
                   <div className="relative">
                     <Lock
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#969AA3]"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-muted"
                       aria-hidden="true"
                     />
                     <input
@@ -356,22 +358,22 @@ export function AuthDialog({
                       value={registerPassword}
                       onChange={(e) => setRegisterPassword(e.target.value)}
                       placeholder="Mínimo de 8 caracteres"
-                      className="h-10 w-full rounded-[10px] border border-white/[0.12] bg-[#14171C] pl-9 pr-10 text-sm text-[#F2F1F0] placeholder:text-[#7E828C] focus:border-[#DC7387]/70 focus:outline-none disabled:opacity-50"
+                      className="rpm-input pl-9 pr-11 text-sm"
                     />
                     <button
                       type="button"
                       onClick={() => setShowRegisterPassword((prev) => !prev)}
                       aria-label={showRegisterPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md text-[#A5A9B1] hover:bg-white/[0.06] hover:text-[#F2F1F0] cursor-pointer"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
                     >
                       {showRegisterPassword ? (
-                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
                       ) : (
-                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Eye className="h-4 w-4" aria-hidden="true" />
                       )}
                     </button>
                   </div>
-                  <p className="text-[11px] text-[#969AA3]">
+                  <p className="text-[11px] text-rpm-muted">
                     Use ao menos 8 caracteres. A senha é protegida com hash criptográfico no
                     servidor.
                   </p>
@@ -391,8 +393,8 @@ export function AuthDialog({
             </TabsContent>
           </Tabs>
 
-          <div className="flex items-start gap-2 rounded-[11px] border border-white/[0.07] bg-[#0D0F13] px-3 py-2.5 text-[11px] text-[#A5A9B1]">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4ADE80]" aria-hidden="true" />
+          <div className="flex items-start gap-2 rounded-[11px] border border-white/[0.08] bg-rpm-inset px-3 py-2.5 text-[11px] text-rpm-secondary">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rpm-verified" aria-hidden="true" />
             <p className="leading-relaxed">
               Coleta mínima LGPD: o RPM nunca pede placa, Renavam ou CPF. Você pode exportar seu
               histórico em JSON ou excluir sua conta a qualquer momento.

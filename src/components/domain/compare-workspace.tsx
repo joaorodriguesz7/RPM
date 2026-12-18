@@ -44,7 +44,7 @@ import type { DataStatus, EquipmentStatus, Evidence } from '@/shared/provenance'
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { mutateApiJson, useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/states';
@@ -55,7 +55,7 @@ import {
   buildComparisonMarkdown,
   triggerTextDownload,
 } from './compare-export';
-import { CompareHeader, type CompareSlot } from './compare-header';
+import { CompareHeader, getCompareSlotAccent, type CompareSlot } from './compare-header';
 import { DifferenceFilter } from './difference-filter';
 import { SpecTable, type SpecCell, type SpecColumn, type SpecRow } from './spec-table';
 
@@ -1662,6 +1662,7 @@ export function CompareWorkspace({
             : '';
         return {
           id: `slot-${slot.slotIndex}`,
+          slotIndex: slot.slotIndex,
           label: slot.model
             ? `${slot.manufacturer} ${slot.model}`
             : `Veículo ${slot.slotIndex + 1}`,
@@ -1706,6 +1707,153 @@ export function CompareWorkspace({
       formulaVersion: engineAnalysis.meta.formulaVersion,
     };
   }, [engineAnalysis]);
+
+  const executiveSummary = useMemo(() => {
+    if (populatedSlotIndices.length < 2) return null;
+
+    // Deduplicated factual count of differing rows across matrix + derived indicators
+    const allMatrixRows: SpecRow[] = [
+      ...rowsByGroup.resumo,
+      ...rowsByGroup.desempenho,
+      ...rowsByGroup.consumo,
+      ...rowsByGroup.equipamentos,
+      ...rowsByGroup.custos.filter((r) => r.id !== 'cost-per-cv'),
+      ...derivedRows,
+    ];
+    const totalTrackedCount = allMatrixRows.length;
+    const totalDiffCount = allMatrixRows.filter((r) => r.hasDifference).length;
+
+    // Verified FIPE price span (lowest -> highest, strictly factual without declaring any winner)
+    const fipeEntries = populatedSlotIndices
+      .map((slotIndex) => {
+        const col = slotColumns[slotIndex];
+        const rawPrice = col?.detail.vehicle.latestFipePriceBrl;
+        if (!col || !rawPrice) return null;
+        const numeric = Number(rawPrice);
+        if (!Number.isFinite(numeric) || numeric <= 0) return null;
+        return {
+          slotIndex,
+          name: `${col.detail.vehicle.manufacturer} ${col.detail.vehicle.subModel ?? col.detail.vehicle.model}`,
+          rawPrice,
+          numeric,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      .sort((a, b) => a.numeric - b.numeric);
+
+    const fipeRange =
+      fipeEntries.length >= 2
+        ? {
+            lowest: fipeEntries[0]!,
+            highest: fipeEntries[fipeEntries.length - 1]!,
+            spreadBrl: (fipeEntries[fipeEntries.length - 1]!.numeric - fipeEntries[0]!.numeric).toFixed(2),
+          }
+        : null;
+
+    // Proportional visual bars for strictly compatible-unit verified attributes
+    interface ProportionalMetricGroup {
+      id: string;
+      title: string;
+      unitNote: string;
+      entries: Array<{
+        slotIndex: number;
+        shortName: string;
+        numeric: number;
+        displayText: string;
+        percentOfMax: number;
+      }>;
+    }
+
+    const barGroups: ProportionalMetricGroup[] = [];
+
+    const parsePositiveNumeric = (raw: string | null | undefined): number | null => {
+      if (!raw) return null;
+      const n = Number(raw.replace(',', '.'));
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+
+    const buildGroup = (
+      id: string,
+      title: string,
+      unitNote: string,
+      items: Array<{ slotIndex: number; shortName: string; numeric: number; displayText: string }>,
+    ) => {
+      if (items.length < 2) return;
+      const maxVal = Math.max(...items.map((item) => item.numeric));
+      if (!Number.isFinite(maxVal) || maxVal <= 0) return;
+      barGroups.push({
+        id,
+        title,
+        unitNote,
+        entries: items.map((item) => ({
+          ...item,
+          percentOfMax: Math.max(8, Math.round((item.numeric / maxVal) * 100)),
+        })),
+      });
+    };
+
+    const powerEntries = populatedSlotIndices
+      .map((slotIndex) => {
+        const col = slotColumns[slotIndex];
+        if (!col) return null;
+        const extracted = extractPowerCell(col);
+        if (extracted.cell.status !== 'verified' || (extracted.cell.unit ?? 'cv') !== 'cv') {
+          return null;
+        }
+        const numeric = parsePositiveNumeric(extracted.cell.value);
+        if (numeric === null || !extracted.cell.value) return null;
+        return {
+          slotIndex,
+          shortName: `${col.detail.vehicle.manufacturer} ${col.detail.vehicle.subModel ?? col.detail.vehicle.model}`,
+          numeric,
+          displayText: `${extracted.cell.value} cv`,
+        };
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null);
+    buildGroup('bar-power', 'Potência máxima', 'cv verificados', powerEntries);
+
+    const wtpEntries = populatedSlotIndices
+      .map((slotIndex) => {
+        const col = slotColumns[slotIndex];
+        if (!col || !col.weightToPowerKgPerCv) return null;
+        const numeric = parsePositiveNumeric(col.weightToPowerKgPerCv);
+        if (numeric === null) return null;
+        return {
+          slotIndex,
+          shortName: `${col.detail.vehicle.manufacturer} ${col.detail.vehicle.subModel ?? col.detail.vehicle.model}`,
+          numeric,
+          displayText: `${formatNumberPtBr(col.weightToPowerKgPerCv)} kg/cv`,
+        };
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null);
+    buildGroup('bar-wtp', 'Peso-potência', 'kg/cv · menor razão = maior agilidade', wtpEntries);
+
+    const isGas = (f: string) => f.includes('gasolin');
+    const urbanGasEntries = populatedSlotIndices
+      .map((slotIndex) => {
+        const col = slotColumns[slotIndex];
+        if (!col) return null;
+        const rec = findConsumptionRecord(col.detail.consumption, isGas, 'urban', ['km/l']);
+        if (!rec) return null;
+        const numeric = parsePositiveNumeric(rec.value);
+        if (numeric === null) return null;
+        return {
+          slotIndex,
+          shortName: `${col.detail.vehicle.manufacturer} ${col.detail.vehicle.subModel ?? col.detail.vehicle.model}`,
+          numeric,
+          displayText: `${formatNumberPtBr(rec.value)} km/l`,
+        };
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null);
+    buildGroup('bar-urban-gas', 'Consumo urbano (Gasolina)', 'PBEV em km/l', urbanGasEntries);
+
+    return {
+      totalTrackedCount,
+      totalDiffCount,
+      fipeRange,
+      barGroups: barGroups.slice(0, 3),
+    };
+  }, [populatedSlotIndices, rowsByGroup, derivedRows, slotColumns]);
 
   const activeDifferenceCount = differenceCountsByGroup[activeGroup];
   const databaseState = compareQuery.data?.data.databaseState ?? 'ready';
@@ -1906,16 +2054,17 @@ export function CompareWorkspace({
         />
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-t border-white/[0.08] pt-4">
-        <div>
+      {/* Clean & Organized Toolbar */}
+      <div className="flex flex-col gap-3.5 border-t border-white/[0.08] pt-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-1">
           <SectionEyebrow>Matriz técnica comparativa</SectionEyebrow>
-          <p className="mt-1 text-xs text-[#A5A9B1]">
+          <p className="text-xs text-rpm-secondary">
             Compare de 2 a 4 versões reais lado a lado. Campos sem evidência verificada permanecem
-            explicitamente como <strong className="text-[#D0D3DA]">Desconhecido</strong>.
+            explicitamente como <strong className="text-rpm-label">Desconhecido</strong>.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <DifferenceFilter
             checked={onlyDifferences}
             onChange={setOnlyDifferences}
@@ -1927,7 +2076,7 @@ export function CompareWorkspace({
             <div
               role="group"
               aria-label="Compartilhar e exportar comparação"
-              className="flex flex-wrap items-center gap-1.5"
+              className="flex flex-wrap items-center gap-1.5 border-white/[0.08] sm:border-l sm:pl-2.5"
             >
               <Button
                 variant="secondary"
@@ -1935,23 +2084,23 @@ export function CompareWorkspace({
                 loading={savingComparison}
                 onClick={() => void handleSaveComparison()}
               >
-                <Bookmark className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <Bookmark className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                 <span>Salvar comparação</span>
               </Button>
               <Button variant="ghost" size="sm" onClick={() => void handleCopyLink()}>
                 {linkCopied ? (
-                  <Check className="h-3.5 w-3.5 text-[#4ADE80]" aria-hidden="true" />
+                  <Check className="h-3.5 w-3.5 text-rpm-verified" aria-hidden="true" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                  <Copy className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                 )}
                 <span>{linkCopied ? 'Link copiado' : 'Copiar link'}</span>
               </Button>
               <Button variant="ghost" size="sm" onClick={handleExportCsv}>
-                <Download className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <Download className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                 <span>Exportar CSV</span>
               </Button>
               <Button variant="ghost" size="sm" onClick={handleExportMarkdown}>
-                <FileText className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+                <FileText className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                 <span>Exportar Markdown</span>
               </Button>
             </div>
@@ -1961,7 +2110,7 @@ export function CompareWorkspace({
 
       {/* Collapsible Saved Comparisons Panel (Authenticated only, lazy-fetched on expand/save) */}
       {authenticated ? (
-        <div className="rounded-[12px] border border-white/[0.08] bg-[#0E1014]">
+        <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset">
           <button
             type="button"
             aria-expanded={savedPanelOpen}
@@ -1972,20 +2121,20 @@ export function CompareWorkspace({
                 return next;
               });
             }}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-[150ms] hover:bg-white/[0.03] cursor-pointer rounded-[12px]"
+            className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[12px] px-4 py-3 text-left transition-colors duration-[150ms] hover:bg-white/[0.03] cursor-pointer"
           >
-            <span className="inline-flex items-center gap-2 text-xs font-medium text-[#F2F1F0]">
-              <Bookmark className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-rpm-text">
+              <Bookmark className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
               <span>Minhas comparações salvas</span>
               {savedComparisonsQuery.data ? (
-                <Badge variant="outline" className="font-mono text-[10px]">
+                <Badge variant="outline" className="font-mono text-[11px]">
                   {savedComparisonsQuery.data.data.total}
                 </Badge>
               ) : null}
             </span>
             <ChevronDown
               className={cn(
-                'h-4 w-4 text-[#A5A9B1] transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+                'h-4 w-4 text-rpm-secondary transition-transform duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
                 savedPanelOpen && 'scale-y-[-1]',
               )}
               aria-hidden="true"
@@ -2012,9 +2161,9 @@ export function CompareWorkspace({
                   }}
                 />
               ) : savedComparisons.length === 0 ? (
-                <p className="text-xs text-[#A5A9B1]">
+                <p className="text-xs text-rpm-secondary">
                   Nenhuma comparação salva ainda. Selecione ao menos 2 veículos e clique em{' '}
-                  <strong className="text-[#F2F1F0]">Salvar comparação</strong>.
+                  <strong className="text-rpm-text">Salvar comparação</strong>.
                 </p>
               ) : (
                 <ul className="space-y-2" role="list">
@@ -2031,18 +2180,18 @@ export function CompareWorkspace({
                     return (
                       <li
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/[0.07] bg-[#14171E] px-3 py-2.5"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/[0.07] bg-rpm-surface px-3.5 py-2.5"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="truncate text-xs font-medium text-[#F2F1F0]">
+                          <div className="truncate text-xs font-medium text-rpm-text">
                             {displayTitle}
                           </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#969AA3]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-rpm-muted">
                             <span className="font-mono">{item.versionIds.length} versões</span>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono">{formatSavedDatePtBr(item.createdAt)}</span>
                             {item.onlyDifferences ? (
-                              <Badge variant="ruby" className="px-1.5 py-0 text-[9.5px]">
+                              <Badge variant="ruby" className="px-2 py-0 text-[11px]">
                                 Somente diferenças
                               </Badge>
                             ) : null}
@@ -2056,17 +2205,17 @@ export function CompareWorkspace({
                               event.preventDefault();
                               handleLoadSavedComparison(item);
                             }}
-                            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-white/[0.1] bg-[#1C1F26] px-2.5 text-[11px] font-medium text-[#F2F1F0] transition-colors duration-[150ms] hover:border-[#DC7387]/55 hover:text-[#F5D3DA]"
+                            className="inline-flex min-h-[36px] sm:min-h-[32px] items-center gap-1.5 rounded-[8px] border border-white/[0.11] bg-rpm-elevated px-3 text-xs font-medium text-rpm-text transition-colors duration-[150ms] hover:border-rpm-ruby-text/55 hover:text-rpm-ruby-soft"
                           >
                             <span>Abrir</span>
-                            <ArrowRight className="h-3 w-3 text-[#DC7387]" aria-hidden="true" />
+                            <ArrowRight className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                           </Link>
                           <button
                             type="button"
                             disabled={deletingSavedId === item.id}
                             aria-label={`Excluir comparação salva ${displayTitle}`}
                             onClick={() => void handleDeleteSavedComparison(item.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-[#A5A9B1] transition-colors duration-[150ms] hover:border-[#F27482]/45 hover:bg-[#2D151B] hover:text-[#FFD5DC] disabled:opacity-45 cursor-pointer"
+                            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 items-center justify-center rounded-[8px] border border-white/[0.08] text-rpm-secondary transition-colors duration-[150ms] hover:border-rpm-error/45 hover:bg-rpm-danger-surface hover:text-rpm-error-text disabled:opacity-45 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -2086,30 +2235,136 @@ export function CompareWorkspace({
         {liveStatusMessage}
       </div>
 
+      {/* Initial Differences & Highlights Editorial Summary Strip (strictly factual, no global winner) */}
+      {executiveSummary && !compareQuery.isError && !compareQuery.isLoading ? (
+        <section
+          aria-label="Resumo inicial de diferenças relevantes"
+          className="rounded-[14px] border border-white/[0.09] bg-rpm-inset/90 p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <SectionEyebrow className="text-rpm-ruby-text">
+                  Panorama inicial de diferenças
+                </SectionEyebrow>
+                <Badge variant="ruby" className="font-mono tabular-nums text-[11px]">
+                  {executiveSummary.totalDiffCount} de {executiveSummary.totalTrackedCount} atributos diferem
+                </Badge>
+              </div>
+              {executiveSummary.fipeRange ? (
+                <p className="text-xs text-rpm-secondary leading-relaxed">
+                  Faixa FIPE comparada:{' '}
+                  <span className="font-medium text-rpm-text">
+                    {executiveSummary.fipeRange.lowest.name}
+                  </span>{' '}
+                  <span className="font-mono text-rpm-label tabular-nums">
+                    ({formatBrlDisplay(executiveSummary.fipeRange.lowest.rawPrice)})
+                  </span>{' '}
+                  <span aria-hidden="true" className="text-rpm-muted">
+                    →
+                  </span>{' '}
+                  <span className="font-medium text-rpm-text">
+                    {executiveSummary.fipeRange.highest.name}
+                  </span>{' '}
+                  <span className="font-mono text-rpm-label tabular-nums">
+                    ({formatBrlDisplay(executiveSummary.fipeRange.highest.rawPrice)})
+                  </span>
+                  {Number(executiveSummary.fipeRange.spreadBrl) > 0 ? (
+                    <span className="text-rpm-muted font-mono tabular-nums">
+                      {' '}
+                      · amplitude de {formatBrlDisplay(executiveSummary.fipeRange.spreadBrl)}
+                    </span>
+                  ) : null}
+                </p>
+              ) : (
+                <p className="text-xs text-rpm-secondary">
+                  Leitura objetiva por atributo verificado — sem atribuição de vencedor global.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {executiveSummary.barGroups.length > 0 ? (
+            <div
+              className={cn(
+                'grid grid-cols-1 gap-3.5 border-t border-white/[0.07] pt-3.5',
+                executiveSummary.barGroups.length === 2
+                  ? 'md:grid-cols-2'
+                  : executiveSummary.barGroups.length >= 3
+                    ? 'md:grid-cols-3'
+                    : 'md:grid-cols-1',
+              )}
+            >
+              {executiveSummary.barGroups.map((group) => (
+                <div
+                  key={group.id}
+                  className="rounded-[11px] border border-white/[0.07] bg-rpm-surface/80 p-3 space-y-2.5"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-medium text-rpm-text">{group.title}</span>
+                    <span className="text-[11px] text-rpm-muted">{group.unitNote}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {group.entries.map((entry) => {
+                      const accent = getCompareSlotAccent(entry.slotIndex);
+                      return (
+                        <div key={`${group.id}-${entry.slotIndex}`} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="inline-flex min-w-0 items-center gap-1.5 text-rpm-secondary">
+                              <span
+                                aria-hidden="true"
+                                className={cn('h-1.5 w-1.5 rounded-full shrink-0', accent.dotClass)}
+                              />
+                              <span className="truncate">{entry.shortName}</span>
+                            </span>
+                            <span className="shrink-0 font-mono font-medium text-rpm-text tabular-nums">
+                              {entry.displayText}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            <div
+                              className={cn(
+                                'h-full rounded-full transition-[width] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+                                accent.barClass,
+                              )}
+                              style={{ width: `${entry.percentOfMax}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {/* Factual Comparability Summary Strip (ComparisonEngine) */}
       {comparabilitySummary && populatedColumns.length >= 2 && !compareQuery.isError ? (
         <div
           aria-label="Resumo de comparabilidade"
-          className="rounded-[12px] border border-white/[0.08] bg-[#0E1014] px-4 py-3 space-y-2"
+          className="rounded-[12px] border border-white/[0.08] bg-rpm-inset px-4 py-3 space-y-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#E5E7EB]">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-rpm-label">
+                <ShieldCheck className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
                 Resumo de comparabilidade
               </span>
-              <Badge variant="outline" className="font-mono text-[10px]">
+              <Badge variant="outline" className="font-mono text-[11px]">
                 {comparabilitySummary.formulaVersion}
               </Badge>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="verified" className="font-mono tabular-nums text-[10.5px]">
+              <Badge variant="verified" className="font-mono tabular-nums text-[11px]">
                 <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>{comparabilitySummary.comparableSpecRowCount} comparáveis</span>
               </Badge>
               {comparabilitySummary.incompatibleSpecRowCount > 0 ? (
-                <Badge variant="warning" className="font-mono tabular-nums text-[10.5px]">
+                <Badge variant="warning" className="font-mono tabular-nums text-[11px]">
                   <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>
                     {comparabilitySummary.incompatibleSpecRowCount}{' '}
@@ -2119,14 +2374,14 @@ export function CompareWorkspace({
                   </span>
                 </Badge>
               ) : (
-                <Badge variant="neutral" className="font-mono tabular-nums text-[10.5px]">
+                <Badge variant="neutral" className="font-mono tabular-nums text-[11px]">
                   <span>0 incompatíveis</span>
                 </Badge>
               )}
             </div>
           </div>
 
-          <p className="text-xs text-[#A5A9B1] leading-relaxed">
+          <p className="text-xs text-rpm-secondary leading-relaxed">
             {comparabilitySummary.editorialPolicy}
           </p>
         </div>
@@ -2156,7 +2411,7 @@ export function CompareWorkspace({
           eyebrow="Ambiente local sem banco conectado"
           title="Banco PostgreSQL Neon não conectado"
           description="Configure DATABASE_URL e execute as migrations e o ETL para carregar versões reais no comparador."
-          icon={<Database className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+          icon={<Database className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
         />
       ) : selectedVehicleIds.length > 0 &&
         databaseState === 'empty' &&
@@ -2166,7 +2421,7 @@ export function CompareWorkspace({
           eyebrow="Versões não encontradas"
           title="Nenhum dos veículos informados está ativo no catálogo"
           description="Use os seletores acima para escolher versões reais do catálogo por fabricante, modelo, versão, ano ou código FIPE."
-          icon={<Scale className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+          icon={<Scale className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
         />
       ) : selectedVehicleIds.length === 0 ? (
         <div className="space-y-4">
@@ -2174,13 +2429,11 @@ export function CompareWorkspace({
             eyebrow="Pronto para comparar"
             title="Selecione de 2 a 4 veículos acima para iniciar a comparação"
             description="Use o botão 'Selecionar veículo' em cada coluna para buscar por fabricante, modelo, versão, ano ou código FIPE. Nenhuma ficha fictícia é exibida."
-            icon={<Scale className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            icon={<Scale className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
             action={
-              <Link href="/explorar">
-                <Button variant="secondary" size="sm" tabIndex={-1}>
-                  Explorar catálogo completo
-                </Button>
-              </Link>
+              <ButtonLink href="/explorar" variant="secondary" size="sm">
+                Explorar catálogo completo
+              </ButtonLink>
             }
           />
 
@@ -2188,7 +2441,7 @@ export function CompareWorkspace({
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <SectionEyebrow>Comparações rápidas da base real</SectionEyebrow>
-                <span className="text-[11px] text-[#969AA3]">
+                <span className="text-[11px] text-rpm-muted">
                   Versões resolvidas diretamente do catálogo ativo
                 </span>
               </div>
@@ -2198,21 +2451,21 @@ export function CompareWorkspace({
                     key={preset.key}
                     type="button"
                     onClick={() => handleApplyPreset(preset)}
-                    className="group flex flex-col justify-between gap-2.5 rounded-[12px] border border-white/[0.09] bg-[#16191F] p-3.5 text-left transition-[border-color,background-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#DC7387]/50 hover:bg-[#1A1E26] cursor-pointer"
+                    className="group flex flex-col justify-between gap-2.5 rounded-[12px] border border-white/[0.09] bg-rpm-raised p-3.5 text-left transition-[border-color,background-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-rpm-ruby-light/50 hover:bg-rpm-elevated cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DC7387]">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.11em] text-rpm-ruby-text">
                         {preset.category}
                       </span>
                       <ArrowRight
-                        className="h-3.5 w-3.5 text-[#969AA3] transition-transform duration-[170ms] group-hover:translate-x-0.5 group-hover:text-[#F2F1F0]"
+                        className="h-3.5 w-3.5 text-rpm-muted transition-transform duration-[170ms] group-hover:translate-x-0.5 group-hover:text-rpm-text"
                         aria-hidden="true"
                       />
                     </div>
-                    <div className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0] leading-snug">
+                    <div className="font-[family-name:var(--font-display)] text-sm font-semibold text-rpm-text leading-snug">
                       {preset.vehicleA.model} vs {preset.vehicleB.model}
                     </div>
-                    <div className="space-y-0.5 font-mono text-[11px] text-[#A5A9B1] tabular-nums">
+                    <div className="space-y-0.5 font-mono text-[11px] text-rpm-secondary tabular-nums">
                       <div className="truncate">
                         {preset.vehicleA.manufacturer} {preset.vehicleA.model}
                         {preset.vehicleA.modelYear ? ` ${preset.vehicleA.modelYear}` : ''}
@@ -2246,7 +2499,7 @@ export function CompareWorkspace({
                 <TabsTrigger key={tab.key} value={tab.key}>
                   <span>{tab.label}</span>
                   {populatedSlotIndices.length >= 2 && diffs > 0 ? (
-                    <Badge variant="ruby" className="px-1.5 py-0 font-mono text-[10px]">
+                    <Badge variant="ruby" className="px-2 py-0 font-mono text-[11px]">
                       {diffs}
                     </Badge>
                   ) : null}
@@ -2278,7 +2531,7 @@ export function CompareWorkspace({
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <SectionEyebrow>Indicadores derivados (ComparisonEngine)</SectionEyebrow>
-                    <span className="text-[11px] text-[#969AA3]">
+                    <span className="text-[11px] text-rpm-muted">
                       Razões calculadas exclusivamente com métricas verificadas da mesma versão
                     </span>
                   </div>
@@ -2294,23 +2547,19 @@ export function CompareWorkspace({
               ) : null}
 
               {tab.key === 'custos' ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-[#0E1014] px-4 py-3">
-                  <div className="text-xs text-[#A5A9B1]">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-white/[0.08] bg-rpm-inset px-4 py-3.5">
+                  <div className="text-xs text-rpm-secondary">
                     Quer projetar financiamento, consórcio, combustível ou custo anual de posse?
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link href={marketShortcutHref}>
-                      <Button variant="ghost" size="sm" tabIndex={-1}>
-                        <LineChart className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
-                        <span>Histórico FIPE</span>
-                      </Button>
-                    </Link>
-                    <Link href={simulatorShortcutHref}>
-                      <Button variant="secondary" size="sm" tabIndex={-1}>
-                        <Calculator className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
-                        <span>Simular financiamento e posse</span>
-                      </Button>
-                    </Link>
+                    <ButtonLink href={marketShortcutHref} variant="ghost" size="sm">
+                      <LineChart className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                      <span>Histórico FIPE</span>
+                    </ButtonLink>
+                    <ButtonLink href={simulatorShortcutHref} variant="secondary" size="sm">
+                      <Calculator className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                      <span>Simular financiamento e posse</span>
+                    </ButtonLink>
                   </div>
                 </div>
               ) : null}
@@ -2319,10 +2568,10 @@ export function CompareWorkspace({
         </Tabs>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3.5 text-[11px] text-[#969AA3]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3.5 text-[11px] text-rpm-muted">
         <span>
-          Legenda: <strong className="text-[#D0D3DA]">Desconhecido</strong> indica ausência de fonte
-          verificada — nunca equivale a <strong className="text-[#D0D3DA]">Ausente</strong> nem a
+          Legenda: <strong className="text-rpm-label">Desconhecido</strong> indica ausência de fonte
+          verificada — nunca equivale a <strong className="text-rpm-label">Ausente</strong> nem a
           zero.
         </span>
         <span>

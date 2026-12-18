@@ -37,6 +37,36 @@ type FipeChartOption = echarts.ComposeOption<
   | DataZoomComponentOption
 >;
 
+/**
+ * Centralized JS color palette for Apache ECharts Canvas & HTML tooltip config
+ * (synchronized with CSS variables in src/app/globals.css — Tailwind classes do not apply inside Canvas).
+ */
+const ECHARTS_PALETTE = {
+  surface: '#111316',
+  inset: '#0D0F13',
+  border: '#353941',
+  textPrimary: '#F2F1F0',
+  textLabel: '#D0D3DA',
+  textSecondary: '#A5A9B1',
+  textMuted: '#969AA3',
+  rubyText: '#DC7387',
+  rubySeries: '#DC7387',
+  platinumBlueSeries: '#60A5FA',
+  emeraldSeries: '#34D399',
+  amberSeries: '#F59E0B',
+  verified: '#4ADE80',
+  error: '#F27482',
+  gridLine: 'rgba(255, 255, 255, 0.06)',
+  axisLine: 'rgba(255, 255, 255, 0.12)',
+  pointerLine: 'rgba(220, 115, 135, 0.48)',
+  tooltipBg: 'rgba(15, 17, 21, 0.90)',
+  tooltipBorder: 'rgba(255, 255, 255, 0.14)',
+  rubyAreaSingleStart: 'rgba(140, 16, 37, 0.22)',
+  rubyAreaMultiStart: 'rgba(140, 16, 37, 0.10)',
+  rubyAreaEnd: 'rgba(140, 16, 37, 0.00)',
+  sliderFiller: 'rgba(140, 16, 37, 0.24)',
+} as const;
+
 interface SeriesVisualStyle {
   readonly color: string;
   readonly lineType: 'solid' | 'dashed' | 'dotted' | [number, number, number, number];
@@ -47,27 +77,27 @@ interface SeriesVisualStyle {
 
 const CHART_SERIES_STYLES: readonly SeriesVisualStyle[] = [
   {
-    color: '#DC7387',
+    color: ECHARTS_PALETTE.rubySeries,
     lineType: 'solid',
     symbol: 'circle',
     patternLabel: 'Linha contínua · círculo',
   },
   {
-    color: '#60A5FA',
+    color: ECHARTS_PALETTE.platinumBlueSeries,
     lineType: 'dashed',
     symbol: 'diamond',
     patternLabel: 'Linha tracejada · losango',
     strokeDasharray: '6 3',
   },
   {
-    color: '#34D399',
+    color: ECHARTS_PALETTE.emeraldSeries,
     lineType: 'dotted',
     symbol: 'rect',
     patternLabel: 'Linha pontilhada · quadrado',
     strokeDasharray: '2 3',
   },
   {
-    color: '#F59E0B',
+    color: ECHARTS_PALETTE.amberSeries,
     lineType: [8, 3, 2, 3],
     symbol: 'triangle',
     patternLabel: 'Traço-ponto · triângulo',
@@ -121,6 +151,23 @@ function formatCompactBrlAxis(value: number): string {
     return `R$ ${Math.round(value / 1_000)}k`;
   }
   return `R$ ${Math.round(value)}`;
+}
+
+function formatTooltipDeltaHtml(currentPrice: number, prevObservedPrice: number | null): string {
+  if (prevObservedPrice === null || !Number.isFinite(prevObservedPrice) || prevObservedPrice <= 0) {
+    return '';
+  }
+  const pct = ((currentPrice - prevObservedPrice) / prevObservedPrice) * 100;
+  if (!Number.isFinite(pct)) return '';
+  const sign = pct > 0 ? '+' : pct < 0 ? '−' : '';
+  const color =
+    pct > 0
+      ? ECHARTS_PALETTE.verified
+      : pct < 0
+        ? ECHARTS_PALETTE.error
+        : ECHARTS_PALETTE.textSecondary;
+  const formatted = Math.abs(pct).toFixed(2).replace('.', ',');
+  return `<span style="font-family:IBM Plex Mono,ui-monospace,monospace;font-size:11px;font-variant-numeric:tabular-nums;color:${color};margin-left:8px;">${sign}${formatted}%</span>`;
 }
 
 function escapeHtml(raw: string): string {
@@ -249,7 +296,7 @@ export function FipeEchartsChart({
         name: series.identityLabel,
         type: 'line',
         data: dataPoints,
-        // Mandatory integrity rule: gaps are never interpolated or zeroed
+        // Mandatory integrity rule: gaps are never interpolated or zeroed, and lines are never smoothed
         connectNulls: false,
         smooth: false,
         showSymbol: months.length <= 24,
@@ -257,18 +304,18 @@ export function FipeEchartsChart({
         symbolSize: 6,
         lineStyle: {
           color: style.color,
-          width: index === 0 ? 2.5 : 2.1,
+          width: index === 0 ? 2.4 : 2.0,
           type: style.lineType,
         },
         itemStyle: {
           color: style.color,
-          borderColor: '#111316',
+          borderColor: ECHARTS_PALETTE.surface,
           borderWidth: 1.5,
         },
         emphasis: {
           focus: 'series',
           itemStyle: {
-            borderColor: '#F2F1F0',
+            borderColor: ECHARTS_PALETTE.textPrimary,
             borderWidth: 2,
           },
         },
@@ -279,11 +326,13 @@ export function FipeEchartsChart({
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             {
               offset: 0,
-              color: isSingleSeries ? 'rgba(140, 16, 37, 0.30)' : 'rgba(140, 16, 37, 0.14)',
+              color: isSingleSeries
+                ? ECHARTS_PALETTE.rubyAreaSingleStart
+                : ECHARTS_PALETTE.rubyAreaMultiStart,
             },
             {
               offset: 1,
-              color: 'rgba(140, 16, 37, 0.00)',
+              color: ECHARTS_PALETTE.rubyAreaEnd,
             },
           ]),
         };
@@ -304,19 +353,19 @@ export function FipeEchartsChart({
       dataZoom.push({
         type: 'slider',
         xAxisIndex: 0,
-        height: 20,
+        height: 22,
         bottom: 6,
-        borderColor: '#353941',
-        backgroundColor: '#0D0F13',
-        fillerColor: 'rgba(140, 16, 37, 0.25)',
+        borderColor: ECHARTS_PALETTE.border,
+        backgroundColor: ECHARTS_PALETTE.inset,
+        fillerColor: ECHARTS_PALETTE.sliderFiller,
         handleStyle: {
-          color: '#DC7387',
-          borderColor: '#F2F1F0',
+          color: ECHARTS_PALETTE.rubyText,
+          borderColor: ECHARTS_PALETTE.textPrimary,
         },
         textStyle: {
-          color: '#A5A9B1',
+          color: ECHARTS_PALETTE.textSecondary,
           fontFamily: 'IBM Plex Mono, ui-monospace, monospace',
-          fontSize: 10,
+          fontSize: 11,
         },
       });
     }
@@ -324,30 +373,32 @@ export function FipeEchartsChart({
     const option: FipeChartOption = {
       backgroundColor: 'transparent',
       animation: !reducedMotion,
-      animationDuration: reducedMotion ? 0 : 320,
+      animationDuration: reducedMotion ? 0 : 280,
       animationEasing: 'cubicOut',
       grid: {
-        left: 16,
+        left: 14,
         right: 16,
         top: 20,
-        bottom: enableSliderZoom ? 44 : 16,
+        bottom: enableSliderZoom ? 48 : 16,
         containLabel: true,
       },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#14171D',
-        borderColor: '#353941',
+        backgroundColor: ECHARTS_PALETTE.tooltipBg,
+        borderColor: ECHARTS_PALETTE.tooltipBorder,
         borderWidth: 1,
-        padding: [10, 12],
+        padding: [12, 14],
+        extraCssText:
+          'backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.09), 0 16px 40px rgba(0,0,0,0.52);',
         textStyle: {
-          color: '#F2F1F0',
+          color: ECHARTS_PALETTE.textPrimary,
           fontFamily: 'Inter, system-ui, sans-serif',
           fontSize: 12,
         },
         axisPointer: {
           type: 'line',
           lineStyle: {
-            color: 'rgba(220, 115, 135, 0.45)',
+            color: ECHARTS_PALETTE.pointerLine,
             width: 1,
             type: 'dashed',
           },
@@ -358,20 +409,43 @@ export function FipeEchartsChart({
           const monthIndex = first?.dataIndex ?? -1;
           const refMonth = months[monthIndex] ?? first?.axisValue ?? '';
 
-          const header = `<div style="font-family:IBM Plex Mono,monospace;font-size:11px;color:#A5A9B1;margin-bottom:6px;letter-spacing:0.04em;">Referência ${escapeHtml(formatMonthLong(refMonth))} (${escapeHtml(refMonth)})</div>`;
+          const header = `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-family:IBM Plex Mono,ui-monospace,monospace;font-size:11px;color:${ECHARTS_PALETTE.textSecondary};margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.08);letter-spacing:0.03em;"><span>Referência ${escapeHtml(formatMonthLong(refMonth))}</span><span style="color:${ECHARTS_PALETTE.textMuted};">${escapeHtml(refMonth)}</span></div>`;
 
           const rowsHtml = seriesList
             .map((series, idx) => {
               const style = getSeriesStyle(idx);
-              const point = seriesMaps[idx]?.get(refMonth);
+              const seriesMap = seriesMaps[idx];
+              const point = seriesMap?.get(refMonth);
               const hasPrice = point && point.status === 'observed' && point.priceBrl !== null;
-              const formattedValue = hasPrice
-                ? `<span style="font-family:IBM Plex Mono,monospace;font-weight:600;color:#F2F1F0;">${escapeHtml(formatBrlDisplay(point.priceBrl!))}</span>`
-                : `<span style="font-style:italic;color:#A5A9B1;">Sem cotação registrada (lacuna)</span>`;
 
-              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:4px;">
-                <span style="display:inline-flex;align-items:center;gap:6px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#E5E7EB;">
-                  <span style="display:inline-block;width:9px;height:9px;border-radius:9999px;background:${style.color};flex-shrink:0;"></span>
+              let prevObservedPrice: number | null = null;
+              if (hasPrice && monthIndex > 0 && seriesMap) {
+                for (let p = monthIndex - 1; p >= 0; p -= 1) {
+                  const candidateMonth = months[p];
+                  const candidate = candidateMonth ? seriesMap.get(candidateMonth) : undefined;
+                  if (candidate && candidate.status === 'observed' && candidate.priceBrl !== null) {
+                    const parsed = Number(candidate.priceBrl);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                      prevObservedPrice = parsed;
+                      break;
+                    }
+                  }
+                }
+              }
+
+              const currentNumeric = hasPrice ? Number(point.priceBrl) : NaN;
+              const deltaHtml =
+                hasPrice && Number.isFinite(currentNumeric)
+                  ? formatTooltipDeltaHtml(currentNumeric, prevObservedPrice)
+                  : '';
+
+              const formattedValue = hasPrice
+                ? `<span style="display:inline-flex;align-items:baseline;white-space:nowrap;"><span style="font-family:IBM Plex Mono,ui-monospace,monospace;font-weight:600;font-variant-numeric:tabular-nums;color:${ECHARTS_PALETTE.textPrimary};">${escapeHtml(formatBrlDisplay(point.priceBrl!))}</span>${deltaHtml}</span>`
+                : `<span style="font-style:italic;font-size:11px;color:${ECHARTS_PALETTE.textMuted};">Sem cotação (lacuna)</span>`;
+
+              return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:5px;">
+                <span style="display:inline-flex;align-items:center;gap:7px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${ECHARTS_PALETTE.textLabel};font-size:12px;">
+                  <span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${style.color};flex-shrink:0;"></span>
                   ${escapeHtml(series.identityLabel)}
                 </span>
                 ${formattedValue}
@@ -390,15 +464,16 @@ export function FipeEchartsChart({
         data: months,
         boundaryGap: false,
         axisLine: {
-          lineStyle: { color: '#353941' },
+          lineStyle: { color: ECHARTS_PALETTE.axisLine },
         },
         axisTick: {
-          lineStyle: { color: '#353941' },
+          lineStyle: { color: ECHARTS_PALETTE.axisLine },
         },
         axisLabel: {
-          color: '#A5A9B1',
+          color: ECHARTS_PALETTE.textSecondary,
           fontFamily: 'IBM Plex Mono, ui-monospace, monospace',
           fontSize: 11,
+          margin: 10,
           formatter: (val: string) => formatMonthShort(val),
         },
       },
@@ -409,13 +484,14 @@ export function FipeEchartsChart({
         axisTick: { show: false },
         splitLine: {
           lineStyle: {
-            color: '#ffffff14',
+            color: ECHARTS_PALETTE.gridLine,
           },
         },
         axisLabel: {
-          color: '#A5A9B1',
+          color: ECHARTS_PALETTE.textSecondary,
           fontFamily: 'IBM Plex Mono, ui-monospace, monospace',
           fontSize: 11,
+          margin: 10,
           formatter: (val: number) => formatCompactBrlAxis(val),
         },
       },
@@ -439,7 +515,7 @@ export function FipeEchartsChart({
             return (
               <li
                 key={series.vehicleId}
-                className="inline-flex items-center gap-2 text-[#E5E7EB]"
+                className="inline-flex items-center gap-2 text-rpm-label"
                 title={`${series.identityLabel} — ${style.patternLabel}`}
               >
                 <svg
@@ -459,19 +535,44 @@ export function FipeEchartsChart({
                     strokeDasharray={style.strokeDasharray}
                   />
                   {style.symbol === 'circle' ? (
-                    <circle cx="12" cy="5" r="3" fill={style.color} stroke="#111316" strokeWidth="1" />
+                    <circle
+                      cx="12"
+                      cy="5"
+                      r="3"
+                      fill={style.color}
+                      stroke={ECHARTS_PALETTE.surface}
+                      strokeWidth="1"
+                    />
                   ) : style.symbol === 'diamond' ? (
-                    <polygon points="12,1.5 15.5,5 12,8.5 8.5,5" fill={style.color} stroke="#111316" strokeWidth="1" />
+                    <polygon
+                      points="12,1.5 15.5,5 12,8.5 8.5,5"
+                      fill={style.color}
+                      stroke={ECHARTS_PALETTE.surface}
+                      strokeWidth="1"
+                    />
                   ) : style.symbol === 'rect' ? (
-                    <rect x="9" y="2" width="6" height="6" fill={style.color} stroke="#111316" strokeWidth="1" />
+                    <rect
+                      x="9"
+                      y="2"
+                      width="6"
+                      height="6"
+                      fill={style.color}
+                      stroke={ECHARTS_PALETTE.surface}
+                      strokeWidth="1"
+                    />
                   ) : (
-                    <polygon points="12,1.5 15.5,8.5 8.5,8.5" fill={style.color} stroke="#111316" strokeWidth="1" />
+                    <polygon
+                      points="12,1.5 15.5,8.5 8.5,8.5"
+                      fill={style.color}
+                      stroke={ECHARTS_PALETTE.surface}
+                      strokeWidth="1"
+                    />
                   )}
                 </svg>
-                <span className="font-medium truncate max-w-[220px] sm:max-w-[280px]">
+                <span className="font-medium truncate max-w-[220px] sm:max-w-[280px] text-rpm-text">
                   {series.identityLabel}
                 </span>
-                <span className="font-mono text-[11px] text-[#969AA3]">
+                <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
                   ({series.observedCount}m{series.gapCount > 0 ? ` · ${series.gapCount} lac.` : ''})
                 </span>
               </li>
@@ -486,18 +587,18 @@ export function FipeEchartsChart({
           aria-controls={tableRegionId}
           onClick={() => setShowTable((prev) => !prev)}
         >
-          <Table2 className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+          <Table2 className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
           <span>{showTable ? 'Ocultar tabela de dados' : 'Ver tabela de dados'}</span>
         </Button>
       </div>
 
       {/* Solid High-Legibility Chart Surface */}
-      <div className="rpm-surface-solid rounded-[14px] bg-[#111316] p-2 sm:p-3">
+      <div className="rpm-surface-solid rounded-[14px] bg-rpm-inset p-2 sm:p-3">
         <div
           ref={containerRef}
           role="img"
           aria-label={chartAriaLabel}
-          className="h-[320px] sm:h-[360px] w-full"
+          className="h-[320px] sm:h-[368px] w-full"
         />
       </div>
 
@@ -508,18 +609,18 @@ export function FipeEchartsChart({
           role="region"
           aria-label="Tabela acessível da série histórica FIPE"
           tabIndex={0}
-          className="rpm-surface-solid overflow-x-auto rounded-[14px] bg-[#111316] max-h-[360px]"
+          className="rpm-surface-solid max-h-[360px] overflow-auto rounded-[14px] bg-rpm-surface"
         >
           <table className="w-full min-w-[460px] border-collapse text-left text-xs">
             <caption className="sr-only">
               Valores mensais de referência FIPE em reais (BRL) por veículo, com lacunas observadas
               explicitadas como Sem cotação.
             </caption>
-            <thead className="sticky top-0 z-10 bg-[#15181D]">
+            <thead className="sticky top-0 z-10 bg-rpm-raised">
               <tr className="border-b border-white/[0.1]">
                 <th
                   scope="col"
-                  className="px-4 py-2.5 font-medium text-[#A5A9B1] whitespace-nowrap"
+                  className="px-4 py-2.5 font-medium text-rpm-secondary whitespace-nowrap"
                 >
                   Mês de referência
                 </th>
@@ -527,7 +628,7 @@ export function FipeEchartsChart({
                   <th
                     key={series.vehicleId}
                     scope="col"
-                    className="px-4 py-2.5 text-right font-medium text-[#F2F1F0]"
+                    className="px-4 py-2.5 text-right font-medium text-rpm-text"
                   >
                     {series.identityLabel}
                   </th>
@@ -538,14 +639,14 @@ export function FipeEchartsChart({
               {[...prepared.months].reverse().map((month) => (
                 <tr
                   key={month}
-                  className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02]"
+                  className="border-b border-white/[0.06] last:border-b-0 transition-colors duration-[140ms] hover:bg-white/[0.025]"
                 >
                   <th
                     scope="row"
-                    className="px-4 py-2 font-mono font-medium text-[#E5E7EB] whitespace-nowrap"
+                    className="px-4 py-2.5 font-mono font-medium text-rpm-label whitespace-nowrap"
                   >
                     {month}
-                    <span className="ml-2 font-sans text-[11px] font-normal text-[#969AA3]">
+                    <span className="ml-2 font-sans text-[11px] font-normal text-rpm-muted">
                       {formatMonthLong(month)}
                     </span>
                   </th>
@@ -556,15 +657,13 @@ export function FipeEchartsChart({
                     return (
                       <td
                         key={`${series.vehicleId}-${month}`}
-                        className="px-4 py-2 text-right font-mono tabular-nums whitespace-nowrap"
+                        className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap"
                       >
                         {hasPrice ? (
-                          <span className="text-[#F2F1F0]">
-                            {formatBrlDisplay(point.priceBrl!)}
-                          </span>
+                          <span className="text-rpm-text">{formatBrlDisplay(point.priceBrl!)}</span>
                         ) : (
                           <span
-                            className="font-sans italic text-[#969AA3]"
+                            className="font-sans italic text-rpm-muted"
                             title="Lacuna observada — sem registro FIPE neste mês"
                           >
                             Sem cotação

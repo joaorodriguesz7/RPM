@@ -41,7 +41,7 @@ export function PeriodSelector({
       role="group"
       aria-label={label}
       className={cn(
-        'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[11px] border border-white/[0.08] bg-[#090A0C] p-1',
+        'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[11px] border border-white/[0.09] bg-rpm-bg p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]',
         className,
       )}
     >
@@ -57,15 +57,21 @@ export function PeriodSelector({
             title={option.hint}
             onClick={() => onChange(option.value)}
             className={cn(
-              'whitespace-nowrap rounded-[8px] border border-transparent px-3 py-1.5 text-xs font-medium cursor-pointer select-none',
-              'transition-[background-color,color,border-color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]',
+              'relative inline-flex min-h-[40px] sm:min-h-[34px] items-center justify-center whitespace-nowrap rounded-[8px] border border-transparent px-3 text-xs font-medium cursor-pointer select-none',
+              'transition-[background-color,color,border-color,transform,box-shadow] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]',
               active
-                ? 'bg-[#23262D] border-white/[0.11] text-[#F2F1F0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                : 'text-[#A5A9B1] hover:bg-white/[0.05] hover:text-[#F2F1F0]',
+                ? 'bg-rpm-elevated border-white/[0.12] text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                : 'text-rpm-secondary hover:bg-white/[0.05] hover:text-rpm-text',
               'disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
             )}
           >
             {option.label}
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-rpm-ruby-text"
+              />
+            ) : null}
           </button>
         );
       })}

@@ -23,6 +23,25 @@ import {
 } from './camera-presets';
 import { prefersReducedMotion } from './webgl-support';
 
+/**
+ * Centralized Three.js automotive studio lighting & material palette
+ * (synchronized with RPM obsidian + metallic Ruby art direction; Tailwind classes do not apply inside WebGL).
+ */
+const STUDIO_3D_PALETTE = {
+  cycloramaBg: '#090A0C',
+  floorSatin: '#0F1218',
+  floorOuter: '#0B0D11',
+  rubyRimAccent: '#C8183A',
+  rubyRingAccent: '#D45368',
+  platinumRingAccent: '#E2E4EA',
+  keyLightWarmWhite: '#FBFBFD',
+  coolFillLeft: '#D6E2F5',
+  rearContourNeutral: '#F4ECEF',
+  hemiSky: '#E6EAF2',
+  hemiGround: '#11141B',
+  contactShadow: '#020305',
+} as const;
+
 export interface KeyboardAzimuthNudge {
   deltaRad: number;
   seq: number;
@@ -108,17 +127,17 @@ function enhancePbrMaterials(root: THREE.Object3D): void {
       const name = mat.name.toLowerCase();
       if (name.includes('wheel') || name.includes('tire') || name.includes('rubber')) {
         mat.envMapIntensity = 0.72;
-        mat.roughness = Math.max(mat.roughness, 0.65);
+        mat.roughness = Math.max(mat.roughness, 0.66);
       } else if (mat.transparent || name.includes('glass') || name.includes('window')) {
-        mat.envMapIntensity = 1.55;
-        mat.roughness = Math.min(Math.max(mat.roughness, 0.06), 0.18);
+        mat.envMapIntensity = 1.62;
+        mat.roughness = Math.min(Math.max(mat.roughness, 0.05), 0.16);
       } else if (mat.roughness <= 0.05 && mat.metalness < 0.1) {
         // Gloss dark trim or tinted glass: keep realistic studio reflections without mirror artifacts
-        mat.envMapIntensity = 1.45;
+        mat.envMapIntensity = 1.5;
         mat.roughness = 0.08;
       } else {
         // Bodywork paint & structural metal: preserve original textures/UVs and lift studio reflections
-        mat.envMapIntensity = 1.32;
+        mat.envMapIntensity = 1.38;
       }
       mat.needsUpdate = true;
     }
@@ -184,6 +203,13 @@ function EnvironmentReadyNotifier() {
   return null;
 }
 
+function shortestAngleDelta(fromRad: number, toRad: number): number {
+  let delta = (toRad - fromRad) % (Math.PI * 2);
+  if (delta > Math.PI) delta -= Math.PI * 2;
+  if (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
+}
+
 interface CameraRigProps {
   preset: GarageCameraPreset;
   presetRevision: number;
@@ -198,8 +224,9 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
     active: boolean;
     startedAt: number;
     durationMs: number;
-    fromPos: THREE.Vector3;
-    toPos: THREE.Vector3;
+    fromSpherical: THREE.Spherical;
+    toSpherical: THREE.Spherical;
+    thetaDelta: number;
     fromTarget: THREE.Vector3;
     toTarget: THREE.Vector3;
     fromFov: number;
@@ -207,8 +234,9 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
   } | null>(null);
 
   const hasMountedRef = useRef(false);
+  const reducedMotion = useMemo(() => prefersReducedMotion(), []);
 
-  // Trigger smooth (or instant when reduced motion) camera preset transition
+  // Trigger smooth spherical orbital (or instant when reduced motion) camera preset transition
   useEffect(() => {
     const { camera, invalidate, size } = getThree();
     const config = getCameraPresetConfig(preset);
@@ -259,13 +287,19 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
     const fromTarget = controls
       ? controls.target.clone()
       : new THREE.Vector3(...config.target);
+    const fromOffset = camera.position.clone().sub(fromTarget);
+    const toOffset = toPos.clone().sub(toTarget);
+
+    const fromSpherical = new THREE.Spherical().setFromVector3(fromOffset);
+    const toSpherical = new THREE.Spherical().setFromVector3(toOffset);
 
     transitionRef.current = {
       active: true,
       startedAt: performance.now(),
       durationMs: CAMERA_LIMITS.presetTransitionDurationMs,
-      fromPos: camera.position.clone(),
-      toPos,
+      fromSpherical,
+      toSpherical,
+      thetaDelta: shortestAngleDelta(fromSpherical.theta, toSpherical.theta),
       fromTarget,
       toTarget,
       fromFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : config.fov,
@@ -301,9 +335,17 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
     const activeCamera = state.camera;
     const elapsed = performance.now() - tr.startedAt;
     const rawT = Math.min(Math.max(elapsed / tr.durationMs, 0), 1);
-    const eased = 1 - Math.pow(1 - rawT, 3);
+    // Smooth quartic-out studio dolly curve
+    const eased = 1 - Math.pow(1 - rawT, 4);
 
-    activeCamera.position.lerpVectors(tr.fromPos, tr.toPos, eased);
+    const currentTarget = new THREE.Vector3().lerpVectors(tr.fromTarget, tr.toTarget, eased);
+    const currentSpherical = new THREE.Spherical(
+      THREE.MathUtils.lerp(tr.fromSpherical.radius, tr.toSpherical.radius, eased),
+      THREE.MathUtils.lerp(tr.fromSpherical.phi, tr.toSpherical.phi, eased),
+      tr.fromSpherical.theta + tr.thetaDelta * eased,
+    );
+    const nextOffset = new THREE.Vector3().setFromSpherical(currentSpherical);
+    activeCamera.position.copy(currentTarget).add(nextOffset);
 
     if (activeCamera instanceof THREE.PerspectiveCamera) {
       activeCamera.fov = THREE.MathUtils.lerp(tr.fromFov, tr.toFov, eased);
@@ -312,10 +354,10 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
 
     const controls = controlsRef.current;
     if (controls) {
-      controls.target.lerpVectors(tr.fromTarget, tr.toTarget, eased);
+      controls.target.copy(currentTarget);
       controls.update();
     } else {
-      activeCamera.lookAt(tr.toTarget);
+      activeCamera.lookAt(currentTarget);
     }
 
     if (rawT >= 1) {
@@ -330,8 +372,10 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      enableDamping
-      dampingFactor={CAMERA_LIMITS.dampingFactor}
+      enableDamping={!reducedMotion}
+      dampingFactor={Math.min(CAMERA_LIMITS.dampingFactor, 0.062)}
+      rotateSpeed={0.85}
+      zoomSpeed={0.85}
       enablePan={false}
       minDistance={CAMERA_LIMITS.minDistance}
       maxDistance={Math.max(CAMERA_LIMITS.maxDistance, 10.5)}
@@ -636,85 +680,131 @@ function VehicleStageContent({
   return (
     <>
       {/* Obsidian Ruby Studio cyclorama & atmospheric horizon fog */}
-      <color attach="background" args={['#0A0C10']} />
-      <fog attach="fog" args={['#0A0C10', 9.5, 22]} />
+      <color attach="background" args={[STUDIO_3D_PALETTE.cycloramaBg]} />
+      <fog attach="fog" args={[STUDIO_3D_PALETTE.cycloramaBg, 9.5, 22]} />
 
-      {/* Local licensed Poly Haven HDRI (CC0 1.0) + sculpted studio softbox Lightformers */}
+      {/* Local licensed Poly Haven HDRI (CC0 1.0) + calibrated automotive photography softboxes */}
       <Suspense fallback={null}>
         <Environment
           files={asset.hdriUrl}
-          environmentIntensity={0.85}
+          environmentIntensity={0.88}
           resolution={256}
           frames={1}
         >
-          {/* Overhead diffused key softbox */}
+          {/* Overhead-front key softbox sculpting hood & roof highlights */}
           <Lightformer
             form="rect"
-            intensity={2.15}
-            color="#F8F9FB"
-            position={[0, 6.2, 1.0]}
+            intensity={2.3}
+            color={STUDIO_3D_PALETTE.keyLightWarmWhite}
+            position={[0.4, 6.0, 2.2]}
+            rotation={[Math.PI / 2.25, 0, 0]}
+            scale={[7.8, 3.2, 1]}
+          />
+          {/* Secondary overhead spine strip for crisp bodywork reflection line */}
+          <Lightformer
+            form="rect"
+            intensity={1.35}
+            color={STUDIO_3D_PALETTE.keyLightWarmWhite}
+            position={[0, 5.4, -1.8]}
             rotation={[Math.PI / 2, 0, 0]}
-            scale={[7.5, 3.2, 1]}
+            scale={[5.6, 1.4, 1]}
           />
-          {/* Cool neutral left fill panel */}
+          {/* Subtle cool lateral fill panel (left) */}
           <Lightformer
             form="rect"
-            intensity={1.1}
-            color="#DEE6F5"
-            position={[-6.4, 2.7, 2.0]}
+            intensity={1.15}
+            color={STUDIO_3D_PALETTE.coolFillLeft}
+            position={[-6.5, 2.5, 2.2]}
             rotation={[0, Math.PI / 2.2, 0]}
-            scale={[6.5, 2.2, 1]}
+            scale={[6.8, 2.1, 1]}
           />
-          {/* Signature subtle Ruby Metallic rim accent */}
+          {/* Signature subtle Metallic Ruby rear rim accent */}
           <Lightformer
             form="ring"
-            intensity={0.35}
-            color="#D1193E"
-            position={[5.8, 2.4, -4.4]}
+            intensity={0.48}
+            color={STUDIO_3D_PALETTE.rubyRimAccent}
+            position={[5.4, 2.2, -4.8]}
             rotation={[0, -Math.PI / 1.35, 0]}
-            scale={3.6}
+            scale={3.8}
           />
-          {/* Rear contour rim strip */}
+          {/* Rear contour rim strip separating dark bodywork from obsidian cyclorama */}
           <Lightformer
             form="rect"
-            intensity={0.65}
-            color="#F3EAED"
-            position={[0, 3.5, -6.5]}
+            intensity={0.78}
+            color={STUDIO_3D_PALETTE.rearContourNeutral}
+            position={[0, 3.2, -6.6]}
             rotation={[0, 0, 0]}
-            scale={[6.0, 1.5, 1]}
+            scale={[6.4, 1.4, 1]}
           />
         </Environment>
         <EnvironmentReadyNotifier />
       </Suspense>
 
-      {/* Studio direct lighting rig for subtle rim separation and crisp grounding */}
-      <hemisphereLight args={['#E5E8F0', '#12151C', 0.35]} />
+      {/* Studio direct lighting rig: soft front-top key + subtle cool fill + discrete Ruby rear rim */}
+      <hemisphereLight args={[STUDIO_3D_PALETTE.hemiSky, STUDIO_3D_PALETTE.hemiGround, 0.38]} />
       <directionalLight
-        position={[4.5, 7.5, 5.2]}
-        intensity={1.15}
-        color="#FAFBFD"
+        position={[4.4, 7.6, 5.6]}
+        intensity={1.2}
+        color={STUDIO_3D_PALETTE.keyLightWarmWhite}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0003}
       />
       <pointLight
-        position={[-4.2, 2.2, -4.5]}
-        intensity={1.35}
+        position={[-3.8, 2.0, -4.8]}
+        intensity={1.55}
         distance={14}
         decay={2}
-        color="#D1193E"
+        color={STUDIO_3D_PALETTE.rubyRimAccent}
+      />
+      <pointLight
+        position={[-5.4, 2.8, 3.2]}
+        intensity={0.45}
+        distance={15}
+        decay={2}
+        color={STUDIO_3D_PALETTE.coolFillLeft}
       />
 
-      {/* Dark matte cyclorama floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
-        <circleGeometry args={[18, 64]} />
-        <meshStandardMaterial color="#0E1116" roughness={0.78} metalness={0.15} />
+      {/* Satin-dark studio turntable inner floor (subtle HDRI reflection, zero extra GPU pass) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]} receiveShadow>
+        <circleGeometry args={[3.4, 72]} />
+        <meshStandardMaterial
+          color={STUDIO_3D_PALETTE.floorSatin}
+          roughness={0.34}
+          metalness={0.32}
+          envMapIntensity={0.62}
+        />
       </mesh>
 
-      {/* Hairline Ruby Studio calibration floor ring */}
+      {/* Matte obsidian outer cyclorama floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.003, 0]} receiveShadow>
+        <circleGeometry args={[18, 64]} />
+        <meshStandardMaterial
+          color={STUDIO_3D_PALETTE.floorOuter}
+          roughness={0.82}
+          metalness={0.12}
+          envMapIntensity={0.32}
+        />
+      </mesh>
+
+      {/* Hairline Ruby Studio calibration floor ring + outer platinum studio track */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
         <ringGeometry args={[2.38, 2.405, 96]} />
-        <meshBasicMaterial color="#D1193E" transparent opacity={0.2} depthWrite={false} />
+        <meshBasicMaterial
+          color={STUDIO_3D_PALETTE.rubyRingAccent}
+          transparent
+          opacity={0.28}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
+        <ringGeometry args={[3.38, 3.4, 96]} />
+        <meshBasicMaterial
+          color={STUDIO_3D_PALETTE.platinumRingAccent}
+          transparent
+          opacity={0.09}
+          depthWrite={false}
+        />
       </mesh>
 
       {/* Homologated vehicle mesh + 1-frame baked ContactShadows after GLB mounts */}
@@ -724,13 +814,13 @@ function VehicleStageContent({
           <ContactShadows
             key={loadedModel.key}
             position={[0, 0.002, 0]}
-            opacity={0.72}
+            opacity={0.76}
             scale={8.6}
-            blur={2.1}
-            far={3.5}
+            blur={1.95}
+            far={3.6}
             resolution={512}
             frames={1}
-            color="#020305"
+            color={STUDIO_3D_PALETTE.contactShadow}
           />
         </>
       ) : null}
@@ -809,7 +899,7 @@ export default function RubyStudioCanvas({
   const isLoading = progress.phase === 'downloading' || progress.phase === 'parsing';
 
   return (
-    <div className="relative h-full w-full select-none bg-[#0A0C10]">
+    <div className="relative h-full w-full select-none bg-rpm-bg">
       <Canvas
         shadows
         frameloop="demand"
@@ -825,7 +915,7 @@ export default function RubyStudioCanvas({
           alpha: false,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
+          toneMappingExposure: 1.06,
         }}
         onCreated={({ gl }) => {
           gl.outputColorSpace = THREE.SRGBColorSpace;
@@ -864,28 +954,28 @@ export default function RubyStudioCanvas({
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0A0C10]/82 px-6 text-center backdrop-blur-[3px]"
+          className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-rpm-bg/84 px-6 text-center backdrop-blur-[3px]"
         >
-          <div className="w-full max-w-xs space-y-2.5 rounded-[14px] border border-white/[0.1] bg-[#12161C]/95 p-4 shadow-2xl">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[#F2F1F0]">
+          <div className="w-full max-w-xs space-y-2.5 rounded-[14px] border border-white/[0.11] bg-rpm-surface/95 p-4 shadow-2xl">
+            <div className="flex items-center justify-between text-[11px] font-medium text-rpm-text">
               <span>
                 {progress.phase === 'parsing'
                   ? 'Preparando geometria PBR…'
                   : 'Carregando modelo 3D…'}
               </span>
-              <span className="font-mono text-[#DC7387] tabular-nums">{progress.percent}%</span>
+              <span className="font-mono text-rpm-ruby-text tabular-nums">{progress.percent}%</span>
             </div>
 
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#8C1025] to-[#D1193E] transition-[width] duration-[150ms] ease-out"
+                className="h-full rounded-full bg-gradient-to-r from-rpm-ruby to-rpm-ruby-light transition-[width] duration-[150ms] ease-out"
                 style={{ width: `${Math.max(4, progress.percent)}%` }}
               />
             </div>
 
-            <div className="flex items-center justify-between font-mono text-[10px] text-[#A5A9B1] tabular-nums">
-              <span>{asset.title}</span>
-              <span>
+            <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-rpm-secondary tabular-nums">
+              <span className="truncate">{asset.title}</span>
+              <span className="shrink-0">
                 {formatAssetSizeMb(progress.loadedBytes)} / {formatAssetSizeMb(progress.totalBytes)}
               </span>
             </div>
@@ -897,13 +987,13 @@ export default function RubyStudioCanvas({
       {contextLost ? (
         <div
           role="alert"
-          className="absolute inset-0 z-30 flex items-center justify-center bg-[#0A0C10]/90 px-6 text-center"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-rpm-bg/92 px-6 text-center"
         >
-          <div className="max-w-sm space-y-2 rounded-[14px] border border-[#F59E0B]/35 bg-[#171C24] p-4">
-            <p className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0]">
+          <div className="max-w-sm space-y-2 rounded-[14px] border border-rpm-warning/35 bg-rpm-raised p-4">
+            <p className="font-[family-name:var(--font-display)] text-sm font-semibold text-rpm-text">
               Contexto WebGL interrompido
             </p>
-            <p className="text-xs text-[#A5A9B1] leading-relaxed">
+            <p className="text-xs text-rpm-secondary leading-relaxed">
               A GPU suspendeu o contexto 3D temporariamente. Aguardando restauração automática ou
               alterne para o modo fotográfico sem perder seus dados da garagem.
             </p>

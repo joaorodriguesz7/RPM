@@ -6,9 +6,12 @@
   /* ── RPM Core Surface & Graphite Scale ─────────────────────── */
   --rpm-bg: #090a0c;
   --rpm-side: #101114;
+  --rpm-inset: #0d0f13;
   --rpm-surface: #111316;
+  --rpm-input-bg: #14171c;
   --rpm-raised: #191b20;
   --rpm-elevated: #1c1f24;
+  --rpm-hover: #252930;
   --rpm-border: #353941;
   --rpm-border-subtle: rgba(255, 255, 255, 0.08);
   --rpm-border-strong: rgba(255, 255, 255, 0.16);
@@ -22,34 +25,46 @@
   --rpm-ruby-light: #d45368;
   /* #DC7387 on #111316 = 6.36:1, on #1C1F24 = 5.62:1 (AA+ text & focus rings) */
   --rpm-ruby-text: #dc7387;
+  --rpm-ruby-soft: #f3bac4;
   --rpm-ruby-tint: rgba(140, 16, 37, 0.22);
   --rpm-ruby-tint-border: rgba(212, 83, 104, 0.34);
 
   /* ── Typography Colors ─────────────────────────────────────── */
   --rpm-text-primary: #f2f1f0;
+  --rpm-text-label: #d0d3da;
   --rpm-text-secondary: #a5a9b1;
   --rpm-text-muted: #969aa3;
 
   /* ── Semantic Status Colors (always paired with icons + text) ── */
   --rpm-status-verified: #4ade80;
+  --rpm-status-verified-text: #86efac;
   --rpm-status-warning: #f0b454;
+  --rpm-status-warning-text: #f7ca7a;
+  --rpm-status-warning-surface: #1b1710;
   --rpm-status-error: #f27482;
+  --rpm-status-error-text: #ffd5dc;
+  --rpm-danger-surface: #2d151b;
+  --rpm-danger-surface-hover: #3a1a22;
+  --rpm-danger-well: #1b1215;
   --rpm-status-neutral: #a5a9b1;
 
-  /* ── Radii (Blueprint 12–18 px scale) ──────────────────────── */
+  /* ── Radii (Blueprint 10–18 px scale) ──────────────────────── */
   --rpm-radius-sm: 10px;
   --rpm-radius-md: 12px;
   --rpm-radius-lg: 16px;
   --rpm-radius-xl: 18px;
 
   /* ── Motion Tokens (docs/04-DESIGN-E-MOTION.md & transitions.dev) ── */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
   --duration-press: 120ms;
+  --duration-quick: 150ms;
   --duration-hover: 170ms;
   --duration-state: 220ms;
   --duration-popover-open: 240ms;
   --duration-popover-close: 150ms;
+  --duration-tabs: 250ms;
   --duration-page: 300ms;
-  --duration-stagger: 40ms;
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --scale-press: 0.975;
@@ -62,17 +77,42 @@
   --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
+  /* Core Graphite & Metallic Surfaces */
   --color-rpm-bg: var(--rpm-bg);
   --color-rpm-side: var(--rpm-side);
+  --color-rpm-inset: var(--rpm-inset);
   --color-rpm-surface: var(--rpm-surface);
+  --color-rpm-input: var(--rpm-input-bg);
   --color-rpm-raised: var(--rpm-raised);
   --color-rpm-elevated: var(--rpm-elevated);
+  --color-rpm-hover: var(--rpm-hover);
   --color-rpm-border: var(--rpm-border);
+
+  /* Ruby Metallic Brand */
   --color-rpm-ruby: var(--rpm-ruby);
+  --color-rpm-ruby-hover: var(--rpm-ruby-hover);
+  --color-rpm-ruby-deep: var(--rpm-ruby-deep);
   --color-rpm-ruby-light: var(--rpm-ruby-light);
   --color-rpm-ruby-text: var(--rpm-ruby-text);
+  --color-rpm-ruby-soft: var(--rpm-ruby-soft);
+
+  /* Typography */
   --color-rpm-text: var(--rpm-text-primary);
+  --color-rpm-label: var(--rpm-text-label);
   --color-rpm-secondary: var(--rpm-text-secondary);
+  --color-rpm-muted: var(--rpm-text-muted);
+
+  /* Semantic Status & Danger */
+  --color-rpm-verified: var(--rpm-status-verified);
+  --color-rpm-verified-text: var(--rpm-status-verified-text);
+  --color-rpm-warning: var(--rpm-status-warning);
+  --color-rpm-warning-text: var(--rpm-status-warning-text);
+  --color-rpm-warning-surface: var(--rpm-status-warning-surface);
+  --color-rpm-error: var(--rpm-status-error);
+  --color-rpm-error-text: var(--rpm-status-error-text);
+  --color-rpm-danger-surface: var(--rpm-danger-surface);
+  --color-rpm-danger-surface-hover: var(--rpm-danger-surface-hover);
+  --color-rpm-danger-well: var(--rpm-danger-well);
 }
 
 *,
@@ -113,66 +153,166 @@ table th {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Selective Liquid Glass (ONLY topbar, floating toolbars, popovers & dialogs) ── */
-.rpm-glass {
-  background-color: rgba(15, 17, 21, 0.84);
-  backdrop-filter: blur(18px) saturate(135%);
-  -webkit-backdrop-filter: blur(18px) saturate(135%);
-  border-color: rgba(255, 255, 255, 0.11);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 12px 32px rgba(0, 0, 0, 0.44);
+@layer components {
+  /* ── Architectural Hairlines & Open Dividers ──────────────── */
+  .rpm-hairline {
+    border-color: var(--rpm-border-subtle);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .rpm-divider {
+    height: 1px;
+    width: 100%;
+    border: 0;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.02) 0%,
+      rgba(255, 255, 255, 0.11) 20%,
+      rgba(255, 255, 255, 0.11) 80%,
+      rgba(255, 255, 255, 0.02) 100%
+    );
+  }
+
+  /* ── Selective Liquid Glass (ONLY topbar, mobile dock, popovers, dialogs & toasts) ── */
+  /* Never apply glassmorphism to tables, forms, or dense analytical charts. */
+  .rpm-glass {
+    background-color: rgba(15, 17, 21, 0.86);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+      0 16px 40px rgba(0, 0, 0, 0.52);
+  }
+
+  .rpm-glass-topbar {
+    background-color: rgba(9, 10, 12, 0.84);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .rpm-glass-dock {
+    background-color: rgba(13, 15, 19, 0.91);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.11),
+      0 -10px 28px rgba(0, 0, 0, 0.48);
+  }
+
+  /* ── Solid High-Legibility Data Surfaces (tables, forms, charts) ── */
+  .rpm-surface-solid {
+    background-color: var(--rpm-surface);
+    border: 1px solid var(--rpm-border-subtle);
+  }
+
+  /* ── Automotive Studio Radial Surfaces (Hero & Garage Stage) ── */
+  .rpm-studio-hero {
+    background:
+      radial-gradient(ellipse 46% 42% at 86% 18%, rgba(140, 16, 37, 0.18) 0%, transparent 68%),
+      radial-gradient(
+        ellipse 68% 64% at 62% 58%,
+        rgba(84, 78, 86, 0.30) 0%,
+        rgba(28, 30, 36, 0.46) 40%,
+        rgba(17, 19, 22, 0.96) 76%,
+        #111316 100%
+      );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .rpm-studio-stage {
+    background:
+      radial-gradient(ellipse 52% 40% at 50% 94%, rgba(140, 16, 37, 0.22) 0%, transparent 66%),
+      radial-gradient(
+        ellipse 72% 58% at 54% 60%,
+        rgba(98, 88, 94, 0.30) 0%,
+        rgba(36, 37, 43, 0.58) 38%,
+        rgba(18, 20, 24, 0.94) 68%,
+        #101114 100%
+      );
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  /* ── Precision Form Input Surface ─────────────────────────── */
+  .rpm-input {
+    min-height: 44px;
+    width: 100%;
+    border-radius: var(--rpm-radius-sm);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background-color: var(--rpm-input-bg);
+    color: var(--rpm-text-primary);
+    transition:
+      border-color var(--duration-hover) var(--ease-smooth-out),
+      background-color var(--duration-hover) var(--ease-smooth-out),
+      box-shadow var(--duration-hover) var(--ease-smooth-out);
+  }
+
+  @media (min-width: 640px) {
+    .rpm-input {
+      min-height: 40px;
+    }
+  }
+
+  .rpm-input::placeholder {
+    color: var(--rpm-text-muted);
+  }
+
+  .rpm-input:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.36);
+  }
+
+  .rpm-input:focus {
+    border-color: rgba(220, 115, 135, 0.72);
+    background-color: #171a20;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(220, 115, 135, 0.16);
+  }
+
+  .rpm-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* ── Ruby Metallic Primary Button Fill ────────────────────── */
+  .rpm-btn-ruby {
+    background: linear-gradient(180deg, #a42038 0%, #8c1025 100%);
+    border: 1px solid rgba(212, 83, 104, 0.44);
+    color: var(--rpm-text-primary);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 4px 16px rgba(140, 16, 37, 0.24);
+  }
+
+  .rpm-btn-ruby:hover:not(:disabled) {
+    background: linear-gradient(180deg, #b32640 0%, #99132a 100%);
+    border-color: rgba(220, 115, 135, 0.62);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 6px 22px rgba(140, 16, 37, 0.38);
+  }
+
+  /* ── Active Navigation Surface (paired with Ruby accent bar) ── */
+  .rpm-nav-active {
+    background: linear-gradient(
+      98deg,
+      rgba(140, 16, 37, 0.26) 0%,
+      rgba(140, 16, 37, 0.10) 58%,
+      rgba(140, 16, 37, 0.03) 100%
+    );
+    border-color: rgba(212, 83, 104, 0.30);
+    color: #f5e9ec;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  /* ── Mobile Safe-Area Utility ─────────────────────────────── */
+  .rpm-safe-bottom {
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  }
 }
 
-.rpm-glass-topbar {
-  background-color: rgba(9, 10, 12, 0.86);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-}
-
-/* ── Solid High-Legibility Data Surfaces (tables, forms, charts) ── */
-.rpm-surface-solid {
-  background-color: var(--rpm-surface);
-  border: 1px solid var(--rpm-border-subtle);
-}
-
-/* ── Blueprint Studio Radial Surfaces (Hero & Garage Stage) ── */
-.rpm-studio-hero {
-  background:
-    radial-gradient(ellipse 68% 64% at 62% 58%, rgba(84, 78, 86, 0.34) 0%, rgba(28, 30, 36, 0.48) 38%, rgba(17, 19, 22, 0.96) 76%, #111316 100%);
-}
-
-.rpm-studio-stage {
-  background:
-    radial-gradient(ellipse 72% 58% at 54% 62%, rgba(98, 88, 94, 0.34) 0%, rgba(36, 37, 43, 0.62) 38%, rgba(18, 20, 24, 0.94) 68%, #101114 100%);
-}
-
-/* ── Blueprint Ruby Metallic Primary Button Fill ── */
-.rpm-btn-ruby {
-  background: linear-gradient(180deg, #a42038 0%, #8c1025 100%);
-  border: 1px solid rgba(212, 83, 104, 0.44);
-  color: #f2f1f0;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 4px 16px rgba(140, 16, 37, 0.24);
-}
-
-.rpm-btn-ruby:hover:not(:disabled) {
-  background: linear-gradient(180deg, #b32640 0%, #99132a 100%);
-  border-color: rgba(220, 115, 135, 0.62);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 6px 22px rgba(140, 16, 37, 0.38);
-}
-
-/* ── Active Navigation Surface ── */
-.rpm-nav-active {
-  background: linear-gradient(110deg, rgba(140, 16, 37, 0.24) 0%, rgba(140, 16, 37, 0.06) 100%);
-  border-color: rgba(212, 83, 104, 0.32);
-  color: #f5e9ec;
-}
-
-/* ── Calibrated Radix Overlay Animations (transform & opacity only) ── */
+/* ── Calibrated Radix & Feedback Animations (transform & opacity only) ── */
 @keyframes rpm-overlay-in {
   from {
     opacity: 0;
@@ -194,22 +334,22 @@ table th {
 @keyframes rpm-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(var(--scale-modal));
+    transform: translateY(8px) scale(var(--scale-modal));
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes rpm-dialog-out {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(var(--scale-modal));
+    transform: translateY(6px) scale(var(--scale-modal));
   }
 }
 
@@ -232,6 +372,17 @@ table th {
   to {
     opacity: 0;
     transform: translateY(2px) scale(0.99);
+  }
+}
+
+@keyframes rpm-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -267,6 +418,10 @@ table th {
 
 .rpm-popover-content[data-state="closed"] {
   animation: rpm-popover-out var(--duration-popover-close) var(--ease-smooth-out) forwards;
+}
+
+.rpm-toast-enter {
+  animation: rpm-toast-in var(--duration-popover-open) var(--ease-smooth-out) forwards;
 }
 
 .rpm-skeleton {

@@ -61,7 +61,7 @@ describe('Domain and State UI Components', () => {
   it('renders honest fallback note in ProvenancePopover when no evidence is linked', () => {
     render(<ProvenancePopover fallbackNote="Sem ingestão vinculada nesta fase." />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Origem e rastreabilidade' }));
+    fireEvent.click(screen.getByRole('button', { name: /Origem e rastreabilidade/i }));
     expect(screen.getByText('Sem evidência vinculada')).toBeInTheDocument();
     expect(screen.getByText('Sem ingestão vinculada nesta fase.')).toBeInTheDocument();
   });

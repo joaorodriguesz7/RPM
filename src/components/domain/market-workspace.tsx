@@ -36,11 +36,11 @@ import { formatBrlDisplay, formatPercentDisplay, toDecimal } from '@/shared/mone
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { FIPE_SERIES_COLORS, MarketEchartsLazy } from '@/components/market/market-echarts-lazy';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, StaleState } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
-import { MetricCard, type MetricDeltaDirection } from './metric-card';
+import type { MetricDeltaDirection } from './metric-card';
 import { PeriodSelector, type MarketPeriodKey, type PeriodOption } from './period-selector';
 import { ProvenancePopover } from './provenance-popover';
 import {
@@ -405,7 +405,10 @@ export function MarketWorkspace() {
   const pickerItems = catalogPickerQuery.data?.data.items ?? [];
   const limitReached = selectedIds.length >= MAX_COMPARE_SERIES;
 
-  // Primary vehicle KPI values
+  // Primary vehicle financial terminal metrics
+  const primaryFipeLabel = primarySeries?.latestObservedMonth
+    ? `Valor FIPE · ${primarySeries.latestObservedMonth}`
+    : 'Valor FIPE de referência';
   const primaryLatestPrice = primarySeries?.latestPriceBrl
     ? formatBrlDisplay(primarySeries.latestPriceBrl)
     : null;
@@ -424,17 +427,31 @@ export function MarketWorkspace() {
     ? formatBrlDisplay(primarySeries.minObservedPriceBrl)
     : null;
 
+  const PrimaryDeltaIcon =
+    primaryVariationDir === 'up'
+      ? ArrowUpRight
+      : primaryVariationDir === 'down'
+        ? ArrowDownRight
+        : Minus;
+
+  const primaryDeltaTone =
+    primaryVariationDir === 'up'
+      ? 'text-rpm-verified'
+      : primaryVariationDir === 'down'
+        ? 'text-rpm-error'
+        : 'text-rpm-secondary';
+
   const rankingsData = rankingsQuery.data?.data;
 
   return (
     <div className="space-y-6">
-      {/* Selector & Period Control Card */}
-      <Card className="p-4 space-y-3.5">
+      {/* Selector & Period Terminal Control Bar */}
+      <Card className="p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {/* Real Catalog Vehicle Picker */}
           <div ref={pickerContainerRef} className="relative flex-1 max-w-xl">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#DC7387]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-ruby-text"
               aria-hidden="true"
             />
             <input
@@ -461,7 +478,7 @@ export function MarketWorkspace() {
               }
               aria-label="Selecionar veículos para o histórico FIPE"
               aria-expanded={pickerOpen && !limitReached}
-              className="h-10 w-full rounded-[10px] border border-white/[0.1] bg-[#16191F] pl-10 pr-3 text-xs sm:text-[13px] text-[#F2F1F0] placeholder:text-[#8E939E] focus:border-[#DC7387]/70 focus:outline-none disabled:opacity-55 disabled:cursor-not-allowed"
+              className="rpm-input pl-10 pr-3 text-xs sm:text-[13px]"
             />
 
             {pickerOpen && !limitReached ? (
@@ -473,34 +490,33 @@ export function MarketWorkspace() {
               >
                 {catalogPickerQuery.isLoading ? (
                   <div className="p-3 space-y-2">
-                    <Skeleton className="h-8 w-full" />
-                    <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-9 w-full" />
+                    <Skeleton className="h-9 w-full" />
                   </div>
                 ) : catalogPickerQuery.isError ? (
                   <div className="p-3 space-y-2">
-                    <p className="text-xs text-[#F27482]">{catalogPickerQuery.error.message}</p>
+                    <p className="text-xs text-rpm-error">{catalogPickerQuery.error.message}</p>
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => {
                         void catalogPickerQuery.refetch();
                       }}
-                      className="h-8 text-[11px]"
                     >
-                      <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Tentar novamente
                     </Button>
                   </div>
                 ) : pickerDatabaseState === 'not_configured' ? (
-                  <div className="p-3 text-xs text-[#A5A9B1]">
+                  <div className="p-3 text-xs text-rpm-secondary">
                     Banco PostgreSQL Neon ainda não conectado ao ambiente local.
                   </div>
                 ) : pickerDatabaseState === 'empty' ? (
-                  <div className="p-3 text-xs text-[#A5A9B1]">
+                  <div className="p-3 text-xs text-rpm-secondary">
                     Catálogo aguardando primeira carga ETL.
                   </div>
                 ) : pickerItems.length === 0 ? (
-                  <div className="p-3 text-xs text-[#A5A9B1]">
+                  <div className="p-3 text-xs text-rpm-secondary">
                     Nenhum veículo encontrado para &ldquo;{debouncedPickerQuery}&rdquo;.
                   </div>
                 ) : (
@@ -517,15 +533,15 @@ export function MarketWorkspace() {
                             disabled={alreadySelected}
                             onClick={() => addVehicle(item.id, label)}
                             className={cn(
-                              'flex w-full items-center justify-between gap-3 rounded-[8px] px-3 py-2 text-left text-xs transition-colors duration-[140ms] cursor-pointer',
+                              'flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[8px] px-3 py-2 text-left text-xs transition-colors duration-[140ms] cursor-pointer',
                               alreadySelected
-                                ? 'bg-white/[0.04] text-[#8E939E] cursor-default'
-                                : 'text-[#F2F1F0] hover:bg-white/[0.08]',
+                                ? 'bg-white/[0.04] text-rpm-muted cursor-default'
+                                : 'text-rpm-text hover:bg-white/[0.08]',
                             )}
                           >
                             <div className="min-w-0">
                               <div className="font-medium truncate">{label}</div>
-                              <div className="text-[11px] text-[#969AA3] font-mono">
+                              <div className="text-[11px] text-rpm-muted font-mono tabular-nums">
                                 {item.fipeCode ? `FIPE ${item.fipeCode}` : item.fuelType}
                                 {item.latestFipePriceBrl
                                   ? ` · ${formatBrlDisplay(item.latestFipePriceBrl)}`
@@ -533,12 +549,12 @@ export function MarketWorkspace() {
                               </div>
                             </div>
                             {alreadySelected ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-[#86EFAC] shrink-0">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-rpm-verified-text shrink-0">
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                                 Selecionado
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] text-[#DC7387] shrink-0">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-rpm-ruby-text shrink-0">
                                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                                 Adicionar
                               </span>
@@ -560,19 +576,53 @@ export function MarketWorkspace() {
           />
         </div>
 
+        {/* Quick Catalog Chips when empty — reserved single-row slot prevents CLS */}
+        {selectedIds.length === 0 &&
+        effectiveDatabaseState !== 'empty' &&
+        !catalogPickerQuery.isError ? (
+          <div className="flex min-h-[46px] items-center gap-2 overflow-x-auto border-t border-white/[0.07] pt-3">
+            <span className="shrink-0 text-[11px] font-medium text-rpm-secondary">
+              Traçar rapidamente:
+            </span>
+            {catalogPickerQuery.isLoading ? (
+              <>
+                <Skeleton className="h-8 w-44 shrink-0 rounded-full" />
+                <Skeleton className="h-8 w-40 shrink-0 rounded-full" />
+                <Skeleton className="h-8 w-44 shrink-0 rounded-full" />
+              </>
+            ) : (
+              pickerItems.slice(0, 4).map((item) => {
+                const label = formatVehicleSummaryLabel(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => addVehicle(item.id, label)}
+                    className="inline-flex min-h-[34px] sm:min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-white/[0.1] bg-rpm-raised px-3 py-1 text-xs font-medium text-rpm-text transition-colors duration-[150ms] hover:border-rpm-ruby-light/50 hover:bg-rpm-elevated cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-rpm-ruby-text shrink-0" aria-hidden="true" />
+                    <span className="max-w-[200px] truncate">{label}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        ) : null}
+
         {/* Selected Series Chips (Up to 4 Vehicles) */}
         {selectedIds.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3">
-            <span className="text-[11px] font-medium text-[#A5A9B1]">
+            <span className="text-[11px] font-medium text-rpm-secondary">
               Séries selecionadas ({selectedIds.length}/{MAX_COMPARE_SERIES}):
             </span>
             {selectedIds.map((id, index) => {
-              const color = FIPE_SERIES_COLORS[index % FIPE_SERIES_COLORS.length] ?? '#DC7387';
+              const color =
+                FIPE_SERIES_COLORS[index % FIPE_SERIES_COLORS.length] ?? FIPE_SERIES_COLORS[0];
               const label = resolveChipLabel(id, index);
               return (
                 <span
                   key={id}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#16191F] pl-2.5 pr-1.5 py-1 text-xs text-[#F2F1F0]"
+                  className="inline-flex min-h-[36px] sm:min-h-[34px] items-center gap-2 rounded-full border border-white/[0.12] bg-rpm-raised pl-3 pr-1 py-0.5 text-xs text-rpm-text"
                 >
                   <span
                     aria-hidden="true"
@@ -581,7 +631,7 @@ export function MarketWorkspace() {
                   />
                   <span className="max-w-[220px] truncate font-medium">{label}</span>
                   {index === 0 ? (
-                    <Badge variant="ruby" className="px-1.5 py-0 text-[9px]">
+                    <Badge variant="ruby" className="px-2 py-0 text-[11px]">
                       Principal
                     </Badge>
                   ) : null}
@@ -589,20 +639,22 @@ export function MarketWorkspace() {
                     type="button"
                     aria-label={`Remover ${label}`}
                     onClick={() => removeVehicle(id)}
-                    className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[#A5A9B1] hover:bg-white/[0.1] hover:text-[#F2F1F0] cursor-pointer"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-rpm-secondary transition-colors duration-[140ms] hover:bg-white/[0.1] hover:text-rpm-text cursor-pointer"
                   >
-                    <X className="h-3 w-3" aria-hidden="true" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </span>
               );
             })}
-            <Link
+            <ButtonLink
               href={`/comparar?${selectedIds.map((id) => `v=${encodeURIComponent(id)}`).join('&')}`}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#F2F1F0] transition-colors duration-[150ms] hover:border-[#DC7387]/45 hover:bg-white/[0.08]"
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
             >
-              <Scale className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
+              <Scale className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
               <span>Comparar selecionados</span>
-            </Link>
+            </ButtonLink>
           </div>
         ) : null}
 
@@ -614,12 +666,16 @@ export function MarketWorkspace() {
             aria-label="Alternar ano, câmbio ou motorização da série principal"
             className="flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-3 text-xs"
           >
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#DC7387]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-rpm-ruby-text">
               Série principal:
             </span>
             {primaryYearOptions.length > 1 ? (
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Ano da série principal">
-                <span className="text-[11px] text-[#8E939E] mr-1">Ano</span>
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Ano da série principal"
+              >
+                <span className="text-[11px] text-rpm-muted mr-0.5">Ano</span>
                 {primaryYearOptions.map((opt) => {
                   const active = formatVariantYearKey(currentPrimarySibling) === opt.key;
                   return (
@@ -635,10 +691,10 @@ export function MarketWorkspace() {
                         )
                       }
                       className={cn(
-                        'rounded-[6px] border px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors duration-[140ms] cursor-pointer',
+                        'inline-flex min-h-[34px] sm:min-h-[32px] items-center rounded-[7px] border px-2.5 font-mono text-[11px] tabular-nums transition-colors duration-[140ms] cursor-pointer',
                         active
-                          ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-semibold'
-                          : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                          ? 'border-rpm-ruby-light/65 bg-rpm-ruby/30 text-rpm-ruby-soft font-semibold'
+                          : 'border-white/[0.09] bg-rpm-raised text-rpm-secondary hover:text-rpm-text',
                       )}
                     >
                       {opt.label}
@@ -648,8 +704,12 @@ export function MarketWorkspace() {
               </div>
             ) : null}
             {primaryTxOptions.length > 1 ? (
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Câmbio da série principal">
-                <span className="text-[11px] text-[#8E939E] mr-1">Câmbio</span>
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Câmbio da série principal"
+              >
+                <span className="text-[11px] text-rpm-muted mr-0.5">Câmbio</span>
                 {primaryTxOptions.map((opt) => {
                   const active = currentPrimarySibling.transmissionCategory === opt.category;
                   return (
@@ -665,10 +725,10 @@ export function MarketWorkspace() {
                         )
                       }
                       className={cn(
-                        'rounded-[6px] border px-2 py-0.5 text-[11px] transition-colors duration-[140ms] cursor-pointer',
+                        'inline-flex min-h-[34px] sm:min-h-[32px] items-center rounded-[7px] border px-2.5 text-[11px] transition-colors duration-[140ms] cursor-pointer',
                         active
-                          ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
-                          : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                          ? 'border-rpm-ruby-light/65 bg-rpm-ruby/30 text-rpm-ruby-soft font-medium'
+                          : 'border-white/[0.09] bg-rpm-raised text-rpm-secondary hover:text-rpm-text',
                       )}
                     >
                       {opt.label}
@@ -678,8 +738,12 @@ export function MarketWorkspace() {
               </div>
             ) : null}
             {primaryPowerOptions.length > 1 ? (
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Motorização da série principal">
-                <span className="text-[11px] text-[#8E939E] mr-1">Motor</span>
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Motorização da série principal"
+              >
+                <span className="text-[11px] text-rpm-muted mr-0.5">Motor</span>
                 {primaryPowerOptions.map((label) => {
                   const active = currentPrimarySibling.powertrainLabel === label;
                   return (
@@ -695,10 +759,10 @@ export function MarketWorkspace() {
                         )
                       }
                       className={cn(
-                        'rounded-[6px] border px-2 py-0.5 text-[11px] transition-colors duration-[140ms] cursor-pointer',
+                        'inline-flex min-h-[34px] sm:min-h-[32px] items-center rounded-[7px] border px-2.5 text-[11px] transition-colors duration-[140ms] cursor-pointer',
                         active
-                          ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
-                          : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                          ? 'border-rpm-ruby-light/65 bg-rpm-ruby/30 text-rpm-ruby-soft font-medium'
+                          : 'border-white/[0.09] bg-rpm-raised text-rpm-secondary hover:text-rpm-text',
                       )}
                     >
                       {label}
@@ -720,69 +784,140 @@ export function MarketWorkspace() {
         />
       ) : null}
 
-      {/* 3 Primary Vehicle KPI MetricCards */}
-      {selectedIds.length > 0 && historyQueries[0]?.isLoading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <MetricCard
-            label={
-              primarySeries?.latestObservedMonth
-                ? `Valor FIPE · ${primarySeries.latestObservedMonth}`
-                : 'Valor de referência FIPE'
-            }
-            value={primaryLatestPrice}
-            subtitle={
-              primarySeries
-                ? `${primarySeries.identityLabel} · Referência média de mercado (não é anúncio)`
-                : 'Selecione um veículo real para consultar a referência FIPE vigente'
-            }
-            showProvenance
-            status={primaryLatestPrice ? 'verified' : 'unknown'}
-            evidence={primarySeries?.evidence[0] ?? null}
-            provenanceNote="A Tabela FIPE expressa preços médios praticados no Brasil para referência estatística — nunca oferta comercial ou avaliação individual."
-          />
+      {/* Main Precision Financial Terminal & Apache ECharts Card */}
+      <Card className="space-y-5 p-4 sm:p-6">
+        {/* Protagonist FIPE Financial Strip (ONLY rendered when a vehicle is selected — eliminates empty-box bloat above the fold) */}
+        {selectedIds.length > 0 ? (
+          historyQueries[0]?.isLoading ? (
+            <div
+              role="status"
+              aria-label="Carregando cotação principal FIPE"
+              className="grid grid-cols-1 gap-4 border-b border-white/[0.08] pb-5 lg:grid-cols-12"
+            >
+              <div className="space-y-2 lg:col-span-6">
+                <Skeleton className="h-3.5 w-44" />
+                <Skeleton className="h-10 w-64" />
+                <Skeleton className="h-3.5 w-72 max-w-full" />
+              </div>
+              <div className="space-y-2 lg:col-span-3">
+                <Skeleton className="h-3.5 w-32" />
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-3.5 w-36" />
+              </div>
+              <div className="space-y-2 lg:col-span-3">
+                <Skeleton className="h-3.5 w-32" />
+                <Skeleton className="h-7 w-40" />
+                <Skeleton className="h-3.5 w-40" />
+              </div>
+            </div>
+          ) : primarySeries ? (
+            <div className="grid grid-cols-1 gap-5 border-b border-white/[0.08] pb-5 lg:grid-cols-12 lg:items-end">
+              {/* Primary Editorial FIPE Quote */}
+              <div className="space-y-2 lg:col-span-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SectionEyebrow className="text-rpm-ruby-text">{primaryFipeLabel}</SectionEyebrow>
+                  {primarySeries.fipeCode ? (
+                    <Badge variant="outline" className="font-mono text-[11px]">
+                      FIPE {primarySeries.fipeCode}
+                    </Badge>
+                  ) : null}
+                  <ProvenancePopover
+                    evidence={primarySeries.evidence[0] ?? null}
+                    status={primaryLatestPrice ? 'verified' : 'unknown'}
+                    fallbackNote="A Tabela FIPE expressa preços médios praticados no Brasil para referência estatística — nunca oferta comercial ou avaliação individual."
+                    triggerLabel={`Origem do indicador ${primaryFipeLabel}`}
+                  />
+                </div>
 
-          <MetricCard
-            label={`Variação acumulada (${PERIOD_DESCRIPTION[period]})`}
-            value={primaryVariationPct}
-            deltaLabel={primaryVariationAbs}
-            deltaDirection={primaryVariationDir}
-            subtitle={
-              primarySeries?.earliestObservedMonth && primarySeries?.latestObservedMonth
-                ? `${primarySeries.earliestObservedMonth} → ${primarySeries.latestObservedMonth} (${primarySeries.observedCount} meses observados)`
-                : 'Requer ao menos dois meses observados na mesma identidade canônica'
-            }
-            showProvenance
-            status={primaryVariationPct ? 'verified' : 'unknown'}
-            evidence={primarySeries?.evidence[0] ?? null}
-          />
+                <div className="flex flex-wrap items-baseline gap-3">
+                  <div className="font-mono text-[32px] sm:text-[38px] font-semibold tracking-[-0.035em] text-rpm-text tabular-nums leading-none">
+                    {primaryLatestPrice ?? '—'}
+                  </div>
+                  {primarySeries.latestObservedMonth ? (
+                    <span className="font-mono text-xs text-rpm-muted tabular-nums">
+                      Ref. {primarySeries.latestObservedMonth}
+                    </span>
+                  ) : null}
+                </div>
 
-          <MetricCard
-            label="Máxima / Mínima observadas"
-            value={primaryMaxPrice}
-            subtitle={
-              primaryMaxPrice && primaryMinPrice
-                ? `Máx. em ${primarySeries?.maxObservedMonth ?? '—'} · Mín. ${primaryMinPrice} em ${primarySeries?.minObservedMonth ?? '—'}${primarySeries && primarySeries.gapCount > 0 ? ` · ${primarySeries.gapCount} lacuna(s)` : ''}`
-                : 'Lacunas mensais preservadas sem interpolação artificial'
-            }
-            showProvenance
-            status={primaryMaxPrice ? 'verified' : 'unknown'}
-            evidence={primarySeries?.evidence[0] ?? null}
-          />
-        </div>
-      )}
+                <p className="text-xs text-rpm-secondary leading-relaxed">
+                  <strong className="font-medium text-rpm-label">
+                    {primarySeries.identityLabel}
+                  </strong>{' '}
+                  · Referência média nacional (não é preço de anúncio)
+                </p>
+              </div>
 
-      {/* Main Apache ECharts Card */}
-      <Card className="space-y-4">
+              {/* Period Variation Readout */}
+              <div className="space-y-1 border-t border-white/[0.07] pt-3.5 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+                <div className="text-[11px] font-medium text-rpm-secondary">
+                  Variação ({PERIOD_DESCRIPTION[period]})
+                </div>
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 font-mono text-xl font-semibold tracking-[-0.02em] tabular-nums',
+                      primaryVariationPct ? primaryDeltaTone : 'text-rpm-muted',
+                    )}
+                  >
+                    {primaryVariationPct ? (
+                      <PrimaryDeltaIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : null}
+                    <span>{primaryVariationPct ?? '—'}</span>
+                  </span>
+                  {primaryVariationAbs ? (
+                    <span className="font-mono text-xs text-rpm-label tabular-nums">
+                      {primaryVariationAbs}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-[11px] text-rpm-muted font-mono tabular-nums">
+                  {primarySeries.earliestObservedMonth && primarySeries.latestObservedMonth
+                    ? `${primarySeries.earliestObservedMonth} → ${primarySeries.latestObservedMonth} (${primarySeries.observedCount}m)`
+                    : 'Requer ao menos 2 meses observados'}
+                </p>
+              </div>
+
+              {/* Observed Min / Max Range Readout */}
+              <div className="space-y-1 border-t border-white/[0.07] pt-3.5 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+                <div className="text-[11px] font-medium text-rpm-secondary">
+                  Faixa mín. / máx. observada
+                </div>
+                {primaryMinPrice && primaryMaxPrice ? (
+                  <div className="space-y-0.5 font-mono tabular-nums">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-rpm-muted">Máx.</span>
+                      <span className="font-semibold text-rpm-text">{primaryMaxPrice}</span>
+                      <span className="text-[11px] text-rpm-muted">
+                        {primarySeries.maxObservedMonth ?? '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-rpm-muted">Mín.</span>
+                      <span className="font-medium text-rpm-label">{primaryMinPrice}</span>
+                      <span className="text-[11px] text-rpm-muted">
+                        {primarySeries.minObservedMonth ?? '—'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="font-mono text-lg text-rpm-muted">—</div>
+                )}
+                <p className="text-[11px] text-rpm-muted">
+                  {primarySeries.gapCount > 0
+                    ? `${primarySeries.gapCount} lacuna(s) preservada(s) sem interpolação`
+                    : 'Sem lacunas mensais no recorte'}
+                </p>
+              </div>
+            </div>
+          ) : null
+        ) : null}
+
+        {/* Chart Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <SectionEyebrow>Série temporal · FIPE (BRL)</SectionEyebrow>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-[#F2F1F0]">
+            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
               Histórico FIPE ({PERIOD_DESCRIPTION[period]})
             </h2>
           </div>
@@ -802,7 +937,7 @@ export function MarketWorkspace() {
 
         {anyHistoryLoading && loadedSeries.length === 0 ? (
           <div className="space-y-3" role="status" aria-label="Carregando histórico FIPE">
-            <Skeleton className="h-[320px] sm:h-[360px] w-full rounded-[14px]" />
+            <Skeleton className="h-[320px] sm:h-[368px] w-full rounded-[14px]" />
           </div>
         ) : firstHistoryError ? (
           <ErrorState
@@ -820,14 +955,12 @@ export function MarketWorkspace() {
             eyebrow="Ambiente local sem banco conectado"
             title="Banco PostgreSQL Neon ainda não conectado ao ambiente local"
             description="Configure DATABASE_URL em .env.local e execute pnpm run db:migrate && pnpm run etl:run para visualizar séries históricas FIPE reais. Nenhuma curva ilustrativa ou cotação inventada é exibida."
-            icon={<Database className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            icon={<Database className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
             action={
-              <Link href="/simuladores">
-                <Button variant="secondary" size="sm">
-                  <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                  Simular depreciação e custos
-                </Button>
-              </Link>
+              <ButtonLink href="/simuladores" variant="secondary" size="sm">
+                <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                Simular depreciação e custos
+              </ButtonLink>
             }
           />
         ) : effectiveDatabaseState === 'empty' ? (
@@ -835,7 +968,7 @@ export function MarketWorkspace() {
             eyebrow="Histórico FIPE vazio"
             title="Catálogo e séries FIPE aguardando primeira carga ETL"
             description="Execute pnpm run etl:run para importar a janela histórica FIPE no PostgreSQL. Nenhuma curva fictícia é renderizada."
-            icon={<LineChart className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           />
         ) : selectedIds.length === 0 && catalogPickerQuery.isError ? (
           <ErrorState
@@ -848,37 +981,18 @@ export function MarketWorkspace() {
           />
         ) : selectedIds.length === 0 ? (
           <EmptyState
-            eyebrow="Comparativo histórico FIPE"
+            compact
+            eyebrow="Terminal histórico FIPE"
             title="Selecione até 4 veículos reais para traçar a evolução FIPE"
-            description="Use o seletor acima ou clique em um dos veículos abaixo para comparar séries históricas em reais (BRL) com lacunas explícitas."
-            icon={<LineChart className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
-            action={
-              pickerItems.length > 0 ? (
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {pickerItems.slice(0, 4).map((item) => {
-                    const label = formatVehicleSummaryLabel(item);
-                    return (
-                      <Button
-                        key={item.id}
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => addVehicle(item.id, label)}
-                      >
-                        <Plus className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
-                        <span className="max-w-[220px] truncate">{label}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
-              ) : undefined
-            }
+            description="Pesquise acima por modelo, versão ou código FIPE — ou clique em uma sugestão rápida ou item do ranking abaixo para abrir a série mensal sem interpolação."
+            icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           />
         ) : !hasChartablePoints ? (
           <EmptyState
             eyebrow="Sem pontos observados"
             title="Nenhuma cotação FIPE observada no período selecionado"
             description="O veículo selecionado não possui registros mensais FIPE dentro da janela escolhida. Tente ampliar o período para 'Máximo disponível' ou selecione outra versão."
-            icon={<LineChart className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
             action={
               period !== 'max' ? (
                 <Button variant="secondary" size="sm" onClick={() => setPeriod('max')}>
@@ -892,28 +1006,26 @@ export function MarketWorkspace() {
             <MarketEchartsLazy seriesList={loadedSeries} />
 
             {/* Mandatory FIPE & Non-Prediction Methodological Disclaimer */}
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-white/[0.07] bg-[#0D0F13] px-3.5 py-3 text-[11px] text-[#A5A9B1] leading-relaxed">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DC7387]" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 rounded-[12px] border border-white/[0.07] bg-rpm-inset px-3.5 py-3 text-[11px] text-rpm-secondary leading-relaxed">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rpm-ruby-text" aria-hidden="true" />
               <div className="space-y-1">
                 <p>
                   {primarySeries?.disclaimer ||
                     'A Tabela FIPE expressa referência média mensal de mercado no Brasil — não é preço de anúncio nem avaliação individual. Comportamento histórico observado não constitui previsão garantida de valorização ou desvalorização futura.'}
                 </p>
-                {sourceWindowNote ? (
-                  <p className="text-[#8E939E]">{sourceWindowNote}</p>
-                ) : null}
+                {sourceWindowNote ? <p className="text-rpm-muted">{sourceWindowNote}</p> : null}
               </div>
             </div>
           </>
         )}
       </Card>
 
-      {/* Ranking de Variações Section (With Mandatory Universe Coverage) */}
-      <Card className="space-y-4">
+      {/* Open-Architecture Ranking de Variações Section (hairline rows, zero nested card-in-card) */}
+      <Card variant="open" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <SectionEyebrow>Inteligência de mercado · Universo auditado</SectionEyebrow>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-[#F2F1F0]">
+            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
               Ranking de variações FIPE
             </h2>
           </div>
@@ -923,7 +1035,7 @@ export function MarketWorkspace() {
             <div
               role="group"
               aria-label="Métrica do ranking FIPE"
-              className="inline-flex flex-wrap items-center gap-1 rounded-[10px] border border-white/[0.08] bg-[#090A0C] p-1"
+              className="inline-flex flex-wrap items-center gap-1 rounded-[11px] border border-white/[0.08] bg-rpm-inset p-1"
             >
               {RANKING_METRIC_OPTIONS.map((option) => {
                 const active = rankingMetric === option.value;
@@ -934,10 +1046,10 @@ export function MarketWorkspace() {
                     aria-pressed={active}
                     onClick={() => setRankingMetric(option.value)}
                     className={cn(
-                      'rounded-[7px] px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                      'inline-flex min-h-[34px] sm:min-h-[32px] items-center rounded-[8px] px-3 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
                       active
-                        ? 'bg-[#23262D] text-[#F2F1F0]'
-                        : 'text-[#A5A9B1] hover:text-[#F2F1F0]',
+                        ? 'bg-rpm-elevated text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                        : 'text-rpm-secondary hover:text-rpm-text',
                     )}
                   >
                     {option.label}
@@ -950,7 +1062,7 @@ export function MarketWorkspace() {
             <div
               role="group"
               aria-label="Período do ranking FIPE"
-              className="inline-flex items-center gap-1 rounded-[10px] border border-white/[0.08] bg-[#090A0C] p-1"
+              className="inline-flex items-center gap-1 rounded-[11px] border border-white/[0.08] bg-rpm-inset p-1"
             >
               {RANKING_PERIOD_OPTIONS.map((option) => {
                 const active = rankingPeriod === option.value;
@@ -961,10 +1073,10 @@ export function MarketWorkspace() {
                     aria-pressed={active}
                     onClick={() => setRankingPeriod(option.value)}
                     className={cn(
-                      'rounded-[7px] px-2.5 py-1 font-mono text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                      'inline-flex min-h-[34px] sm:min-h-[32px] items-center rounded-[8px] px-3 font-mono text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
                       active
-                        ? 'bg-[#8C1025]/35 text-[#F5D3DA]'
-                        : 'text-[#A5A9B1] hover:text-[#F2F1F0]',
+                        ? 'bg-rpm-ruby/35 text-rpm-ruby-soft'
+                        : 'text-rpm-secondary hover:text-rpm-text',
                     )}
                   >
                     {option.label}
@@ -977,20 +1089,20 @@ export function MarketWorkspace() {
 
         {/* Mandatory Universe Coverage Strip */}
         {rankingsData?.universe ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[11px] border border-white/[0.08] bg-[#0E1014] px-3.5 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="ruby" className="font-mono">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-white/[0.08] py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Badge variant="ruby" className="font-mono text-[11px]">
                 Avaliados: {formatIntegerPtBr(rankingsData.universe.evaluatedCount)} de{' '}
                 {formatIntegerPtBr(rankingsData.universe.totalActiveCatalogCount)} veículos ativos —{' '}
                 {rankingsData.universe.coveragePercent}% de cobertura
               </Badge>
               {rankingsData.universe.baselineMonth && rankingsData.universe.referenceMonth ? (
-                <span className="font-mono text-[11px] text-[#A5A9B1]">
+                <span className="font-mono text-[11px] text-rpm-secondary tabular-nums">
                   Janela: {rankingsData.universe.baselineMonth} →{' '}
                   {rankingsData.universe.referenceMonth}
                 </span>
               ) : rankingsData.universe.referenceMonth ? (
-                <span className="font-mono text-[11px] text-[#A5A9B1]">
+                <span className="font-mono text-[11px] text-rpm-secondary tabular-nums">
                   Ref. {rankingsData.universe.referenceMonth}
                 </span>
               ) : null}
@@ -1001,7 +1113,7 @@ export function MarketWorkspace() {
         {rankingsQuery.isLoading ? (
           <div className="space-y-2" role="status" aria-label="Carregando ranking FIPE">
             {Array.from({ length: 5 }).map((_, idx) => (
-              <Skeleton key={idx} className="h-11 w-full rounded-[10px]" />
+              <Skeleton key={idx} className="h-12 w-full rounded-[10px]" />
             ))}
           </div>
         ) : rankingsQuery.isError ? (
@@ -1019,9 +1131,11 @@ export function MarketWorkspace() {
             eyebrow="Sem banco conectado"
             title="Ranking indisponível sem conexão PostgreSQL"
             description="Configure DATABASE_URL e execute as migrations e o ETL para computar rankings sobre o universo real do catálogo."
-            icon={<TrendingUp className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            icon={<TrendingUp className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           />
-        ) : rankingsData?.databaseState === 'empty' || !rankingsData || rankingsData.items.length === 0 ? (
+        ) : rankingsData?.databaseState === 'empty' ||
+          !rankingsData ||
+          rankingsData.items.length === 0 ? (
           <EmptyState
             compact
             eyebrow="Sem base suficiente"
@@ -1030,37 +1144,37 @@ export function MarketWorkspace() {
               rankingsData?.universe.methodologyNote ??
               'O ranking só é calculado sobre veículos com observações válidas na janela selecionada.'
             }
-            icon={<TrendingUp className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+            icon={<TrendingUp className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           />
         ) : (
           <div
             role="region"
             aria-label="Tabela de ranking de variações FIPE"
             tabIndex={0}
-            className="rpm-surface-solid overflow-x-auto rounded-[14px] bg-[#111316]"
+            className="overflow-x-auto"
           >
             <table className="w-full min-w-[640px] border-collapse text-left text-xs">
               <caption className="sr-only">
                 Ranking de veículos por variação ou valor de referência FIPE no período selecionado.
               </caption>
-              <thead className="bg-[#15181D] border-b border-white/[0.1]">
-                <tr>
-                  <th scope="col" className="w-12 px-3 py-3 text-center font-medium text-[#A5A9B1]">
+              <thead>
+                <tr className="border-b border-white/[0.1] text-[11px] uppercase tracking-[0.08em] text-rpm-muted">
+                  <th scope="col" className="w-12 px-2 py-2.5 text-center font-medium">
                     #
                   </th>
-                  <th scope="col" className="px-4 py-3 font-medium text-[#A5A9B1]">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
                     Veículo
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
                     FIPE atual
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
                     Base anterior
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
                     Variação
                   </th>
-                  <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                  <th scope="col" className="px-2 py-2.5 text-right font-medium">
                     Ação
                   </th>
                 </tr>
@@ -1072,74 +1186,73 @@ export function MarketWorkspace() {
                     dir === 'up' ? ArrowUpRight : dir === 'down' ? ArrowDownRight : Minus;
                   const dirColor =
                     dir === 'up'
-                      ? 'text-[#4ADE80]'
+                      ? 'text-rpm-verified'
                       : dir === 'down'
-                        ? 'text-[#F27482]'
-                        : 'text-[#A5A9B1]';
+                        ? 'text-rpm-error'
+                        : 'text-rpm-secondary';
                   const isInChart = selectedIds.includes(item.vehicleId);
 
                   return (
                     <tr
                       key={`${item.vehicleId}-${item.rank}`}
-                      className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02]"
+                      className="rpm-hairline border-b border-white/[0.07] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.025]"
                     >
-                      <td className="px-3 py-3 text-center font-mono font-semibold text-[#A5A9B1]">
-                        {item.rank}
+                      <td className="px-2 py-3.5 text-center font-mono text-xs font-semibold text-rpm-muted tabular-nums">
+                        {String(item.rank).padStart(2, '0')}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3.5">
                         <Link
                           href={`/explorar/${encodeURIComponent(item.vehicleId)}`}
-                          className="font-medium text-[#F2F1F0] hover:text-[#DC7387] transition-colors duration-[150ms]"
+                          className="text-[13px] font-medium text-rpm-text transition-colors duration-[150ms] hover:text-rpm-ruby-text"
                         >
                           {item.identityLabel}
                         </Link>
-                        <div className="mt-0.5 text-[11px] text-[#969AA3] font-mono">
+                        <div className="mt-0.5 text-[11px] text-rpm-muted font-mono tabular-nums">
                           {item.fipeCode ? `FIPE ${item.fipeCode} · ` : ''}
                           {item.fuelType}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-[#F2F1F0] tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-right font-mono text-[13px] font-semibold text-rpm-text tabular-nums whitespace-nowrap">
                         <div>{formatBrlDisplay(item.currentPriceBrl)}</div>
-                        <div className="text-[10px] font-normal text-[#969AA3]">
+                        <div className="text-[11px] font-normal text-rpm-muted">
                           {item.referenceMonth}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-[#C8CCD4] tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-right font-mono text-xs text-rpm-label tabular-nums whitespace-nowrap">
                         {item.baselinePriceBrl ? (
                           <>
                             <div>{formatBrlDisplay(item.baselinePriceBrl)}</div>
-                            <div className="text-[10px] text-[#969AA3]">
+                            <div className="text-[11px] text-rpm-muted">
                               {item.baselineMonth ?? '—'}
                             </div>
                           </>
                         ) : (
-                          <span className="text-[#7F848F]">—</span>
+                          <span className="text-rpm-muted">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-right font-mono tabular-nums whitespace-nowrap">
                         {item.percentChange ? (
                           <div className={cn('inline-flex flex-col items-end', dirColor)}>
-                            <span className="inline-flex items-center gap-0.5 font-semibold">
+                            <span className="inline-flex items-center gap-0.5 text-[13px] font-semibold">
                               <DirIcon className="h-3.5 w-3.5" aria-hidden="true" />
                               {formatSignedPercent(item.percentChange)}
                             </span>
                             {item.absoluteChangeBrl ? (
-                              <span className="text-[10px] text-[#A5A9B1]">
+                              <span className="text-[11px] text-rpm-secondary">
                                 {formatSignedBrl(item.absoluteChangeBrl)}
                               </span>
                             ) : null}
                           </div>
                         ) : (
-                          <span className="text-[#7F848F]">—</span>
+                          <span className="text-rpm-muted">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <td className="px-2 py-3.5 text-right whitespace-nowrap">
                         <Button
                           variant={isInChart ? 'ghost' : 'secondary'}
                           size="sm"
                           disabled={isInChart || limitReached}
                           onClick={() => addVehicle(item.vehicleId, item.identityLabel)}
-                          className="h-8 text-[11px]"
                         >
                           {isInChart ? 'No gráfico' : 'Ver curva'}
                         </Button>
@@ -1154,8 +1267,8 @@ export function MarketWorkspace() {
 
         {/* Mandatory Methodology Note Footer */}
         {rankingsData?.universe.methodologyNote ? (
-          <p className="text-[11px] text-[#969AA3] leading-relaxed">
-            <strong className="text-[#C8CCD4]">Nota metodológica:</strong>{' '}
+          <p className="text-[11px] text-rpm-muted leading-relaxed pt-1">
+            <strong className="text-rpm-label">Nota metodológica:</strong>{' '}
             {rankingsData.universe.methodologyNote}
           </p>
         ) : null}

@@ -35,12 +35,11 @@ import type { EquipmentStatus, Evidence, SourceTier } from '@/shared/provenance'
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, StaleState, StatusPill } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/components/ui/cn';
-import { MetricCard } from './metric-card';
 import { ProvenancePopover } from './provenance-popover';
 import { SpecTable, type SpecRow } from './spec-table';
 import {
@@ -148,29 +147,51 @@ function findPbevEvidence(
   );
 }
 
+function findVerifiedSpecByKeywords(
+  specs: readonly VehicleSpecItem[],
+  keywords: readonly string[],
+): VehicleSpecItem | null {
+  for (const spec of specs) {
+    if (spec.status !== 'verified' || !spec.value) continue;
+    const keyLower = spec.key.toLowerCase();
+    const labelLower = spec.label.toLowerCase();
+    if (keywords.some((kw) => keyLower.includes(kw) || labelLower.includes(kw))) {
+      return spec;
+    }
+  }
+  return null;
+}
+
 function DetailLoadingSkeleton() {
   return (
     <div role="status" aria-label="Carregando ficha técnica do veículo" className="space-y-6">
       <Skeleton className="h-4 w-56" />
-      <div className="rounded-[16px] border border-white/[0.08] bg-[#111316] p-5 grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Skeleton className="aspect-[16/10] w-full rounded-[12px] lg:col-span-5" />
-        <div className="space-y-3 lg:col-span-7">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-8 w-72" />
-          <Skeleton className="h-4 w-64" />
-          <div className="flex gap-2 pt-3">
-            <Skeleton className="h-10 w-40 rounded-[10px]" />
-            <Skeleton className="h-10 w-44 rounded-[10px]" />
+      <div className="rpm-studio-hero rounded-[18px] border border-white/[0.1] p-5 sm:p-6 space-y-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <Skeleton className="aspect-[16/10] w-full rounded-[14px] lg:col-span-5" />
+          <div className="space-y-3.5 lg:col-span-7">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-9 w-72" />
+            <Skeleton className="h-4 w-64" />
+            <Skeleton className="h-12 w-52" />
+            <div className="flex flex-wrap gap-2 pt-2">
+              <Skeleton className="h-10 w-40 rounded-[10px]" />
+              <Skeleton className="h-10 w-44 rounded-[10px]" />
+              <Skeleton className="h-10 w-32 rounded-[10px]" />
+            </div>
           </div>
         </div>
+        <div className="grid grid-cols-2 gap-4 border-t rpm-hairline pt-5 lg:grid-cols-4">
+          <Skeleton className="h-14 w-full rounded-[10px]" />
+          <Skeleton className="h-14 w-full rounded-[10px]" />
+          <Skeleton className="h-14 w-full rounded-[10px]" />
+          <Skeleton className="h-14 w-full rounded-[10px]" />
+        </div>
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <SkeletonCard />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <SkeletonCard />
         <SkeletonCard />
       </div>
-      <Skeleton className="h-11 w-full rounded-[12px]" />
-      <Skeleton className="h-64 w-full rounded-[14px]" />
       <span className="sr-only">Carregando dados oficiais e ficha técnica do veículo...</span>
     </div>
   );
@@ -330,7 +351,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
     if (detailQuery.error.status === 404 || detailQuery.error.code === 'NOT_FOUND') {
       return (
         <div className="space-y-4">
-          <Link href="/explorar" className="inline-flex items-center gap-1.5 text-xs text-[#A5A9B1] hover:text-[#F2F1F0]">
+          <Link
+            href="/explorar"
+            className="inline-flex min-h-[36px] items-center gap-1.5 text-xs text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text"
+          >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Voltar para Explorar</span>
           </Link>
@@ -339,12 +363,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             title="Versão indisponível no catálogo"
             description="Não localizamos um veículo com o identificador informado no catálogo ativo. Verifique o endereço ou retorne à pesquisa de versões."
             action={
-              <Link href="/explorar">
-                <Button variant="primary" size="sm">
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Voltar ao Explorar
-                </Button>
-              </Link>
+              <ButtonLink href="/explorar" variant="primary" size="sm">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Voltar ao Explorar</span>
+              </ButtonLink>
             }
           />
         </div>
@@ -353,7 +375,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
 
     return (
       <div className="space-y-4">
-        <Link href="/explorar" className="inline-flex items-center gap-1.5 text-xs text-[#A5A9B1] hover:text-[#F2F1F0]">
+        <Link
+          href="/explorar"
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-xs text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text"
+        >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Voltar para Explorar</span>
         </Link>
@@ -383,6 +408,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
     : null;
   const fipeEvidence = findFipeEvidence(provenanceSummary);
   const pbevEvidence = findPbevEvidence(consumption, provenanceSummary);
+
+  const fipeMetricLabel = vehicle.latestFipeReferenceMonth
+    ? `FIPE vigente · ${vehicle.latestFipeReferenceMonth}`
+    : 'FIPE vigente';
 
   const yearLabel = vehicle.isZeroKm
     ? vehicle.modelYear
@@ -435,9 +464,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
     (vehicle.pbevFuelLabel ?? '').toLowerCase().includes('elétric') ||
     (vehicle.pbevFuelLabel ?? '').toLowerCase().includes('eletric');
 
-  // Highlight PBEV summary (preserving exact unit: km/l, km/le, kWh/100km, or MJ/km)
   const pbevHighlightValue =
-    electricUrbanRecord && electricHighwayRecord && electricUrbanRecord.unit === electricHighwayRecord.unit
+    electricUrbanRecord &&
+    electricHighwayRecord &&
+    electricUrbanRecord.unit === electricHighwayRecord.unit
       ? `${formatNumberDisplay(electricUrbanRecord.value)} / ${formatNumberDisplay(electricHighwayRecord.value)}`
       : vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL
         ? `${formatNumberDisplay(vehicle.pbevUrbanKmL)} / ${formatNumberDisplay(vehicle.pbevHighwayKmL)}`
@@ -450,7 +480,9 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               : null;
 
   const pbevHighlightUnit =
-    electricUrbanRecord && electricHighwayRecord && electricUrbanRecord.unit === electricHighwayRecord.unit
+    electricUrbanRecord &&
+    electricHighwayRecord &&
+    electricUrbanRecord.unit === electricHighwayRecord.unit
       ? electricUrbanRecord.unit
       : vehicle.pbevUrbanKmL || vehicle.pbevHighwayKmL
         ? isElectricPrimary
@@ -465,17 +497,36 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
 
   const pbevHighlightSubtitleBase =
     vehicle.pbevUrbanKmL && vehicle.pbevHighwayKmL
-      ? `Urbano / Rodoviário${vehicle.pbevFuelLabel ? ` (${vehicle.pbevFuelLabel})` : ''} · Inmetro PBEV`
+      ? `Urbano / Rodoviário${vehicle.pbevFuelLabel ? ` (${vehicle.pbevFuelLabel})` : ''} · PBEV`
       : consumption[0]
         ? `${CYCLE_LABELS[consumption[0].cycle]} · ${consumption[0].fuel} · PBEV ${consumption[0].referenceYear}`
         : energyMjKm
-          ? 'Consumo energético oficial · Inmetro PBEV'
-          : 'Nenhum registro PBEV vinculado a esta versão';
+          ? 'Consumo energético · Inmetro PBEV'
+          : 'Sem medição PBEV vinculada';
 
   const pbevHighlightSubtitle =
     pbevExtraNotes.length > 0
       ? `${pbevHighlightSubtitleBase} · ${pbevExtraNotes.join(' · ')}`
       : pbevHighlightSubtitleBase;
+
+  // 4 Headline Automotive Specs (honest "Desconhecido" whenever unverified — never fabricated or 0)
+  const powerSpec = findVerifiedSpecByKeywords(specs, ['power', 'potencia', 'potência']);
+  const torqueSpec = findVerifiedSpecByKeywords(specs, ['torque']);
+  const accelSpec = findVerifiedSpecByKeywords(specs, ['accel_0_100', '0_100', '0–100', '0-100']);
+
+  const powerHeadlineText = powerSpec?.value
+    ? `${formatNumberDisplay(powerSpec.value)}${powerSpec.unit ? ` ${powerSpec.unit}` : ''}`
+    : null;
+  const torqueHeadlineText = torqueSpec?.value
+    ? `${formatNumberDisplay(torqueSpec.value)}${torqueSpec.unit ? ` ${torqueSpec.unit}` : ''}`
+    : null;
+  const perfOrTxLabel = accelSpec?.value ? '0–100 km/h' : 'Transmissão';
+  const perfOrTxValue = accelSpec?.value
+    ? `${formatNumberDisplay(accelSpec.value)}${accelSpec.unit ? ` ${accelSpec.unit}` : ''}`
+    : vehicle.transmissionSummary || null;
+  const perfOrTxSub = accelSpec?.value
+    ? vehicle.transmissionSummary ?? accelSpec.methodology ?? 'Desempenho oficial'
+    : vehicle.engineSummary ?? 'Conjunto motriz';
 
   const specColumns = [
     {
@@ -486,24 +537,24 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
   ] as const;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {/* Contextual Breadcrumb */}
       <nav
         aria-label="Caminho de navegação"
-        className="flex flex-wrap items-center gap-1.5 text-xs text-[#A5A9B1]"
+        className="flex flex-wrap items-center gap-1.5 text-xs text-rpm-secondary"
       >
-        <Link href="/explorar" className="hover:text-[#F2F1F0] transition-colors duration-[150ms]">
+        <Link href="/explorar" className="transition-colors duration-[150ms] hover:text-rpm-text">
           Explorar
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-[#6E737D]" aria-hidden="true" />
+        <ChevronRight className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
         <Link
           href={`/explorar?manufacturer=${encodeURIComponent(vehicle.manufacturerSlug)}`}
-          className="hover:text-[#F2F1F0] transition-colors duration-[150ms]"
+          className="transition-colors duration-[150ms] hover:text-rpm-text"
         >
           {vehicle.manufacturer}
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-[#6E737D]" aria-hidden="true" />
-        <span aria-current="page" className="text-[#F2F1F0] font-medium">
+        <ChevronRight className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
+        <span aria-current="page" className="font-medium text-rpm-text">
           {vehicle.model}
         </span>
       </nav>
@@ -519,99 +570,210 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
         />
       ) : null}
 
-      {/* Editorial Hero Card */}
-      <Card className="p-4 sm:p-6">
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-center">
-          {/* Authorized Photo or Honest Unavailable Surface */}
-          <div className="lg:col-span-5 space-y-2">
-            <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.09] bg-[radial-gradient(ellipse_at_28%_18%,rgba(140,16,37,0.18),transparent_62%),linear-gradient(145deg,#141820,#0B0D11)]">
+      {/* Automotive Specifications Studio Hero (.rpm-studio-hero) */}
+      <section
+        aria-label="Resumo técnico e cotação FIPE"
+        className="rpm-studio-hero overflow-hidden rounded-[18px] border border-white/[0.1] p-5 sm:p-7 space-y-6"
+      >
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+          {/* Studio Photography Frame (16:10) or Honest Editorial Fallback */}
+          <div className="space-y-2 lg:col-span-5">
+            <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.1] bg-rpm-inset shadow-[0_18px_40px_rgba(0,0,0,0.42)]">
               {showPhoto && vehicle.photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={vehicle.photoUrl}
-                  alt={`${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionName} (${yearLabel})`}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={() => setFailedPhotoUrl(vehicle.photoUrl)}
-                  className="h-full w-full object-cover"
-                />
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={vehicle.photoUrl}
+                    alt={`${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionName} (${yearLabel})`}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedPhotoUrl(vehicle.photoUrl)}
+                    className="h-full w-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-rpm-bg/75 via-rpm-bg/20 to-transparent"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.1]"
+                  />
+                </>
               ) : (
-                <div className="flex flex-col items-center justify-center gap-2.5 px-6 text-center">
+                <div className="rpm-studio-stage flex h-full w-full flex-col items-center justify-center gap-2.5 px-6 text-center">
+                  <svg
+                    viewBox="0 0 180 48"
+                    fill="none"
+                    aria-hidden="true"
+                    className="h-9 w-36 text-rpm-ruby-soft/45"
+                  >
+                    <path
+                      d="M14 34H34C36.5 27.5 44 21 56 17.5L78 11.5C90 8.5 108 8.5 122 12L144 19.5C154 22.5 162 27.5 166 34H152"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="48" cy="35" r="7.5" stroke="currentColor" strokeWidth="1.4" />
+                    <circle cx="134" cy="35" r="7.5" stroke="currentColor" strokeWidth="1.4" />
+                    <path
+                      d="M58 35H124"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                      opacity="0.55"
+                    />
+                  </svg>
                   <span
                     aria-hidden="true"
-                    className="font-[family-name:var(--font-display)] text-sm font-semibold uppercase tracking-[0.22em] text-[#DC7387]/80"
+                    className="font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.22em] text-rpm-ruby-text"
                   >
                     {vehicle.manufacturer}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#090A0C]/70 px-3 py-1 text-[11px] font-medium text-[#C2C6CE]">
-                    <CameraOff className="h-3.5 w-3.5 text-[#7F848F]" aria-hidden="true" />
-                    Foto licenciada indisponível
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-rpm-bg/75 px-3 py-1 text-[11px] font-medium text-rpm-label">
+                    <CameraOff className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
+                    <span>Foto licenciada indisponível</span>
                   </span>
-                  <p className="text-[11px] text-[#8E939E] max-w-xs leading-relaxed">
-                    Nenhuma ilustração genérica é exibida no lugar da fotografia real homologada desta versão.
+                  <p className="max-w-xs text-[11px] leading-relaxed text-rpm-muted">
+                    Nenhuma ilustração genérica é exibida no lugar da fotografia real homologada
+                    desta versão.
                   </p>
                 </div>
               )}
             </div>
             {showPhoto && vehicle.photoAttribution ? (
-              <p className="text-[11px] text-[#969AA3]">Foto: {vehicle.photoAttribution}</p>
+              <p className="text-[11px] text-rpm-muted">Foto: {vehicle.photoAttribution}</p>
             ) : null}
           </div>
 
-          {/* Canonical Identity & Direct Actions */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="neutral">{vehicle.manufacturer}</Badge>
-              {vehicle.bodyType ? <Badge variant="outline">{vehicle.bodyType}</Badge> : null}
-              <Badge variant={vehicle.isZeroKm ? 'ruby' : 'outline'} className="font-mono">
-                {yearLabel}
-              </Badge>
-              <Badge variant="outline">{vehicle.fuelType}</Badge>
-              <Badge variant={coverageMeta.variant}>
-                <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{coverageMeta.label}</span>
-              </Badge>
+          {/* Canonical Identity, FIPE Protagonist Quote, Variant Config & Primary Actions */}
+          <div className="space-y-5 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="neutral">{vehicle.manufacturer}</Badge>
+                {vehicle.bodyType ? <Badge variant="outline">{vehicle.bodyType}</Badge> : null}
+                <Badge variant={vehicle.isZeroKm ? 'ruby' : 'outline'} className="font-mono">
+                  {yearLabel}
+                </Badge>
+                <Badge variant="outline">{vehicle.fuelType}</Badge>
+                <Badge variant={coverageMeta.variant}>
+                  <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{coverageMeta.label}</span>
+                </Badge>
+              </div>
+
+              <Button
+                type="button"
+                variant={isFavorited ? 'secondary' : 'outline'}
+                size="sm"
+                disabled={isTogglingFavorite}
+                aria-pressed={isFavorited}
+                aria-label={isFavorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+                onClick={() => void toggleFavorite(vehicle.id)}
+                className={cn(
+                  isFavorited &&
+                    'border-rpm-ruby-text/60 bg-rpm-ruby/25 text-rpm-ruby-soft hover:bg-rpm-ruby/35',
+                )}
+              >
+                <Heart
+                  className={cn(
+                    'h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
+                    isFavorited
+                      ? 'fill-rpm-ruby-text text-rpm-ruby-text scale-[1.08]'
+                      : 'text-rpm-secondary',
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{isFavorited ? 'Favoritado' : 'Favoritar'}</span>
+              </Button>
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-[32px] font-semibold tracking-[-0.03em] text-[#F2F1F0] leading-[1.14]">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-[34px] font-semibold tracking-[-0.03em] text-rpm-text leading-[1.1]">
                   {vehicle.manufacturer} {vehicle.subModel ?? vehicle.model}
                 </h1>
                 {vehicle.generationLabel ? (
-                  <Badge variant="outline" className="text-[11px]">
-                    {vehicle.generationLabel}
-                  </Badge>
+                  <Badge variant="outline">{vehicle.generationLabel}</Badge>
                 ) : null}
               </div>
-              <p className="text-sm sm:text-[15px] text-[#C8CCD4] leading-snug">
+              <p className="text-sm sm:text-[15px] leading-snug text-rpm-label">
                 {vehicle.versionName}
               </p>
             </div>
 
-            {/* Dynamic Variant Configuration Bar (Year / Transmission / Powertrain) */}
+            {/* Protagonist FIPE Quotation Strip */}
+            <div className="flex flex-col gap-3 border-t rpm-hairline pt-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-xs text-rpm-secondary">
+                  <span>{fipeMetricLabel}</span>
+                  <ProvenancePopover
+                    evidence={fipeEvidence}
+                    status={vehicle.fipeStatus}
+                    fallbackNote="A Tabela FIPE expressa preços médios praticados no mercado brasileiro para fins estatísticos — nunca oferta comercial ou avaliação individual."
+                    triggerLabel={`Origem do indicador ${fipeMetricLabel}`}
+                  />
+                </div>
+                <div className="font-mono text-3xl sm:text-[34px] font-semibold tracking-[-0.03em] text-rpm-text tabular-nums leading-none">
+                  {formattedFipe ?? '—'}
+                </div>
+                <p className="text-[11px] text-rpm-muted">
+                  Referência média de mercado — não é preço de anúncio
+                </p>
+              </div>
+
+              {(vehicle.fipeCode || vehicle.generationCode) ? (
+                <div className="flex flex-wrap items-center gap-3 text-xs text-rpm-secondary">
+                  {vehicle.fipeCode ? (
+                    <div>
+                      <span className="text-[11px] uppercase tracking-[0.09em] text-rpm-muted">
+                        FIPE
+                      </span>{' '}
+                      <span className="font-mono font-medium text-rpm-text tabular-nums">
+                        {vehicle.fipeCode}
+                      </span>
+                    </div>
+                  ) : null}
+                  {vehicle.generationCode ? (
+                    <div>
+                      <span className="text-[11px] uppercase tracking-[0.09em] text-rpm-muted">
+                        Geração
+                      </span>{' '}
+                      <span className="font-mono font-medium text-rpm-text">
+                        {vehicle.generationCode}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {/* Ergonomic Dynamic Variant Selectors (Year / Transmission / Powertrain) */}
             {hasVariantSelectors && currentSiblingVariant ? (
               <div
                 aria-label="Configurar combinação de ano, câmbio e motorização"
-                className="rounded-[12px] border border-white/[0.09] bg-[#0D0F13] p-3.5 space-y-2.5"
+                className="space-y-3 border-t rpm-hairline pt-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#DC7387]">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-ruby-text">
                     Configurar versão
                   </span>
                   {detailQuery.isFetching ? (
-                    <span className="text-[10.5px] text-[#969AA3]">Atualizando FIPE e ficha...</span>
+                    <span className="text-[11px] text-rpm-muted">Atualizando FIPE e ficha...</span>
                   ) : (
-                    <span className="font-mono text-[10px] text-[#969AA3]">
+                    <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
                       {siblingVariants.length} combinações reais
                     </span>
                   )}
                 </div>
 
                 {yearOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="w-20 text-[11px] text-[#A5A9B1]">Ano-modelo</span>
-                    <div role="group" aria-label="Selecionar ano-modelo" className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="w-24 text-xs text-rpm-secondary">Ano-modelo</span>
+                    <div
+                      role="group"
+                      aria-label="Selecionar ano-modelo"
+                      className="flex flex-wrap gap-1.5"
+                    >
                       {yearOptions.map((opt) => {
                         const isActive = formatVariantYearKey(currentSiblingVariant) === opt.key;
                         return (
@@ -628,10 +790,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                               handleSelectVariant(next.id);
                             }}
                             className={cn(
-                              'rounded-[7px] border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors duration-[140ms] cursor-pointer',
+                              'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 font-mono text-xs tabular-nums transition-colors duration-[140ms] cursor-pointer',
                               isActive
-                                ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-semibold'
-                                : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.2] hover:text-[#F2F1F0]',
+                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-semibold'
+                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
                             )}
                           >
                             {opt.label}
@@ -643,9 +805,13 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 ) : null}
 
                 {transmissionOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="w-20 text-[11px] text-[#A5A9B1]">Câmbio</span>
-                    <div role="group" aria-label="Selecionar câmbio" className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="w-24 text-xs text-rpm-secondary">Câmbio</span>
+                    <div
+                      role="group"
+                      aria-label="Selecionar câmbio"
+                      className="flex flex-wrap gap-1.5"
+                    >
                       {transmissionOptions.map((opt) => {
                         const isActive = currentSiblingVariant.transmissionCategory === opt.category;
                         return (
@@ -662,10 +828,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                               handleSelectVariant(next.id);
                             }}
                             className={cn(
-                              'rounded-[7px] border px-2.5 py-1 text-xs transition-colors duration-[140ms] cursor-pointer',
+                              'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 text-xs transition-colors duration-[140ms] cursor-pointer',
                               isActive
-                                ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
-                                : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.2] hover:text-[#F2F1F0]',
+                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-medium'
+                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
                             )}
                           >
                             {opt.label}
@@ -677,9 +843,13 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 ) : null}
 
                 {powertrainOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="w-20 text-[11px] text-[#A5A9B1]">Motorização</span>
-                    <div role="group" aria-label="Selecionar motorização" className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="w-24 text-xs text-rpm-secondary">Motorização</span>
+                    <div
+                      role="group"
+                      aria-label="Selecionar motorização"
+                      className="flex flex-wrap gap-1.5"
+                    >
                       {powertrainOptions.map((label) => {
                         const isActive = currentSiblingVariant.powertrainLabel === label;
                         return (
@@ -696,10 +866,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                               handleSelectVariant(next.id);
                             }}
                             className={cn(
-                              'rounded-[7px] border px-2.5 py-1 text-xs transition-colors duration-[140ms] cursor-pointer',
+                              'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 text-xs transition-colors duration-[140ms] cursor-pointer',
                               isActive
-                                ? 'border-[#D45368]/65 bg-[#8C1025]/32 text-[#F5D3DA] font-medium'
-                                : 'border-white/[0.09] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.2] hover:text-[#F2F1F0]',
+                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-medium'
+                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
                             )}
                           >
                             {label}
@@ -713,17 +883,17 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             ) : null}
 
             {relatedTrims.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="inline-flex items-center gap-1 text-[#8E939E] mr-1">
-                  <Layers className="h-3 w-3" aria-hidden="true" />
-                  Outras versões de {vehicle.model}:
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-rpm-muted">
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Outras versões de {vehicle.model}:</span>
                 </span>
                 {relatedTrims.slice(0, 5).map((trim) => (
                   <button
                     key={trim.id}
                     type="button"
                     onClick={() => handleSelectVariant(trim.id)}
-                    className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[#C8CCD4] transition-colors duration-[140ms] hover:border-[#DC7387]/45 hover:text-[#F2F1F0] cursor-pointer"
+                    className="min-h-[34px] rounded-full border border-white/[0.1] bg-white/[0.04] px-3 text-xs text-rpm-label transition-colors duration-[140ms] hover:border-rpm-ruby-text/50 hover:text-rpm-text cursor-pointer"
                   >
                     {trim.label}
                     {trim.yearRangeLabel ? ` (${trim.yearRangeLabel})` : ''}
@@ -732,124 +902,127 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               </div>
             ) : null}
 
-            {(vehicle.engineSummary || vehicle.transmissionSummary || vehicle.fipeCode || vehicle.generationCode) ? (
-              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 rounded-[12px] border border-white/[0.07] bg-[#0D0F13] p-3 text-xs">
-                {vehicle.engineSummary ? (
-                  <div>
-                    <dt className="text-[10px] uppercase tracking-[0.08em] text-[#8E939E]">Motor</dt>
-                    <dd className="mt-0.5 font-medium text-[#F2F1F0]">{vehicle.engineSummary}</dd>
-                  </div>
-                ) : null}
-                {vehicle.transmissionSummary ? (
-                  <div>
-                    <dt className="text-[10px] uppercase tracking-[0.08em] text-[#8E939E]">
-                      Transmissão
-                    </dt>
-                    <dd className="mt-0.5 font-medium text-[#F2F1F0]">
-                      {vehicle.transmissionSummary}
-                    </dd>
-                  </div>
-                ) : null}
-                {vehicle.fipeCode ? (
-                  <div>
-                    <dt className="text-[10px] uppercase tracking-[0.08em] text-[#8E939E]">
-                      Código FIPE
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-[#F2F1F0] tabular-nums">
-                      {vehicle.fipeCode}
-                    </dd>
-                  </div>
-                ) : null}
-                {vehicle.generationCode ? (
-                  <div>
-                    <dt className="text-[10px] uppercase tracking-[0.08em] text-[#8E939E]">
-                      Geração
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-[#F2F1F0]">{vehicle.generationCode}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            ) : null}
-
+            {/* Primary Actions — 100% ButtonLink */}
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <Link href={`/mercado?v=${encodeURIComponent(vehicle.id)}`}>
-                <Button variant="primary" size="md" tabIndex={-1}>
-                  <LineChart className="h-4 w-4" aria-hidden="true" />
-                  <span>Ver histórico FIPE</span>
-                </Button>
-              </Link>
-              <Link href={`/comparar?v=${encodeURIComponent(vehicle.id)}`}>
-                <Button variant="secondary" size="md" tabIndex={-1}>
-                  <Scale className="h-4 w-4" aria-hidden="true" />
-                  <span>Comparar este veículo</span>
-                </Button>
-              </Link>
-              <Link href={`/simuladores?v=${encodeURIComponent(vehicle.id)}`}>
-                <Button variant="ghost" size="md" tabIndex={-1}>
-                  <Calculator className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />
-                  <span>Simular custos</span>
-                </Button>
-              </Link>
-              <Button
-                type="button"
-                variant={isFavorited ? 'secondary' : 'outline'}
+              <ButtonLink
+                href={`/mercado?v=${encodeURIComponent(vehicle.id)}`}
+                variant="primary"
                 size="md"
-                disabled={isTogglingFavorite}
-                aria-pressed={isFavorited}
-                aria-label={isFavorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
-                onClick={() => void toggleFavorite(vehicle.id)}
-                className={cn(
-                  isFavorited && 'border-[#DC7387]/55 bg-[#8C1025]/22 text-[#F5D3DA] hover:bg-[#8C1025]/32',
-                )}
               >
-                <Heart
-                  className={cn(
-                    'h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
-                    isFavorited ? 'fill-[#DC7387] text-[#DC7387] scale-[1.06]' : 'text-[#A5A9B1]',
-                  )}
-                  aria-hidden="true"
-                />
-                <span>{isFavorited ? 'Favoritado' : 'Favoritar'}</span>
-              </Button>
+                <LineChart className="h-4 w-4" aria-hidden="true" />
+                <span>Ver histórico FIPE</span>
+              </ButtonLink>
+              <ButtonLink
+                href={`/comparar?v=${encodeURIComponent(vehicle.id)}`}
+                variant="secondary"
+                size="md"
+              >
+                <Scale className="h-4 w-4" aria-hidden="true" />
+                <span>Comparar este veículo</span>
+              </ButtonLink>
+              <ButtonLink
+                href={`/simuladores?v=${encodeURIComponent(vehicle.id)}`}
+                variant="ghost"
+                size="md"
+              >
+                <Calculator className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
+                <span>Simular custos</span>
+              </ButtonLink>
             </div>
           </div>
         </div>
-      </Card>
 
-      {/* 3 Core Telemetry MetricCards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <MetricCard
-          label={
-            vehicle.latestFipeReferenceMonth
-              ? `FIPE vigente · ${vehicle.latestFipeReferenceMonth}`
-              : 'FIPE vigente'
-          }
-          value={formattedFipe}
-          subtitle="Referência média de mercado — não é preço de anúncio"
-          status={vehicle.fipeStatus}
-          evidence={fipeEvidence}
-          showProvenance
-          provenanceNote="A Tabela FIPE expressa preços médios praticados no mercado brasileiro para fins estatísticos — nunca oferta comercial ou avaliação individual."
-        />
+        {/* 4 Headline Automotive Specs Strip (Open Hairline Grid) */}
+        <div
+          aria-label="Especificações principais"
+          className="grid grid-cols-1 gap-4 border-t rpm-hairline pt-5 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-white/[0.08]"
+        >
+          {/* Spec 1: Power */}
+          <div className="space-y-1 lg:pr-4">
+            <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+              Potência
+            </div>
+            <div className="font-mono text-lg font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
+              {powerHeadlineText ?? (
+                <span className="font-sans text-sm font-medium text-rpm-muted">Desconhecido</span>
+              )}
+            </div>
+            <p className="truncate text-[11px] text-rpm-secondary">
+              {powerSpec?.fuel
+                ? `${powerSpec.fuel}${powerSpec.methodology ? ` · ${powerSpec.methodology}` : ''}`
+                : vehicle.engineSummary ?? 'Sem registro primário'}
+            </p>
+          </div>
 
-        <MetricCard
-          label="Cobertura da ficha técnica"
-          value={`${coverage.completenessPercent}%`}
-          subtitle={`${coverage.verifiedFields} verificados · ${coverage.unknownFields} desconhecidos de ${coverage.totalTrackedFields} atributos`}
-          status={coverage.tier === 'curated_complete' ? 'verified' : 'unknown'}
-        />
+          {/* Spec 2: Torque */}
+          <div className="space-y-1 lg:px-4">
+            <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+              Torque
+            </div>
+            <div className="font-mono text-lg font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
+              {torqueHeadlineText ?? (
+                <span className="font-sans text-sm font-medium text-rpm-muted">Desconhecido</span>
+              )}
+            </div>
+            <p className="truncate text-[11px] text-rpm-secondary">
+              {torqueSpec?.fuel
+                ? `${torqueSpec.fuel}${torqueSpec.methodology ? ` · ${torqueSpec.methodology}` : ''}`
+                : 'Informado somente com fonte verificada'}
+            </p>
+          </div>
 
-        <MetricCard
-          label="Consumo PBEV destaque"
-          value={pbevHighlightValue}
-          unit={pbevHighlightUnit}
-          subtitle={pbevHighlightSubtitle}
-          status={pbevHighlightValue ? 'verified' : 'unknown'}
-          evidence={pbevEvidence}
-          showProvenance
-          provenanceNote="Dados oficiais do Programa Brasileiro de Etiquetagem Veicular (Inmetro PBEV) preservando combustível, ciclo e ano da tabela."
-        />
-      </div>
+          {/* Spec 3: Consumption PBEV */}
+          <div className="space-y-1 lg:px-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+                Consumo PBEV
+              </span>
+              <ProvenancePopover
+                evidence={pbevEvidence}
+                status={pbevHighlightValue ? 'verified' : 'unknown'}
+                fallbackNote="Dados oficiais do Programa Brasileiro de Etiquetagem Veicular (Inmetro PBEV) preservando combustível, ciclo e ano da tabela."
+                triggerLabel="Origem do indicador Consumo PBEV"
+              />
+            </div>
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              {pbevHighlightValue ? (
+                <>
+                  <span className="font-mono text-lg font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
+                    {pbevHighlightValue}
+                  </span>
+                  {pbevHighlightUnit ? (
+                    <span className="text-xs font-medium text-rpm-secondary">
+                      {pbevHighlightUnit}
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <span className="text-sm font-medium text-rpm-muted">Desconhecido</span>
+              )}
+            </div>
+            <p className="text-[11px] leading-snug text-rpm-secondary">{pbevHighlightSubtitle}</p>
+          </div>
+
+          {/* Spec 4: Performance / Transmission */}
+          <div className="space-y-1 lg:pl-4">
+            <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+              {perfOrTxLabel}
+            </div>
+            <div className="text-sm font-semibold text-rpm-text leading-snug">
+              {perfOrTxValue ? (
+                <span className={cn(accelSpec?.value && 'font-mono text-lg tabular-nums')}>
+                  {perfOrTxValue}
+                </span>
+              ) : (
+                <span className="font-medium text-rpm-muted">Desconhecido</span>
+              )}
+            </div>
+            <p className="truncate text-[11px] text-rpm-secondary" title={perfOrTxSub}>
+              {perfOrTxSub}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* 5 Authoritative Detail Tabs */}
       <Tabs defaultValue="visao-geral" className="w-full">
@@ -857,36 +1030,36 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
           <TabsTrigger value="visao-geral">Visão geral</TabsTrigger>
           <TabsTrigger value="ficha-tecnica">
             Ficha técnica
-            <span className="font-mono text-[10px] text-[#969AA3]">({specs.length})</span>
+            <span className="font-mono text-[11px] text-rpm-muted">({specs.length})</span>
           </TabsTrigger>
           <TabsTrigger value="equipamentos">
             Equipamentos
-            <span className="font-mono text-[10px] text-[#969AA3]">({equipment.length})</span>
+            <span className="font-mono text-[11px] text-rpm-muted">({equipment.length})</span>
           </TabsTrigger>
           <TabsTrigger value="consumo-pbev">
             Consumo PBEV
-            <span className="font-mono text-[10px] text-[#969AA3]">({consumption.length})</span>
+            <span className="font-mono text-[11px] text-rpm-muted">({consumption.length})</span>
           </TabsTrigger>
           <TabsTrigger value="procedencia">
             Procedência
-            <span className="font-mono text-[10px] text-[#969AA3]">
+            <span className="font-mono text-[11px] text-rpm-muted">
               ({provenanceSummary.length})
             </span>
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 1: Overview */}
-        <TabsContent value="visao-geral" className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <Card className="lg:col-span-7 space-y-4">
+        {/* Tab 1: Overview — Open Hairline Surfaces */}
+        <TabsContent value="visao-geral" className="space-y-6">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+            <Card variant="open" className="space-y-4 lg:col-span-7">
               <div>
                 <SectionEyebrow>Identidade canônica</SectionEyebrow>
-                <h2 className="mt-1 font-[family-name:var(--font-display)] text-base font-semibold text-[#F2F1F0]">
+                <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-rpm-text">
                   Metadados estruturais da versão
                 </h2>
               </div>
 
-              <dl className="divide-y divide-white/[0.07] text-xs">
+              <dl className="divide-y divide-white/[0.08] text-xs">
                 {[
                   { label: 'Fabricante', value: vehicle.manufacturer },
                   { label: 'Modelo', value: vehicle.model },
@@ -903,68 +1076,75 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 ].map((row) => (
                   <div
                     key={row.label}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-2 py-3"
                   >
-                    <dt className="text-[#A5A9B1]">{row.label}</dt>
+                    <dt className="text-rpm-secondary">{row.label}</dt>
                     <dd
                       className={cn(
-                        'text-right font-medium text-[#F2F1F0]',
-                        row.mono && 'font-mono text-[11px]',
+                        'text-right font-medium text-rpm-text',
+                        row.mono && 'font-mono text-xs tabular-nums',
                       )}
                     >
-                      {row.value ? (
-                        row.value
-                      ) : (
-                        <StatusPill status="unknown" />
-                      )}
+                      {row.value ? row.value : <StatusPill status="unknown" />}
                     </dd>
                   </div>
                 ))}
               </dl>
             </Card>
 
-            <div className="lg:col-span-5 space-y-4">
-              <Card className="space-y-3">
-                <SectionEyebrow>Cobertura e integridade</SectionEyebrow>
-                <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-[#F2F1F0]">
-                  Estado dos atributos rastreados
-                </h2>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#1C1F24]">
+            <div className="space-y-6 lg:col-span-5">
+              <Card variant="open" className="space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <SectionEyebrow>Cobertura e integridade</SectionEyebrow>
+                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-rpm-text">
+                      Estado dos atributos rastreados
+                    </h2>
+                  </div>
+                  <span className="font-mono text-2xl font-semibold tracking-[-0.03em] text-rpm-text tabular-nums">
+                    {coverage.completenessPercent}%
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-rpm-elevated">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#8C1025] to-[#DC7387]"
-                    style={{ width: `${Math.min(100, Math.max(0, coverage.completenessPercent))}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-rpm-ruby to-rpm-ruby-text"
+                    style={{
+                      width: `${Math.min(100, Math.max(0, coverage.completenessPercent))}%`,
+                    }}
                   />
                 </div>
-                <p className="text-xs text-[#A5A9B1] leading-relaxed">
-                  <strong className="font-mono text-[#F2F1F0]">{coverage.verifiedFields}</strong>{' '}
+
+                <p className="text-xs leading-relaxed text-rpm-secondary">
+                  <strong className="font-mono text-rpm-text">{coverage.verifiedFields}</strong>{' '}
                   campos verificados e{' '}
-                  <strong className="font-mono text-[#F2F1F0]">{coverage.unknownFields}</strong>{' '}
+                  <strong className="font-mono text-rpm-text">{coverage.unknownFields}</strong>{' '}
                   desconhecidos de{' '}
-                  <strong className="font-mono text-[#F2F1F0]">
+                  <strong className="font-mono text-rpm-text">
                     {coverage.totalTrackedFields}
                   </strong>{' '}
-                  atributos previstos. Campos sem evidência homologada permanecem explicitamente como{' '}
-                  <em>Desconhecido</em>.
+                  atributos previstos. Campos sem evidência homologada permanecem explicitamente
+                  como <em>Desconhecido</em>.
                 </p>
               </Card>
 
-              <Card className="space-y-2.5 border-white/[0.08] bg-[#0D0F13]">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#F2F1F0]">
-                  <ShieldCheck className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />
+              <div className="space-y-2.5 border-t rpm-hairline pt-5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-rpm-text">
+                  <ShieldCheck className="h-4 w-4 text-rpm-ruby-text shrink-0" aria-hidden="true" />
                   <span>Aviso de referência FIPE</span>
                 </div>
-                <p className="text-xs text-[#A5A9B1] leading-relaxed">
+                <p className="text-xs leading-relaxed text-rpm-secondary">
                   A cotação FIPE exibida representa referência estatística de preço médio no mercado
                   brasileiro. Não constitui oferta comercial, preço de anúncio nem laudo individual
                   do estado de conservação do veículo.
                 </p>
-              </Card>
+              </div>
             </div>
           </div>
         </TabsContent>
 
         {/* Tab 2: Technical Specifications */}
-        <TabsContent value="ficha-tecnica" className="space-y-5">
+        <TabsContent value="ficha-tecnica" className="space-y-6">
           {specs.length === 0 ? (
             <EmptyState
               eyebrow="Ficha técnica em enriquecimento"
@@ -979,7 +1159,8 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               const rows: SpecRow[] = groupSpecs.map((spec) => ({
                 id: `${spec.group}-${spec.key}`,
                 label: spec.label,
-                methodologyNote: [spec.fuel, spec.methodology].filter(Boolean).join(' · ') || undefined,
+                methodologyNote:
+                  [spec.fuel, spec.methodology].filter(Boolean).join(' · ') || undefined,
                 evidence: spec.evidence[0] ?? null,
                 cells: [
                   {
@@ -991,8 +1172,11 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               }));
 
               return (
-                <section key={group} className="space-y-2.5">
-                  <h2 className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0]">
+                <section
+                  key={group}
+                  className="space-y-3 border-t rpm-hairline pt-5 first:border-t-0 first:pt-0"
+                >
+                  <h2 className="font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.02em] text-rpm-text">
                     {SPEC_GROUP_LABELS[group]}
                   </h2>
                   <SpecTable
@@ -1006,21 +1190,20 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
           )}
         </TabsContent>
 
-        {/* Tab 3: Equipment with 6 explicit non-color-dependent states */}
-        <TabsContent value="equipamentos" className="space-y-4">
-          <Card className="p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <SectionEyebrow>Taxonomia de 6 estados</SectionEyebrow>
-                <p className="mt-1 text-xs text-[#A5A9B1]">
-                  <strong>Desconhecido</strong> nunca equivale a <strong>Ausente</strong>. Todos os
-                  estados combinam ícone e rótulo textual.
-                </p>
-              </div>
+        {/* Tab 3: Equipment with 6 Explicit Non-Color-Dependent States */}
+        <TabsContent value="equipamentos" className="space-y-5">
+          <div className="space-y-3.5 border-t rpm-hairline pt-4">
+            <div>
+              <SectionEyebrow>Taxonomia de 6 estados</SectionEyebrow>
+              <p className="mt-1 text-xs text-rpm-secondary">
+                <strong className="text-rpm-text">Desconhecido</strong> nunca equivale a{' '}
+                <strong className="text-rpm-text">Ausente</strong>. Todos os estados combinam ícone
+                e rótulo textual.
+              </p>
             </div>
 
             <div
-              className="flex flex-wrap items-center gap-1.5"
+              className="flex flex-wrap items-center gap-2"
               role="group"
               aria-label="Filtrar equipamentos por estado"
             >
@@ -1029,10 +1212,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 aria-pressed={equipmentFilter === 'all'}
                 onClick={() => setEquipmentFilter('all')}
                 className={cn(
-                  'rounded-[9px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                  'min-h-[38px] sm:min-h-[34px] rounded-[9px] border px-3 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
                   equipmentFilter === 'all'
-                    ? 'border-[#D45368]/55 bg-[#8C1025]/25 text-[#F5D3DA]'
-                    : 'border-white/[0.08] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                    ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
+                    : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
                 )}
               >
                 Todos ({equipment.length})
@@ -1048,21 +1231,21 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                       setEquipmentFilter((prev) => (prev === status ? 'all' : status))
                     }
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-[9px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                      'inline-flex min-h-[38px] sm:min-h-[34px] items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
                       active
-                        ? 'border-[#D45368]/55 bg-[#8C1025]/25 text-[#F5D3DA]'
-                        : 'border-white/[0.08] bg-[#16191F] text-[#A5A9B1] hover:text-[#F2F1F0]',
+                        ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
+                        : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
                     )}
                   >
                     <span>{EQUIPMENT_STATUS_LABELS[status]}</span>
-                    <span className="font-mono text-[10px] text-[#969AA3]">
+                    <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
                       {equipmentCounts[status]}
                     </span>
                   </button>
                 );
               })}
             </div>
-          </Card>
+          </div>
 
           {equipment.length === 0 ? (
             <EmptyState
@@ -1082,25 +1265,25 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               }
             />
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {equipmentByCategory.map(([category, items]) => (
-                <Card key={category} className="p-4 space-y-3">
-                  <h2 className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0]">
+                <Card key={category} variant="open" className="space-y-3">
+                  <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-rpm-text">
                     {category}
                   </h2>
-                  <ul className="divide-y divide-white/[0.07]">
+                  <ul className="divide-y divide-white/[0.08]">
                     {items.map((item) => (
                       <li
                         key={item.code}
-                        className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-[#F2F1F0]">{item.name}</div>
+                          <div className="text-[13px] font-medium text-rpm-text">{item.name}</div>
                           {item.notes ? (
-                            <p className="mt-0.5 text-[11px] text-[#969AA3]">{item.notes}</p>
+                            <p className="mt-0.5 text-xs text-rpm-muted">{item.notes}</p>
                           ) : null}
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex shrink-0 items-center gap-2">
                           <StatusPill status={item.status} />
                           <ProvenancePopover
                             evidence={item.evidence[0] ?? null}
@@ -1117,20 +1300,22 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
         </TabsContent>
 
         {/* Tab 4: PBEV Fuel Consumption */}
-        <TabsContent value="consumo-pbev" className="space-y-4">
+        <TabsContent value="consumo-pbev" className="space-y-5">
           {energyMjKm || electricRangeKm ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {energyMjKm ? (
-                <Card className="p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-[#16191F] text-[#DC7387]">
+                <Card className="flex items-center justify-between gap-3 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/[0.09] bg-rpm-input text-rpm-ruby-text">
                       <Zap className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div>
-                      <div className="text-[11px] text-[#A5A9B1]">Consumo energético (PBEV)</div>
-                      <div className="font-mono text-base font-semibold text-[#F2F1F0] tabular-nums">
+                      <div className="text-[11px] text-rpm-secondary">
+                        Consumo energético (PBEV)
+                      </div>
+                      <div className="font-mono text-lg font-semibold text-rpm-text tabular-nums">
                         {formatNumberDisplay(energyMjKm)}{' '}
-                        <span className="text-xs font-normal text-[#A5A9B1]">MJ/km</span>
+                        <span className="text-xs font-normal text-rpm-secondary">MJ/km</span>
                       </div>
                     </div>
                   </div>
@@ -1139,16 +1324,18 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               ) : null}
 
               {electricRangeKm ? (
-                <Card className="p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/[0.08] bg-[#16191F] text-[#DC7387]">
+                <Card className="flex items-center justify-between gap-3 p-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/[0.09] bg-rpm-input text-rpm-ruby-text">
                       <BatteryCharging className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div>
-                      <div className="text-[11px] text-[#A5A9B1]">Autonomia elétrica (PBEV)</div>
-                      <div className="font-mono text-base font-semibold text-[#F2F1F0] tabular-nums">
+                      <div className="text-[11px] text-rpm-secondary">
+                        Autonomia elétrica (PBEV)
+                      </div>
+                      <div className="font-mono text-lg font-semibold text-rpm-text tabular-nums">
                         {formatNumberDisplay(electricRangeKm)}{' '}
-                        <span className="text-xs font-normal text-[#A5A9B1]">km</span>
+                        <span className="text-xs font-normal text-rpm-secondary">km</span>
                       </div>
                     </div>
                   </div>
@@ -1163,11 +1350,12 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               eyebrow="Inmetro PBEV"
               title="Sem registros de consumo PBEV vinculados"
               description="Esta versão ainda não possui correspondência inequívoca na tabela Inmetro PBEV. Nenhuma estimativa de consumo é inventada."
-              icon={<Fuel className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+              icon={<Fuel className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
             />
           ) : consumption.length === 0 ? (
-            <p className="text-xs text-[#A5A9B1]">
-              Métricas energéticas oficiais exibidas acima; medições detalhadas por ciclo urbano/rodoviário não foram registradas para esta versão.
+            <p className="text-xs text-rpm-secondary">
+              Métricas energéticas oficiais exibidas acima; medições detalhadas por ciclo
+              urbano/rodoviário não foram registradas para esta versão.
             </p>
           ) : (
             <>
@@ -1175,33 +1363,46 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 role="region"
                 aria-label="Tabela oficial de consumo Inmetro PBEV"
                 tabIndex={0}
-                className="rpm-surface-solid overflow-x-auto rounded-[14px] bg-[#111316]"
+                className="rpm-surface-solid overflow-x-auto rounded-[14px] bg-rpm-surface"
               >
                 <table className="w-full min-w-[620px] border-collapse text-left text-xs">
                   <caption className="sr-only">
-                    Medições oficiais de consumo energético e de combustível por ciclo e ano de referência.
+                    Medições oficiais de consumo energético e de combustível por ciclo e ano de
+                    referência.
                   </caption>
-                  <thead className="bg-[#15181D] border-b border-white/[0.1]">
+                  <thead className="border-b border-white/[0.1] bg-rpm-raised">
                     <tr>
-                      <th scope="col" className="px-4 py-3 font-medium text-[#A5A9B1]">
+                      <th scope="col" className="px-4 py-3 font-medium text-rpm-secondary">
                         Combustível
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium text-[#A5A9B1]">
+                      <th scope="col" className="px-4 py-3 font-medium text-rpm-secondary">
                         Ciclo
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-right font-medium text-rpm-secondary"
+                      >
                         Consumo
                       </th>
-                      <th scope="col" className="px-4 py-3 font-medium text-[#A5A9B1]">
+                      <th scope="col" className="px-4 py-3 font-medium text-rpm-secondary">
                         Tabela / Metodologia
                       </th>
-                      <th scope="col" className="px-4 py-3 text-center font-medium text-[#A5A9B1]">
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-center font-medium text-rpm-secondary"
+                      >
                         Classificação PBE
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-right font-medium text-rpm-secondary"
+                      >
                         Autonomia EV
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium text-[#A5A9B1]">
+                      <th
+                        scope="col"
+                        className="px-4 py-3 text-right font-medium text-rpm-secondary"
+                      >
                         Fonte
                       </th>
                     </tr>
@@ -1212,14 +1413,14 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                         key={`${record.fuel}-${record.cycle}-${record.referenceYear}-${index}`}
                         className="border-b border-white/[0.06] last:border-b-0 hover:bg-white/[0.02]"
                       >
-                        <td className="px-4 py-3 font-medium text-[#F2F1F0]">{record.fuel}</td>
-                        <td className="px-4 py-3 text-[#C8CCD4]">{CYCLE_LABELS[record.cycle]}</td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-[#F2F1F0] tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-3 font-medium text-rpm-text">{record.fuel}</td>
+                        <td className="px-4 py-3 text-rpm-label">{CYCLE_LABELS[record.cycle]}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-semibold text-rpm-text tabular-nums">
                           {formatNumberDisplay(record.value)}{' '}
-                          <span className="font-normal text-[#A5A9B1]">{record.unit}</span>
+                          <span className="font-normal text-rpm-secondary">{record.unit}</span>
                         </td>
-                        <td className="px-4 py-3 text-[#A5A9B1]">
-                          <span className="font-mono text-[#F2F1F0]">{record.referenceYear}</span>
+                        <td className="px-4 py-3 text-rpm-secondary">
+                          <span className="font-mono text-rpm-text">{record.referenceYear}</span>
                           {' · '}
                           <span>{record.methodology}</span>
                         </td>
@@ -1234,11 +1435,13 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                               ) : null}
                             </span>
                           ) : (
-                            <span className="text-[#7F848F]">—</span>
+                            <span className="text-rpm-muted">—</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#E5E7EB]">
-                          {record.electricRangeKm ? `${formatNumberDisplay(record.electricRangeKm)} km` : '—'}
+                        <td className="px-4 py-3 text-right font-mono text-rpm-label tabular-nums">
+                          {record.electricRangeKm
+                            ? `${formatNumberDisplay(record.electricRangeKm)} km`
+                            : '—'}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <ProvenancePopover
@@ -1252,7 +1455,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 </table>
               </div>
 
-              <p className="text-[11px] text-[#969AA3] leading-relaxed">
+              <p className="text-[11px] leading-relaxed text-rpm-muted">
                 Nota metodológica: medições de consumo só devem ser comparadas diretamente quando
                 compartilham o mesmo combustível, ciclo, unidade e ano da tabela Inmetro PBEV.
               </p>
@@ -1261,59 +1464,60 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
         </TabsContent>
 
         {/* Tab 5: Provenance & Audit Trail */}
-        <TabsContent value="procedencia" className="space-y-4">
+        <TabsContent value="procedencia" className="space-y-5">
           {provenanceSummary.length === 0 ? (
             <EmptyState
               eyebrow="Trilha de auditoria"
               title="Nenhuma evidência anexada a esta versão"
               description="Fontes, licenças e timestamps de coleta aparecem aqui assim que os registros oficiais são vinculados à versão."
-              icon={<FileCheck2 className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+              icon={<FileCheck2 className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {provenanceSummary.map((evidence, idx) => (
-                <Card key={`${evidence.sourceId}-${idx}`} className="p-4 space-y-3">
+                <Card key={`${evidence.sourceId}-${idx}`} variant="open" className="space-y-3.5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileCheck2 className="h-4 w-4 shrink-0 text-[#DC7387]" aria-hidden="true" />
-                      <h3 className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0] truncate">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <FileCheck2
+                        className="h-4 w-4 shrink-0 text-rpm-ruby-text"
+                        aria-hidden="true"
+                      />
+                      <h3 className="truncate font-[family-name:var(--font-display)] text-sm font-semibold text-rpm-text">
                         {evidence.sourceName}
                       </h3>
                     </div>
-                    <Badge variant="outline" className="text-[10px]">
-                      {SOURCE_TIER_LABELS[evidence.sourceTier]}
-                    </Badge>
+                    <Badge variant="outline">{SOURCE_TIER_LABELS[evidence.sourceTier]}</Badge>
                   </div>
 
-                  <dl className="space-y-1.5 text-xs">
+                  <dl className="space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-[#A5A9B1]">Licença</dt>
-                      <dd className="font-mono text-[11px] text-[#F2F1F0]">{evidence.licenseId}</dd>
+                      <dt className="text-rpm-secondary">Licença</dt>
+                      <dd className="font-mono text-xs text-rpm-text">{evidence.licenseId}</dd>
                     </div>
                     {evidence.referencePeriod ? (
                       <div className="flex items-center justify-between gap-3">
-                        <dt className="text-[#A5A9B1]">Período de referência</dt>
-                        <dd className="font-mono text-[11px] text-[#F2F1F0]">
+                        <dt className="text-rpm-secondary">Período de referência</dt>
+                        <dd className="font-mono text-xs text-rpm-text">
                           {evidence.referencePeriod}
                         </dd>
                       </div>
                     ) : null}
                     {evidence.methodology ? (
                       <div className="flex items-start justify-between gap-3">
-                        <dt className="text-[#A5A9B1]">Metodologia</dt>
-                        <dd className="text-right text-[#E5E7EB]">{evidence.methodology}</dd>
+                        <dt className="text-rpm-secondary">Metodologia</dt>
+                        <dd className="text-right text-rpm-label">{evidence.methodology}</dd>
                       </div>
                     ) : null}
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-[#A5A9B1]">Coletado em</dt>
-                      <dd className="font-mono text-[11px] text-[#A5A9B1]">
+                      <dt className="text-rpm-secondary">Coletado em</dt>
+                      <dd className="font-mono text-xs text-rpm-secondary">
                         {formatDatePtBr(evidence.retrievedAt)}
                       </dd>
                     </div>
                   </dl>
 
                   {evidence.documentLocator ? (
-                    <div className="rounded-[9px] bg-[#0D0F13] px-2.5 py-2 font-mono text-[11px] text-[#A5A9B1] break-all">
+                    <div className="break-all rounded-[9px] border border-white/[0.07] bg-rpm-inset px-3 py-2 font-mono text-[11px] text-rpm-secondary">
                       {evidence.documentLocator}
                     </div>
                   ) : null}
@@ -1323,7 +1527,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                       href={evidence.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#DC7387] hover:underline"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-rpm-ruby-text transition-colors duration-[150ms] hover:text-rpm-ruby-soft hover:underline"
                     >
                       <span>Consultar documento de origem</span>
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

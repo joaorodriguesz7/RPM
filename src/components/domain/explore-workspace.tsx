@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import {
@@ -17,7 +16,7 @@ import {
 import type { CatalogListResponse, CatalogSort, CatalogViewMode } from '@/shared/api-contracts';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { Badge, Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, StaleState } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
@@ -53,13 +52,17 @@ interface ExploreFiltersState {
   onlyComplete: boolean;
 }
 
-function parseFiltersFromSearchParams(params: { get: (key: string) => string | null }): ExploreFiltersState {
+function parseFiltersFromSearchParams(params: {
+  get: (key: string) => string | null;
+}): ExploreFiltersState {
   const rawSort = params.get('sort');
   const sort: CatalogSort =
     rawSort && VALID_SORTS.has(rawSort as CatalogSort) ? (rawSort as CatalogSort) : 'relevance';
   const rawView = params.get('view');
   const view: CatalogViewMode =
-    rawView && VALID_VIEWS.has(rawView as CatalogViewMode) ? (rawView as CatalogViewMode) : 'curated';
+    rawView && VALID_VIEWS.has(rawView as CatalogViewMode)
+      ? (rawView as CatalogViewMode)
+      : 'curated';
 
   return {
     q: params.get('q') ?? '',
@@ -112,24 +115,24 @@ function CatalogGridSkeleton() {
     <div
       role="status"
       aria-label="Carregando veículos do catálogo"
-      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+      className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
     >
       {Array.from({ length: 6 }).map((_, index) => (
         <div
           key={index}
           aria-hidden="true"
-          className="rounded-[16px] border border-white/[0.08] bg-[#111316] p-4 space-y-3.5"
+          className="space-y-4 rounded-[16px] border border-white/[0.08] bg-rpm-surface p-4 sm:p-5"
         >
-          <Skeleton className="aspect-[16/9] w-full rounded-[12px]" />
-          <div className="space-y-1.5">
+          <Skeleton className="aspect-[16/10] w-full rounded-[12px]" />
+          <div className="space-y-2">
             <Skeleton className="h-3 w-24" />
             <Skeleton className="h-5 w-44" />
-            <Skeleton className="h-3 w-3/4" />
+            <Skeleton className="h-3.5 w-3/4" />
           </div>
-          <Skeleton className="h-14 w-full rounded-[11px]" />
+          <Skeleton className="h-12 w-full rounded-[10px]" />
           <div className="flex gap-2">
             <Skeleton className="h-9 flex-1 rounded-[10px]" />
-            <Skeleton className="h-9 w-9 rounded-[10px]" />
+            <Skeleton className="h-9 w-24 rounded-[10px]" />
             <Skeleton className="h-9 w-9 rounded-[10px]" />
           </div>
         </div>
@@ -137,6 +140,12 @@ function CatalogGridSkeleton() {
       <span className="sr-only">Carregando catálogo real de veículos...</span>
     </div>
   );
+}
+
+interface ActiveFilterChip {
+  key: string;
+  label: string;
+  onRemove: () => void;
 }
 
 export function ExploreWorkspace() {
@@ -148,10 +157,9 @@ export function ExploreWorkspace() {
 
   const [filters, setFilters] = useState<ExploreFiltersState>(initialFilters);
   const [searchInput, setSearchInput] = useState<string>(initialFilters.q);
-  const [showAdvancedOnMobile, setShowAdvancedOnMobile] = useState<boolean>(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const isFirstUrlSync = useRef(true);
 
-  // Debounce search input (250ms) into active query filter
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setFilters((prev) => (prev.q === searchInput ? prev : { ...prev, q: searchInput }));
@@ -159,7 +167,6 @@ export function ExploreWorkspace() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Synchronize filters -> shareable URL without scroll jump
   useEffect(() => {
     if (isFirstUrlSync.current) {
       isFirstUrlSync.current = false;
@@ -208,20 +215,108 @@ export function ExploreWorkspace() {
     return merged;
   }, [catalogQuery.data?.pages]);
 
-  const activeFilterCount = useMemo(() => {
+  const advancedFilterCount = useMemo(() => {
     let count = 0;
-    if (filters.q.trim()) count += 1;
-    if (filters.bodyType) count += 1;
     if (filters.manufacturer) count += 1;
-    if (filters.model) count += 1;
     if (filters.fuel) count += 1;
     if (filters.yearFrom.trim()) count += 1;
     if (filters.yearTo.trim()) count += 1;
     if (filters.minFipeBrl.trim()) count += 1;
     if (filters.maxFipeBrl.trim()) count += 1;
-    if (filters.onlyComplete) count += 1;
     return count;
   }, [filters]);
+
+  const activeFilterCount = useMemo(() => {
+    let count = advancedFilterCount;
+    if (filters.q.trim()) count += 1;
+    if (filters.bodyType) count += 1;
+    if (filters.model) count += 1;
+    if (filters.onlyComplete) count += 1;
+    return count;
+  }, [advancedFilterCount, filters.bodyType, filters.model, filters.onlyComplete, filters.q]);
+
+  const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
+    const chips: ActiveFilterChip[] = [];
+
+    if (filters.q.trim()) {
+      chips.push({
+        key: 'q',
+        label: `Busca: "${filters.q.trim()}"`,
+        onRemove: () => {
+          setSearchInput('');
+          setFilters((prev) => ({ ...prev, q: '' }));
+        },
+      });
+    }
+    if (filters.bodyType) {
+      chips.push({
+        key: 'bodyType',
+        label: `Carroceria: ${filters.bodyType}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, bodyType: '' })),
+      });
+    }
+    if (filters.manufacturer) {
+      const mfrName =
+        facets?.manufacturers.find((m) => m.slug === filters.manufacturer)?.name ??
+        filters.manufacturer;
+      chips.push({
+        key: 'manufacturer',
+        label: `Fabricante: ${mfrName}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, manufacturer: '' })),
+      });
+    }
+    if (filters.model) {
+      chips.push({
+        key: 'model',
+        label: `Modelo: ${filters.model}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, model: '', view: 'curated' })),
+      });
+    }
+    if (filters.fuel) {
+      chips.push({
+        key: 'fuel',
+        label: `Combustível: ${filters.fuel}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, fuel: '' })),
+      });
+    }
+    if (filters.yearFrom.trim()) {
+      chips.push({
+        key: 'yearFrom',
+        label: `Ano mín.: ${filters.yearFrom.trim()}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, yearFrom: '' })),
+      });
+    }
+    if (filters.yearTo.trim()) {
+      chips.push({
+        key: 'yearTo',
+        label: `Ano máx.: ${filters.yearTo.trim()}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, yearTo: '' })),
+      });
+    }
+    if (filters.minFipeBrl.trim()) {
+      chips.push({
+        key: 'minFipeBrl',
+        label: `FIPE mín.: R$ ${filters.minFipeBrl.trim()}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, minFipeBrl: '' })),
+      });
+    }
+    if (filters.maxFipeBrl.trim()) {
+      chips.push({
+        key: 'maxFipeBrl',
+        label: `FIPE máx.: R$ ${filters.maxFipeBrl.trim()}`,
+        onRemove: () => setFilters((prev) => ({ ...prev, maxFipeBrl: '' })),
+      });
+    }
+    if (filters.onlyComplete) {
+      chips.push({
+        key: 'onlyComplete',
+        label: 'Apenas ficha completa',
+        onRemove: () => setFilters((prev) => ({ ...prev, onlyComplete: false })),
+      });
+    }
+
+    return chips;
+  }, [facets?.manufacturers, filters]);
 
   function resetAllFilters() {
     setSearchInput('');
@@ -267,14 +362,14 @@ export function ExploreWorkspace() {
   }, [facets]);
 
   return (
-    <div className="space-y-5">
-      {/* Unified Search & Filter Control Panel */}
-      <Card className="p-4 space-y-4">
-        {/* Row 1: Search + Sort + Complete Specs Switch */}
+    <div className="space-y-6">
+      {/* Compact Sophisticated Discovery Bar (Advanced Filters Collapsed by Default) */}
+      <Card className="space-y-3.5 p-4 sm:p-5">
+        {/* Row 1: Protagonist Search + Sort + Collapsible Advanced Filters Toggle */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A5A9B1]"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-secondary"
               aria-hidden="true"
             />
             <input
@@ -283,7 +378,7 @@ export function ExploreWorkspace() {
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Buscar por fabricante, modelo, versão, ano ou código FIPE (ex.: Corolla 2026, Onix, 004519-5)..."
               aria-label="Pesquisar no catálogo de veículos"
-              className="h-10 w-full rounded-[10px] border border-white/[0.1] bg-[#16191F] pl-10 pr-9 text-xs sm:text-[13px] text-[#F2F1F0] placeholder:text-[#8E939E] transition-colors duration-[150ms] focus:border-[#DC7387]/70 focus:outline-none"
+              className="rpm-input pl-10 pr-10 text-xs sm:text-[13px]"
             />
             {searchInput ? (
               <button
@@ -293,15 +388,15 @@ export function ExploreWorkspace() {
                   setSearchInput('');
                   setFilters((prev) => ({ ...prev, q: '' }));
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md text-[#A5A9B1] hover:bg-white/[0.08] hover:text-[#F2F1F0] cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.08] hover:text-rpm-text cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex items-center gap-2 text-xs text-[#A5A9B1]">
+            <label className="inline-flex flex-1 items-center gap-2 text-xs text-rpm-secondary sm:flex-initial">
               <span className="sr-only">Ordenar resultados</span>
               <select
                 aria-label="Ordenar catálogo"
@@ -312,262 +407,318 @@ export function ExploreWorkspace() {
                     sort: event.target.value as CatalogSort,
                   }))
                 }
-                className="h-10 rounded-[10px] border border-white/[0.1] bg-[#16191F] px-3 text-xs font-medium text-[#F2F1F0] focus:border-[#DC7387]/70 focus:outline-none cursor-pointer"
+                className="rpm-input w-full px-3 text-xs font-medium sm:w-auto sm:min-w-[196px] cursor-pointer"
               >
                 {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value} className="bg-[#111316]">
+                  <option key={option.value} value={option.value} className="bg-rpm-surface">
                     {option.label}
                   </option>
                 ))}
               </select>
             </label>
 
-            {/* Accessible Switch: Only Complete Curated Specs */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={filters.onlyComplete}
-              onClick={() =>
-                setFilters((prev) => ({ ...prev, onlyComplete: !prev.onlyComplete }))
-              }
+            <Button
+              variant={showAdvancedFilters || advancedFilterCount > 0 ? 'secondary' : 'ghost'}
+              size="md"
+              aria-expanded={showAdvancedFilters}
+              aria-controls="explore-advanced-filters"
+              onClick={() => setShowAdvancedFilters((prev) => !prev)}
               className={cn(
-                'inline-flex h-10 items-center gap-2.5 rounded-[10px] border px-3 text-xs font-medium cursor-pointer select-none',
-                'transition-[background-color,border-color,color] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
-                filters.onlyComplete
-                  ? 'border-[#D45368]/50 bg-[#8C1025]/22 text-[#F5D3DA]'
-                  : 'border-white/[0.1] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                advancedFilterCount > 0 && 'border-rpm-ruby-light/45 text-rpm-ruby-soft',
               )}
             >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'relative inline-flex h-4 w-7 items-center rounded-full transition-colors duration-[180ms]',
-                  filters.onlyComplete ? 'bg-[#D45368]' : 'bg-[#353941]',
-                )}
-              >
-                <span
-                  className={cn(
-                    'inline-block h-3 w-3 rounded-full bg-[#F2F1F0] transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
-                    filters.onlyComplete ? 'translate-x-3.5' : 'translate-x-0.5',
-                  )}
-                />
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>
+                Filtros{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}
               </span>
-              <span>Apenas com ficha completa</span>
-            </button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              className="lg:hidden h-10"
-              aria-expanded={showAdvancedOnMobile}
-              onClick={() => setShowAdvancedOnMobile((prev) => !prev)}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Filtros</span>
-              {activeFilterCount > 0 ? (
-                <Badge variant="ruby" className="px-1.5 py-0 text-[10px]">
-                  {activeFilterCount}
-                </Badge>
-              ) : null}
             </Button>
           </div>
         </div>
 
-        {/* Row 2: Body-Type Quick Chips */}
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filtrar por carroceria"
-        >
+        {/* Row 2: Clean Body-Type Chips (Horizontal Scroll on Mobile) + Complete-Specs Switch */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-0"
+            role="group"
+            aria-label="Filtrar por carroceria"
+          >
+            <button
+              type="button"
+              aria-pressed={filters.bodyType === ''}
+              onClick={() => setFilters((prev) => ({ ...prev, bodyType: '' }))}
+              className={cn(
+                'min-h-[38px] sm:min-h-[34px] shrink-0 rounded-[9px] border px-3 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
+                filters.bodyType === ''
+                  ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
+                  : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
+              )}
+            >
+              Todas
+            </button>
+
+            {bodyPills.map((body) => {
+              const active = filters.bodyType === body.name;
+              return (
+                <button
+                  key={body.name}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      bodyType: prev.bodyType === body.name ? '' : body.name,
+                    }))
+                  }
+                  className={cn(
+                    'inline-flex min-h-[38px] sm:min-h-[34px] shrink-0 items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
+                    active
+                      ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
+                      : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
+                  )}
+                >
+                  <span>{body.name}</span>
+                  {body.count > 0 ? (
+                    <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
+                      {formatIntegerPtBr(body.count)}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
-            aria-pressed={filters.bodyType === ''}
-            onClick={() => setFilters((prev) => ({ ...prev, bodyType: '' }))}
+            role="switch"
+            aria-checked={filters.onlyComplete}
+            onClick={() =>
+              setFilters((prev) => ({ ...prev, onlyComplete: !prev.onlyComplete }))
+            }
             className={cn(
-              'rounded-[9px] border px-3 py-1.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
-              filters.bodyType === ''
-                ? 'border-[#D45368]/55 bg-[#8C1025]/25 text-[#F5D3DA]'
-                : 'border-white/[0.08] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+              'inline-flex min-h-[38px] sm:min-h-[34px] shrink-0 items-center gap-2.5 self-start rounded-[9px] border px-3 text-xs font-medium cursor-pointer select-none sm:self-auto',
+              'transition-[background-color,border-color,color] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+              filters.onlyComplete
+                ? 'border-rpm-ruby-light/55 bg-rpm-ruby/25 text-rpm-ruby-soft'
+                : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
             )}
           >
-            Todas as carrocerias
-          </button>
-
-          {bodyPills.map((body) => {
-            const active = filters.bodyType === body.name;
-            return (
-              <button
-                key={body.name}
-                type="button"
-                aria-pressed={active}
-                onClick={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    bodyType: prev.bodyType === body.name ? '' : body.name,
-                  }))
-                }
+            <span
+              aria-hidden="true"
+              className={cn(
+                'relative inline-flex h-4 w-7 items-center rounded-full transition-colors duration-[180ms]',
+                filters.onlyComplete ? 'bg-rpm-ruby-light' : 'bg-rpm-border',
+              )}
+            >
+              <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-1.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
-                  active
-                    ? 'border-[#D45368]/55 bg-[#8C1025]/25 text-[#F5D3DA]'
-                    : 'border-white/[0.08] bg-[#16191F] text-[#A5A9B1] hover:border-white/[0.18] hover:text-[#F2F1F0]',
+                  'inline-block h-3 w-3 rounded-full bg-rpm-text transition-transform duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+                  filters.onlyComplete ? 'translate-x-3.5' : 'translate-x-0.5',
                 )}
+              />
+            </span>
+            <span>Apenas com ficha completa</span>
+          </button>
+        </div>
+
+        {/* Collapsible Advanced Filters Panel (Hidden by Default for Instant Card Discovery) */}
+        {showAdvancedFilters ? (
+          <div
+            id="explore-advanced-filters"
+            className="space-y-3 border-t rpm-hairline pt-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-secondary">
+                Filtros avançados
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAdvancedFilters(false)}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-[8px] px-2 text-xs text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
               >
-                <span>{body.name}</span>
-                {body.count > 0 ? (
-                  <span className="font-mono text-[10px] text-[#969AA3]">
-                    {formatIntegerPtBr(body.count)}
-                  </span>
-                ) : null}
+                <span>Recolher</span>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-            );
-          })}
-        </div>
+            </div>
 
-        {/* Row 3: Combinable Facets & Ranges (Always visible on desktop, toggled on mobile) */}
-        <div
-          className={cn(
-            'grid-cols-1 gap-2.5 border-t border-white/[0.07] pt-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6',
-            showAdvancedOnMobile ? 'grid' : 'hidden lg:grid',
-          )}
-        >
-          {/* Manufacturer */}
-          <div className="space-y-1">
-            <label htmlFor="explore-manufacturer" className="block text-[11px] font-medium text-[#A5A9B1]">
-              Fabricante
-            </label>
-            <select
-              id="explore-manufacturer"
-              value={filters.manufacturer}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, manufacturer: event.target.value }))
-              }
-              className="h-9 w-full rounded-[9px] border border-white/[0.1] bg-[#16191F] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387]/70 focus:outline-none cursor-pointer"
-            >
-              <option value="" className="bg-[#111316]">
-                Todos os fabricantes
-              </option>
-              {(facets?.manufacturers ?? []).map((m) => (
-                <option key={m.slug} value={m.slug} className="bg-[#111316]">
-                  {m.name} ({formatIntegerPtBr(m.count)})
-                </option>
-              ))}
-            </select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="explore-manufacturer"
+                  className="block text-[11px] font-medium text-rpm-secondary"
+                >
+                  Fabricante
+                </label>
+                <select
+                  id="explore-manufacturer"
+                  value={filters.manufacturer}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, manufacturer: event.target.value }))
+                  }
+                  className="rpm-input px-3 text-xs cursor-pointer"
+                >
+                  <option value="" className="bg-rpm-surface">
+                    Todos os fabricantes
+                  </option>
+                  {(facets?.manufacturers ?? []).map((m) => (
+                    <option key={m.slug} value={m.slug} className="bg-rpm-surface">
+                      {m.name} ({formatIntegerPtBr(m.count)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="explore-fuel"
+                  className="block text-[11px] font-medium text-rpm-secondary"
+                >
+                  Combustível
+                </label>
+                <select
+                  id="explore-fuel"
+                  value={filters.fuel}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, fuel: event.target.value }))
+                  }
+                  className="rpm-input px-3 text-xs cursor-pointer"
+                >
+                  <option value="" className="bg-rpm-surface">
+                    Todos
+                  </option>
+                  {(facets?.fuels ?? []).map((f) => (
+                    <option key={f.name} value={f.name} className="bg-rpm-surface">
+                      {f.name} ({formatIntegerPtBr(f.count)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="explore-year-from"
+                  className="block text-[11px] font-medium text-rpm-secondary"
+                >
+                  Ano mínimo
+                </label>
+                <input
+                  id="explore-year-from"
+                  type="number"
+                  inputMode="numeric"
+                  min={facets?.yearRange.min ?? 1980}
+                  max={facets?.yearRange.max ?? 2030}
+                  placeholder={facets?.yearRange.min ? String(facets.yearRange.min) : 'Ex.: 2015'}
+                  value={filters.yearFrom}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, yearFrom: event.target.value }))
+                  }
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="explore-year-to"
+                  className="block text-[11px] font-medium text-rpm-secondary"
+                >
+                  Ano máximo
+                </label>
+                <input
+                  id="explore-year-to"
+                  type="number"
+                  inputMode="numeric"
+                  min={facets?.yearRange.min ?? 1980}
+                  max={facets?.yearRange.max ?? 2030}
+                  placeholder={facets?.yearRange.max ? String(facets.yearRange.max) : 'Ex.: 2026'}
+                  value={filters.yearTo}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, yearTo: event.target.value }))
+                  }
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="explore-fipe-min"
+                  className="block text-[11px] font-medium text-rpm-secondary"
+                >
+                  FIPE mín. (R$)
+                </label>
+                <input
+                  id="explore-fipe-min"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={5000}
+                  placeholder="Ex.: 40000"
+                  value={filters.minFipeBrl}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, minFipeBrl: event.target.value }))
+                  }
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="explore-fipe-max"
+                  className="block text-[11px] font-medium text-rpm-secondary"
+                >
+                  FIPE máx. (R$)
+                </label>
+                <input
+                  id="explore-fipe-max"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={5000}
+                  placeholder="Ex.: 150000"
+                  value={filters.maxFipeBrl}
+                  onChange={(event) =>
+                    setFilters((prev) => ({ ...prev, maxFipeBrl: event.target.value }))
+                  }
+                  className="rpm-input px-3 font-mono text-xs tabular-nums"
+                />
+              </div>
+            </div>
           </div>
+        ) : null}
 
-          {/* Fuel */}
-          <div className="space-y-1">
-            <label htmlFor="explore-fuel" className="block text-[11px] font-medium text-[#A5A9B1]">
-              Combustível
-            </label>
-            <select
-              id="explore-fuel"
-              value={filters.fuel}
-              onChange={(event) => setFilters((prev) => ({ ...prev, fuel: event.target.value }))}
-              className="h-9 w-full rounded-[9px] border border-white/[0.1] bg-[#16191F] px-2.5 text-xs text-[#F2F1F0] focus:border-[#DC7387]/70 focus:outline-none cursor-pointer"
-            >
-              <option value="" className="bg-[#111316]">
-                Todos
-              </option>
-              {(facets?.fuels ?? []).map((f) => (
-                <option key={f.name} value={f.name} className="bg-[#111316]">
-                  {f.name} ({formatIntegerPtBr(f.count)})
-                </option>
-              ))}
-            </select>
+        {/* Removable Active Filter Chips */}
+        {activeFilterChips.length > 0 ? (
+          <div
+            className="flex flex-wrap items-center gap-2 border-t rpm-hairline pt-3"
+            aria-label="Filtros ativos"
+          >
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={chip.onRemove}
+                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-rpm-ruby-light/45 bg-rpm-ruby/20 px-3 text-xs font-medium text-rpm-ruby-soft transition-colors duration-[150ms] hover:bg-rpm-ruby/32 cursor-pointer"
+              >
+                <span>{chip.label}</span>
+                <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              </button>
+            ))}
+
+            <Button variant="ghost" size="sm" onClick={resetAllFilters}>
+              <FilterX className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Limpar filtros ({activeFilterCount})</span>
+            </Button>
           </div>
+        ) : null}
 
-          {/* Year From */}
-          <div className="space-y-1">
-            <label htmlFor="explore-year-from" className="block text-[11px] font-medium text-[#A5A9B1]">
-              Ano mínimo
-            </label>
-            <input
-              id="explore-year-from"
-              type="number"
-              inputMode="numeric"
-              min={facets?.yearRange.min ?? 1980}
-              max={facets?.yearRange.max ?? 2030}
-              placeholder={facets?.yearRange.min ? String(facets.yearRange.min) : 'Ex.: 2015'}
-              value={filters.yearFrom}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, yearFrom: event.target.value }))
-              }
-              className="h-9 w-full rounded-[9px] border border-white/[0.1] bg-[#16191F] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7F848F] focus:border-[#DC7387]/70 focus:outline-none"
-            />
-          </div>
-
-          {/* Year To */}
-          <div className="space-y-1">
-            <label htmlFor="explore-year-to" className="block text-[11px] font-medium text-[#A5A9B1]">
-              Ano máximo
-            </label>
-            <input
-              id="explore-year-to"
-              type="number"
-              inputMode="numeric"
-              min={facets?.yearRange.min ?? 1980}
-              max={facets?.yearRange.max ?? 2030}
-              placeholder={facets?.yearRange.max ? String(facets.yearRange.max) : 'Ex.: 2026'}
-              value={filters.yearTo}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, yearTo: event.target.value }))
-              }
-              className="h-9 w-full rounded-[9px] border border-white/[0.1] bg-[#16191F] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7F848F] focus:border-[#DC7387]/70 focus:outline-none"
-            />
-          </div>
-
-          {/* Min FIPE */}
-          <div className="space-y-1">
-            <label htmlFor="explore-fipe-min" className="block text-[11px] font-medium text-[#A5A9B1]">
-              FIPE mín. (R$)
-            </label>
-            <input
-              id="explore-fipe-min"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={5000}
-              placeholder="Ex.: 40000"
-              value={filters.minFipeBrl}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, minFipeBrl: event.target.value }))
-              }
-              className="h-9 w-full rounded-[9px] border border-white/[0.1] bg-[#16191F] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7F848F] focus:border-[#DC7387]/70 focus:outline-none"
-            />
-          </div>
-
-          {/* Max FIPE */}
-          <div className="space-y-1">
-            <label htmlFor="explore-fipe-max" className="block text-[11px] font-medium text-[#A5A9B1]">
-              FIPE máx. (R$)
-            </label>
-            <input
-              id="explore-fipe-max"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={5000}
-              placeholder="Ex.: 150000"
-              value={filters.maxFipeBrl}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, maxFipeBrl: event.target.value }))
-              }
-              className="h-9 w-full rounded-[9px] border border-white/[0.1] bg-[#16191F] px-2.5 font-mono text-xs text-[#F2F1F0] placeholder:text-[#7F848F] focus:border-[#DC7387]/70 focus:outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Summary & Active Filter Clear Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2 text-[#A5A9B1]">
+        {/* Results Summary & Discrete View Mode Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t rpm-hairline pt-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-rpm-secondary">
             {catalogQuery.isLoading ? (
               <span>Consultando catálogo...</span>
             ) : catalogQuery.isError ? (
-              <span className="text-[#F27482]">Falha ao consultar o catálogo</span>
+              <span className="text-rpm-error">Falha ao consultar o catálogo</span>
             ) : databaseState === 'ready' ? (
               <>
-                <span className="font-mono font-semibold text-[#F2F1F0] tabular-nums">
+                <span className="font-mono font-semibold text-rpm-text tabular-nums">
                   {formatIntegerPtBr(totalMatched)}
                 </span>
                 <span>
@@ -580,30 +731,18 @@ export function ExploreWorkspace() {
                       : 'versões no catálogo'}
                 </span>
                 {typeof totalRawVersions === 'number' && totalRawVersions > totalMatched ? (
-                  <Badge variant="outline" className="font-mono text-[10px]">
+                  <Badge variant="outline" className="font-mono">
                     {formatIntegerPtBr(totalRawVersions)} registros FIPE agrupados
                   </Badge>
                 ) : null}
-                {filters.model ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFilters((prev) => ({ ...prev, model: '', view: 'curated' }))
-                    }
-                    className="inline-flex items-center gap-1 rounded-full border border-[#D45368]/45 bg-[#8C1025]/20 px-2.5 py-0.5 text-[10.5px] font-medium text-[#F5D3DA] hover:bg-[#8C1025]/35 cursor-pointer"
-                  >
-                    <span>Modelo: {filters.model}</span>
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                ) : null}
                 {!filters.onlyComplete && items.length > 0 ? (
-                  <Badge variant="outline" className="text-[10px]">
+                  <Badge variant="outline">
                     Nesta página: {formatIntegerPtBr(coverageSummary.curated)} ficha verificada ·{' '}
                     {formatIntegerPtBr(coverageSummary.pbev)} FIPE + PBEV
                   </Badge>
                 ) : null}
                 {latestReferenceMonth ? (
-                  <Badge variant="outline" className="font-mono text-[10px]">
+                  <Badge variant="outline" className="font-mono">
                     FIPE ref. {latestReferenceMonth}
                   </Badge>
                 ) : null}
@@ -613,38 +752,29 @@ export function ExploreWorkspace() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {databaseState === 'ready' ? (
-              <button
-                type="button"
-                aria-pressed={filters.view === 'raw'}
-                onClick={() =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    view: prev.view === 'raw' ? 'curated' : 'raw',
-                  }))
-                }
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-[11px] font-medium transition-colors duration-[150ms] cursor-pointer',
-                  filters.view === 'raw'
-                    ? 'border-[#D45368]/50 bg-[#8C1025]/22 text-[#F5D3DA]'
-                    : 'border-white/[0.08] bg-white/[0.02] text-[#A5A9B1] hover:border-white/[0.16] hover:text-[#F2F1F0]',
-                )}
-              >
-                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {filters.view === 'raw' ? 'Voltar ao catálogo agrupado' : 'Ver todas as versões'}
-                </span>
-              </button>
-            ) : null}
-
-            {activeFilterCount > 0 ? (
-              <Button variant="ghost" size="sm" onClick={resetAllFilters} className="h-8 text-xs">
-                <FilterX className="h-3.5 w-3.5 text-[#DC7387]" aria-hidden="true" />
-                <span>Limpar filtros ({activeFilterCount})</span>
-              </Button>
-            ) : null}
-          </div>
+          {databaseState === 'ready' ? (
+            <button
+              type="button"
+              aria-pressed={filters.view === 'raw'}
+              onClick={() =>
+                setFilters((prev) => ({
+                  ...prev,
+                  view: prev.view === 'raw' ? 'curated' : 'raw',
+                }))
+              }
+              className={cn(
+                'inline-flex min-h-[36px] sm:min-h-[34px] items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium transition-colors duration-[150ms] cursor-pointer',
+                filters.view === 'raw'
+                  ? 'border-rpm-ruby-light/55 bg-rpm-ruby/25 text-rpm-ruby-soft'
+                  : 'border-white/[0.09] bg-white/[0.03] text-rpm-secondary hover:border-white/[0.18] hover:text-rpm-text',
+              )}
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {filters.view === 'raw' ? 'Voltar ao catálogo agrupado' : 'Ver todas as versões'}
+              </span>
+            </button>
+          ) : null}
         </div>
       </Card>
 
@@ -674,14 +804,12 @@ export function ExploreWorkspace() {
           eyebrow="Ambiente local sem banco conectado"
           title="Banco PostgreSQL Neon ainda não conectado ao ambiente local"
           description="Configure DATABASE_URL em .env.local e execute pnpm run db:migrate && pnpm run etl:run para popular o catálogo real FIPE + Inmetro PBEV. Nenhum veículo ou preço fictício é exibido."
-          icon={<Database className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+          icon={<Database className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           action={
-            <Link href="/simuladores">
-              <Button variant="primary" size="sm">
-                <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                Abrir simuladores ativos
-              </Button>
-            </Link>
+            <ButtonLink href="/simuladores" variant="primary" size="sm">
+              <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Abrir simuladores ativos</span>
+            </ButtonLink>
           }
         />
       ) : databaseState === 'empty' ? (
@@ -689,14 +817,12 @@ export function ExploreWorkspace() {
           eyebrow="Catálogo vazio"
           title="Catálogo aguardando primeira carga ETL"
           description="O banco PostgreSQL está acessível, mas ainda não recebeu a carga inicial FIPE e Inmetro PBEV. Execute pnpm run etl:run para publicar as versões canônicas."
-          icon={<Database className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+          icon={<Database className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           action={
-            <Link href="/simuladores">
-              <Button variant="secondary" size="sm">
-                <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                Explorar simuladores
-              </Button>
-            </Link>
+            <ButtonLink href="/simuladores" variant="secondary" size="sm">
+              <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Explorar simuladores</span>
+            </ButtonLink>
           }
         />
       ) : items.length === 0 ? (
@@ -708,17 +834,17 @@ export function ExploreWorkspace() {
               ? `Não encontramos versões para "${filters.q.trim()}" com a combinação atual de filtros.`
               : 'Ajuste a carroceria, faixa de ano, faixa FIPE ou desative o filtro de ficha completa.'
           }
-          icon={<Sparkles className="h-4 w-4 text-[#DC7387]" aria-hidden="true" />}
+          icon={<Sparkles className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
           action={
             <Button variant="primary" size="sm" onClick={resetAllFilters}>
               <FilterX className="h-3.5 w-3.5" aria-hidden="true" />
-              Limpar filtros
+              <span>Limpar filtros</span>
             </Button>
           }
         />
       ) : (
-        <div className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {items.map((item) => (
               <VehicleCard
                 key={item.id}
@@ -732,15 +858,15 @@ export function ExploreWorkspace() {
             ))}
           </div>
 
-          {/* Cursor Pagination Footer */}
-          <div className="flex flex-col items-center justify-between gap-3 rounded-[14px] border border-white/[0.08] bg-[#111316] px-4 py-3.5 sm:flex-row">
-            <p className="text-xs text-[#A5A9B1]">
+          {/* Open Hairline Cursor Pagination Footer */}
+          <div className="flex flex-col items-center justify-between gap-3 border-t rpm-hairline pt-4 sm:flex-row">
+            <p className="text-xs text-rpm-secondary">
               Exibindo{' '}
-              <span className="font-mono font-semibold text-[#F2F1F0] tabular-nums">
+              <span className="font-mono font-semibold text-rpm-text tabular-nums">
                 {formatIntegerPtBr(items.length)}
               </span>{' '}
               de{' '}
-              <span className="font-mono font-semibold text-[#F2F1F0] tabular-nums">
+              <span className="font-mono font-semibold text-rpm-text tabular-nums">
                 {formatIntegerPtBr(totalMatched)}
               </span>{' '}
               versões compatíveis
@@ -758,7 +884,7 @@ export function ExploreWorkspace() {
                 Carregar mais
               </Button>
             ) : (
-              <span className="text-[11px] text-[#969AA3]">Fim dos resultados para este filtro</span>
+              <span className="text-xs text-rpm-muted">Fim dos resultados para este filtro</span>
             )}
           </div>
         </div>

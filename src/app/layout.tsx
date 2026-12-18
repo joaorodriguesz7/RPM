@@ -49,6 +49,7 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -57,7 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="pt-BR"
       className={`${spaceGrotesk.variable} ${inter.variable} ${ibmPlexMono.variable} dark`}
     >
-      <body className="bg-[#090A0C] text-[#F2F1F0] antialiased selection:bg-[#8C1025] selection:text-[#F2F1F0]">
+      <body className="bg-rpm-bg text-rpm-text antialiased selection:bg-rpm-ruby selection:text-rpm-text">
         <QueryProvider>
           <MotionProvider>
             <TooltipProvider delayDuration={120}>

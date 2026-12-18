@@ -21,7 +21,7 @@ export function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'rpm-popover-content rpm-glass z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[14px] border p-4 text-[#F2F1F0] focus:outline-none',
+          'rpm-popover-content rpm-glass z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[14px] border p-4 text-rpm-text focus:outline-none',
           className,
         )}
         {...props}

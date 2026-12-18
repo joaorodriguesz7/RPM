@@ -5,6 +5,7 @@ import type { DataStatus, EquipmentStatus, Evidence } from '@/shared/provenance'
 import { Badge } from '@/components/ui/card';
 import { EmptyState, StatusPill } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
+import { getCompareSlotAccent } from './compare-header';
 import { ProvenancePopover } from './provenance-popover';
 
 export interface SpecCell {
@@ -30,6 +31,7 @@ export interface SpecColumn {
   id: string;
   label: string;
   subtitle?: string;
+  slotIndex?: number;
 }
 
 export interface SpecTableProps {
@@ -76,37 +78,56 @@ export function SpecTable({
   return (
     <div
       className={cn(
-        'rpm-surface-solid overflow-hidden rounded-[14px] bg-[#111316]',
+        'rpm-surface-solid overflow-hidden rounded-[14px] bg-rpm-surface',
         className,
       )}
     >
-      <div className="overflow-x-auto" role="region" aria-label={caption} tabIndex={0}>
-        <table className="w-full min-w-[520px] border-collapse text-left text-[13px]">
+      <div
+        className="max-h-[70vh] overflow-auto"
+        role="region"
+        aria-label={caption}
+        tabIndex={0}
+      >
+        <table className="w-full min-w-[540px] border-collapse text-left text-[13px]">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b border-white/[0.1] bg-[#15181D]">
+            <tr className="border-b border-white/[0.1] bg-rpm-raised">
               <th
                 scope="col"
-                className="sticky left-0 z-10 min-w-[180px] bg-[#15181D] px-4 py-3 text-xs font-medium text-[#A5A9B1]"
+                className="sticky left-0 top-0 z-30 min-w-[188px] sm:min-w-[220px] border-b border-white/[0.1] bg-rpm-raised px-4 py-3.5 text-xs font-medium text-rpm-secondary shadow-[1px_0_0_rgba(255,255,255,0.07)]"
               >
                 Especificação
               </th>
-              {columns.map((column) => (
-                <th
-                  key={column.id}
-                  scope="col"
-                  className="px-4 py-3 text-center text-xs font-medium text-[#F2F1F0]"
-                >
-                  <div className="font-[family-name:var(--font-display)] font-semibold">
-                    {column.label}
-                  </div>
-                  {column.subtitle ? (
-                    <div className="mt-0.5 text-[11px] font-normal text-[#969AA3]">
-                      {column.subtitle}
+              {columns.map((column, colIndex) => {
+                const accent = getCompareSlotAccent(column.slotIndex ?? colIndex);
+                return (
+                  <th
+                    key={column.id}
+                    scope="col"
+                    className="sticky top-0 z-20 min-w-[156px] border-b border-white/[0.1] bg-rpm-raised px-4 py-3.5 text-center text-xs font-medium text-rpm-text"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'pointer-events-none absolute inset-x-4 top-0 h-[2px] rounded-b-full opacity-90',
+                        accent.barClass,
+                      )}
+                    />
+                    <div className="inline-flex items-center justify-center gap-1.5 font-[family-name:var(--font-display)] font-semibold">
+                      <span
+                        aria-hidden="true"
+                        className={cn('h-1.5 w-1.5 rounded-full shrink-0', accent.dotClass)}
+                      />
+                      <span>{column.label}</span>
                     </div>
-                  ) : null}
-                </th>
-              ))}
+                    {column.subtitle ? (
+                      <div className="mt-0.5 truncate max-w-[210px] mx-auto text-[11px] font-normal text-rpm-muted">
+                        {column.subtitle}
+                      </div>
+                    ) : null}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
 
@@ -118,24 +139,30 @@ export function SpecTable({
                 <tr
                   key={row.id}
                   className={cn(
-                    'border-b border-white/[0.07] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.02]',
+                    'border-b border-white/[0.07] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.025]',
                     isIncompatible
-                      ? 'bg-[#F0B454]/[0.05]'
-                      : differs && 'bg-[#8C1025]/[0.06]',
+                      ? 'bg-rpm-warning/[0.04]'
+                      : differs && 'bg-rpm-ruby/[0.045]',
                   )}
                 >
                   <th
                     scope="row"
-                    className="sticky left-0 z-10 bg-[#111316] px-4 py-3 font-medium text-[#E5E7EB]"
+                    className={cn(
+                      'sticky left-0 z-10 bg-rpm-surface px-4 py-3.5 font-medium text-rpm-label shadow-[1px_0_0_rgba(255,255,255,0.06)]',
+                      isIncompatible
+                        ? 'shadow-[inset_3px_0_0_var(--rpm-status-warning),1px_0_0_rgba(255,255,255,0.06)]'
+                        : differs &&
+                          'shadow-[inset_3px_0_0_var(--rpm-ruby-light),1px_0_0_rgba(255,255,255,0.06)]',
+                    )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span>{row.label}</span>
+                          <span className="text-rpm-text">{row.label}</span>
                           {isIncompatible ? (
                             <Badge
                               variant="warning"
-                              className="px-1.5 py-0 text-[10px]"
+                              className="px-2 py-0 text-[11px]"
                               title={
                                 row.incompatibilityNote ??
                                 'Unidade, combustível ou metodologia distintos entre versões.'
@@ -145,18 +172,18 @@ export function SpecTable({
                               <span>Metodologia incompatível</span>
                             </Badge>
                           ) : differs ? (
-                            <span className="rounded bg-[#8C1025]/30 px-1.5 py-0.5 text-[10px] font-medium text-[#F3BAC4]">
+                            <span className="inline-flex items-center rounded-full border border-rpm-ruby-light/30 bg-rpm-ruby/22 px-2 py-0 text-[11px] font-medium text-rpm-ruby-soft">
                               Difere
                             </span>
                           ) : null}
                         </div>
                         {isIncompatible && row.incompatibilityNote ? (
-                          <div className="mt-0.5 text-[11px] font-normal text-[#F7CA7A]">
+                          <div className="mt-1 text-[11px] font-normal text-rpm-warning-text leading-snug">
                             {row.incompatibilityNote}
                           </div>
                         ) : null}
                         {row.methodologyNote ? (
-                          <div className="mt-0.5 text-[11px] font-normal text-[#969AA3]">
+                          <div className="mt-0.5 text-[11px] font-normal text-rpm-muted leading-snug">
                             {row.methodologyNote}
                           </div>
                         ) : null}
@@ -174,30 +201,30 @@ export function SpecTable({
                     const cell = row.cells[colIndex];
                     const hasValue = Boolean(cell?.value && cell.value.trim().length > 0);
                     return (
-                      <td key={column.id} className="px-4 py-3 text-center align-middle">
+                      <td key={column.id} className="px-4 py-3.5 text-center align-middle">
                         {hasValue ? (
                           <div className="inline-flex flex-col items-center gap-0.5">
-                            <span className="font-mono text-[13px] text-[#F2F1F0] tabular-nums">
-                              {cell?.value}
+                            <span className="inline-flex items-baseline justify-center gap-1 font-mono text-[13px] font-medium text-rpm-text tabular-nums">
+                              <span>{cell?.value}</span>
                               {cell?.unit ? (
-                                <span className="ml-1 text-[11px] text-[#A5A9B1]">
+                                <span className="font-mono text-[11px] font-normal text-rpm-secondary">
                                   {cell.unit}
                                 </span>
                               ) : null}
                             </span>
                             {cell?.deltaNote ? (
-                              <span className="font-mono tabular-nums text-[11px] text-[var(--rpm-text-muted)]">
+                              <span className="font-mono tabular-nums text-[11px] text-rpm-muted">
                                 {cell.deltaNote}
                               </span>
                             ) : null}
                             {cell?.note ? (
-                              <span className="text-[10px] text-[#969AA3]">{cell.note}</span>
+                              <span className="text-[11px] text-rpm-muted">{cell.note}</span>
                             ) : null}
                           </div>
                         ) : cell?.status ? (
                           <StatusPill status={cell.status} />
                         ) : (
-                          <span className="font-mono text-[#7F848F]" aria-label="Não carregado">
+                          <span className="font-mono text-rpm-muted" aria-label="Não carregado">
                             —
                           </span>
                         )}

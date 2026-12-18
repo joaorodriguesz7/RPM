@@ -363,3 +363,30 @@
     - **Novos modelos 3D:** `Honda Civic EG6`, `Peugeot 208` e `Lamborghini Gallardo` renderizados a **`60 FPS`** (`0` erros, `Showroom Gate G8 (4)` acoplado abaixo do canvas sem obstrução visual).
 - **Orçamento / cota:** **`R$ 0`**; Neon Free inalterado (`17,95 MB`, `1,75%`).
 - **Próximo passo proposto:** aguardar autorização do usuário para `git commit` e `git push` da **Fase 7** para `origin/main` (publicando na Vercel).
+
+
+---
+
+## Checkpoint — Fase 8 (Visual Excellence, Automotive Precision & Premium Experience)
+
+- **Data / fase / objetivo:** 2026-12-18 / Fase 8 (`VISUAL EXCELLENCE, AUTOMOTIVE PRECISION & PREMIUM EXPERIENCE`) / Resolver 100% dos bloqueios críticos **P0** (`P0.1–P0.5`) e executar todas as melhorias **P1** (Seções 7–22) elevando o RPM à direção artística autoral **Automotive Precision** nas 6 áreas, primitivas UI, responsividade (`320–1920 px`), microinterações e Ruby Studio 3D, preservando contratos de API/BD, `188+` testes e orçamento **`R$ 0`**.
+- **Especialistas acionados:** **AURA** em 3 waves coordenadas (Wave 1: fundação do design system, `ButtonLink` e `AppShell`; Wave 2 em paralelo: Início editorial, Explorar e Fichas Técnicas; Wave 3 em paralelo: Comparador, Mercado FIPE, Simuladores e Ruby Studio 3D) e **SENTINEL** (gate independente final de acessibilidade WCAG 2.2 AA, segurança e regressão — apontou 1 bloqueio `H1` + `M1`/`M2`/`L2`, todos corrigidos e revalidados para veredito final **`READY`**).
+- **Resolução dos P0 e consolidação quantitativa (Antes → Depois em `src/components/**` + `src/app/**`):**
+  - **P0.1 (Home editorial automotiva):** hero `.rpm-studio-hero` assimétrico com fotografia real licenciada em iluminação de estúdio, **Comparador Rápido** protagonista, personalização honesta para usuários autenticados, Radar FIPE/Destaques em superfícies abertas e cobertura da base reposicionada como faixa secundária de transparência.
+  - **P0.2 (Design system centralizado):** cores hex literais em classes Tailwind/JSX reduzidas de **`1.400` → `0`** (`-100%`), migradas para tokens semânticos `rpm-*` em `src/app/globals.css` (`@theme inline` + `@layer components`).
+  - **P0.3 (Cards com progressive disclosure):** `VehicleCard` limpo em 6 níveis + barra de descoberta compacta em `/explorar` com filtros avançados colapsáveis por padrão.
+  - **P0.4 (Legibilidade e ergonomia mobile):** micro-textos `< 11 px` reduzidos de **`103` → `0`**; controles interativos `< 32 px` reduzidos de **`23` → `0`**; alvos mobile `44–48 px`, `viewportFit: 'cover'`, `.rpm-safe-bottom`, trilho tablet compacto `76 px` com `Tooltip` Radix e dock mobile sem truncamento (`Início · Explorar · Comparar · Mercado · Simulador · Garagem`).
+  - **P0.5 (Controles semânticos):** criação de `buttonVariants` + `ButtonLink` em `src/components/ui/button.tsx`; `<Link><Button>` aninhados reduzidos de **`28` → `0`** (`0` no DOM real).
+- **Principais arquivos criados/alterados:**
+  - `src/app/{globals.css,layout.tsx,not-found.tsx}`, 9 primitivas em `src/components/ui/`, 4 componentes em `src/components/layout/`, 16 componentes em `src/components/domain/`, `src/components/market/{fipe-echarts-chart,market-echarts-lazy}.tsx`, `src/components/simulators/simulators-workbench.tsx`, `src/engine3d/ruby-studio-canvas.tsx`.
+  - Testes & auditoria: `tests/ui/phase8-accessibility.test.tsx` *(6 novos testes de regressão P0/WCAG 2.2 AA)*, `tests/ui/domain-components.test.tsx` e `docs/VISUAL-EXCELLENCE-AUDIT.md`.
+  - **Zero alterações** em `src/app/api/**`, `src/modules/**`, `src/shared/**`, `migrations/**`, `next.config.ts`, `src/app/robots.ts`, `package.json` e `public/assets/3d/manifest.json`.
+- **Evidências reais medidas (build local de produção + Chrome Headless):**
+  - `pnpm audit --audit-level=moderate`: **PASS** (`0` vulnerabilidades).
+  - `pnpm run lint` / `pnpm run typecheck`: **PASS** (`0` erros, `0` warnings).
+  - `pnpm test` (`vitest run`): **PASS** (**`32/32` arquivos, `194/194` testes**, incl. `3/3` integração ao vivo Neon Free `6c099a60`).
+  - `pnpm run build` (`Next.js 16.5.1` Turbopack): **PASS** (`40` rotas).
+  - **Auditoria Chrome Headless (Antes & Depois em `63` combinações — `7` rotas × `9` resoluções `320–1920 px`):** `0 px` overflow horizontal, `0` controles interativos aninhados, `0` erros console/CSP, `0` requisições 3D fora de `/garagem`, **CLS `0,0000–0,0084`** (`<= 0,10`), **LCP `48–1.404 ms`** (`<= 2.500 ms`), **Ruby Studio 3D a `60 FPS`** (`16,67 ms/frame`, `1.757 ms` carga sob demanda).
+  - **Gate Independente SENTINEL:** **`READY`** (`0` `CRITICAL`, `0` `HIGH`, `0` `MEDIUM`).
+- **Orçamento / cota:** **`R$ 0`** (`0` novas dependências); Neon Free inalterado (`17,95 MB`, `1,75%`).
+- **Próximo passo proposto:** avaliação visual humana pelo usuário e autorização para `git commit` e `git push` da **Fase 8** para `origin/main` (publicando na Vercel).

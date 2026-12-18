@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed right-4 bottom-20 md:bottom-5 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
       >
         {items.map((item) => {
           const Icon =
@@ -89,26 +89,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
           const iconColor =
             item.tone === 'success'
-              ? 'text-[#4ADE80]'
+              ? 'text-rpm-verified'
               : item.tone === 'warning'
-                ? 'text-[#F0B454]'
+                ? 'text-rpm-warning'
                 : item.tone === 'error'
-                  ? 'text-[#F27482]'
-                  : 'text-[#DC7387]';
+                  ? 'text-rpm-error'
+                  : 'text-rpm-ruby-text';
 
           return (
             <div
               key={item.id}
               role={item.tone === 'error' ? 'alert' : 'status'}
               className={cn(
-                'pointer-events-auto rpm-glass flex items-start gap-3 rounded-[13px] border px-3.5 py-3 text-[13px] text-[#F2F1F0]',
+                'pointer-events-auto rpm-glass rpm-toast-enter flex items-start gap-3 rounded-[14px] border px-3.5 py-3 text-[13px] text-rpm-text',
               )}
             >
               <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', iconColor)} aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium leading-snug text-[#F2F1F0]">{item.title}</p>
+                <p className="font-medium leading-snug text-rpm-text">{item.title}</p>
                 {item.description ? (
-                  <p className="mt-0.5 text-xs text-[#A5A9B1] leading-relaxed">
+                  <p className="mt-0.5 text-xs text-rpm-secondary leading-relaxed">
                     {item.description}
                   </p>
                 ) : null}
@@ -117,9 +117,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => dismiss(item.id)}
                 aria-label="Fechar notificação"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[#A5A9B1] hover:bg-white/[0.08] hover:text-[#F2F1F0]"
+                className="-mr-1.5 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-rpm-secondary transition-[background-color,color,transform] duration-[170ms] hover:bg-white/[0.08] hover:text-rpm-text active:scale-[0.96] cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           );

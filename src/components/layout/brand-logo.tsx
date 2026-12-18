@@ -31,11 +31,11 @@ export function BrandLogo({
       />
       {!compact ? (
         <div className="min-w-0 leading-none">
-          <div className="font-[family-name:var(--font-display)] text-[26px] font-extrabold italic tracking-[-0.04em] text-[#F2F1F0] leading-none">
+          <div className="font-[family-name:var(--font-display)] text-[26px] font-extrabold italic tracking-[-0.04em] text-rpm-text leading-none">
             RPM
           </div>
           {showSlogan ? (
-            <div className="mt-1 text-[10px] tracking-[0.01em] text-[#A5A9B1] whitespace-nowrap">
+            <div className="mt-1 text-[11px] tracking-[0.01em] text-rpm-secondary whitespace-nowrap">
               Inteligência sobre rodas.
             </div>
           ) : null}

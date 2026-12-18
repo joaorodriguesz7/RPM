@@ -42,26 +42,28 @@ export function EmptyState({
     <div
       role="status"
       className={cn(
-        'flex flex-col items-center justify-center rounded-[14px] border border-dashed border-white/[0.14] bg-[#0D0F12]/80 text-center',
+        'flex flex-col items-center justify-center rounded-[14px] border border-dashed border-white/[0.14] bg-rpm-inset/80 text-center',
         compact ? 'px-4 py-6 gap-2' : 'px-6 py-10 gap-3',
         className,
       )}
     >
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] bg-[#16191F] text-[#A5A9B1]">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] bg-rpm-raised text-rpm-secondary">
         {icon ?? <Inbox className="h-4 w-4" aria-hidden="true" />}
       </div>
       {eyebrow ? (
-        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#DC7387]">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-rpm-ruby-text">
           {eyebrow}
         </span>
       ) : null}
       <div className="max-w-md space-y-1">
-        <h3 className="font-[family-name:var(--font-display)] text-[15px] font-semibold text-[#F2F1F0]">
+        <h3 className="font-[family-name:var(--font-display)] text-[15px] font-semibold text-rpm-text">
           {title}
         </h3>
-        <p className="text-xs text-[#A5A9B1] leading-relaxed">{description}</p>
+        <p className="text-xs text-rpm-secondary leading-relaxed">{description}</p>
       </div>
-      {action ? <div className="mt-1 flex flex-wrap items-center justify-center gap-2">{action}</div> : null}
+      {action ? (
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-2">{action}</div>
+      ) : null}
     </div>
   );
 }
@@ -87,23 +89,23 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'rounded-[14px] border border-[#F27482]/35 bg-[#1B1215] p-4 sm:p-5 text-left',
+        'rounded-[14px] border border-rpm-error/35 bg-rpm-danger-well p-4 sm:p-5 text-left',
         className,
       )}
     >
       <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#F27482]" aria-hidden="true" />
+        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rpm-error" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-[family-name:var(--font-display)] text-sm font-semibold text-[#F2F1F0]">
+            <h3 className="font-[family-name:var(--font-display)] text-sm font-semibold text-rpm-text">
               {title}
             </h3>
             <Badge variant="error">Erro</Badge>
           </div>
-          <p className="text-xs text-[#E4C7CC] leading-relaxed">{message}</p>
+          <p className="text-xs text-rpm-error-text/90 leading-relaxed">{message}</p>
           {requestId ? (
-            <p className="font-mono text-[11px] text-[#A5A9B1]">
-              Referência da requisição: <span className="text-[#F2F1F0]">{requestId}</span>
+            <p className="font-mono text-[11px] text-rpm-secondary">
+              Referência da requisição: <span className="text-rpm-text">{requestId}</span>
             </p>
           ) : null}
           {onRetry ? (
@@ -139,21 +141,23 @@ export function StaleState({
     <div
       role="status"
       className={cn(
-        'rounded-[14px] border border-[#F0B454]/30 bg-[#1B1710] p-4 text-left',
+        'rounded-[14px] border border-rpm-warning/30 bg-rpm-warning-surface p-4 text-left',
         className,
       )}
     >
       <div className="flex items-start gap-3">
-        <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-[#F0B454]" aria-hidden="true" />
+        <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-rpm-warning" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[13px] font-semibold text-[#F2F1F0]">{title}</h3>
+            <h3 className="text-[13px] font-semibold text-rpm-text">{title}</h3>
             <Badge variant="warning">Referência defasada</Badge>
             {lastUpdatedLabel ? (
-              <span className="font-mono text-[11px] text-[#E6C792]">{lastUpdatedLabel}</span>
+              <span className="font-mono text-[11px] text-rpm-warning-text">
+                {lastUpdatedLabel}
+              </span>
             ) : null}
           </div>
-          <p className="text-xs text-[#D8C6A7] leading-relaxed">{description}</p>
+          <p className="text-xs text-rpm-warning-text/85 leading-relaxed">{description}</p>
           {action ? <div className="pt-2">{action}</div> : null}
         </div>
       </div>
@@ -165,7 +169,11 @@ type UnifiedStatus = DataStatus | EquipmentStatus;
 
 const STATUS_META: Record<
   UnifiedStatus,
-  { label: string; variant: 'verified' | 'warning' | 'error' | 'neutral' | 'outline'; icon: typeof CheckCircle2 }
+  {
+    label: string;
+    variant: 'verified' | 'warning' | 'error' | 'neutral' | 'outline';
+    icon: typeof CheckCircle2;
+  }
 > = {
   verified: { label: 'Verificado', variant: 'verified', icon: CheckCircle2 },
   standard: { label: 'De série', variant: 'verified', icon: CheckCircle2 },

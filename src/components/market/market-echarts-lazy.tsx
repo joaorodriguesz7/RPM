@@ -13,7 +13,7 @@ export const MarketEchartsLazy = dynamic(
       <div
         role="status"
         aria-label="Carregando gráfico histórico FIPE"
-        className="space-y-3 rounded-[14px] border border-white/[0.08] bg-[#111316] p-4"
+        className="space-y-3 rounded-[14px] border border-white/[0.08] bg-rpm-surface p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
