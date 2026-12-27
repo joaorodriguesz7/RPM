@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { CatalogListResponse, CatalogSort, CatalogViewMode } from '@/shared/api-contracts';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
-import { Badge, Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/card';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, StaleState } from '@/components/ui/states';
@@ -115,25 +115,27 @@ function CatalogGridSkeleton() {
     <div
       role="status"
       aria-label="Carregando veículos do catálogo"
-      className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3"
+      className="grid grid-cols-1 gap-x-6 gap-y-10 pt-2 md:grid-cols-2 xl:grid-cols-3"
     >
       {Array.from({ length: 6 }).map((_, index) => (
-        <div
-          key={index}
-          aria-hidden="true"
-          className="space-y-4 rounded-[16px] border border-white/[0.08] bg-rpm-surface p-4 sm:p-5"
-        >
-          <Skeleton className="aspect-[16/10] w-full rounded-[12px]" />
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-5 w-44" />
-            <Skeleton className="h-3.5 w-3/4" />
-          </div>
-          <Skeleton className="h-12 w-full rounded-[10px]" />
-          <div className="flex gap-2">
-            <Skeleton className="h-9 flex-1 rounded-[10px]" />
-            <Skeleton className="h-9 w-24 rounded-[10px]" />
-            <Skeleton className="h-9 w-9 rounded-[10px]" />
+        <div key={index} aria-hidden="true" className="pt-8">
+          <div className="space-y-4 rounded-[18px] border border-white/[0.08] bg-rpm-surface px-5 pb-5">
+            <Skeleton className="-mt-8 aspect-[16/10] w-full rounded-[14px]" />
+            <div className="space-y-2 pt-1">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-5 w-44" />
+              <Skeleton className="h-3.5 w-3/4" />
+            </div>
+            <div className="space-y-2 border-t border-white/[0.06] pt-3">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-4/5" />
+            </div>
+            <div className="flex gap-2 border-t border-white/[0.06] pt-3">
+              <Skeleton className="h-9 flex-1 rounded-[10px]" />
+              <Skeleton className="h-9 w-24 rounded-[10px]" />
+              <Skeleton className="h-9 w-9 rounded-[10px]" />
+            </div>
           </div>
         </div>
       ))}
@@ -362,14 +364,14 @@ export function ExploreWorkspace() {
   }, [facets]);
 
   return (
-    <div className="space-y-6">
-      {/* Compact Sophisticated Discovery Bar (Advanced Filters Collapsed by Default) */}
-      <Card className="space-y-3.5 p-4 sm:p-5">
-        {/* Row 1: Protagonist Search + Sort + Collapsible Advanced Filters Toggle */}
+    <div className="space-y-8">
+      {/* Open Quiet Architectural Discovery Bar (No heavy container box) */}
+      <section aria-label="Busca e filtros do catálogo" className="space-y-4 border-b border-white/[0.08] pb-6">
+        {/* Row 1: Protagonist Search Spotlight + Sort + Collapsible Filters Button */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative flex-1">
+          <div className="rpm-search-spotlight flex min-h-[48px] flex-1 items-center px-4">
             <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-rpm-secondary"
+              className="h-4 w-4 shrink-0 text-rpm-secondary"
               aria-hidden="true"
             />
             <input
@@ -378,7 +380,7 @@ export function ExploreWorkspace() {
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Buscar por fabricante, modelo, versão, ano ou código FIPE (ex.: Corolla 2026, Onix, 004519-5)..."
               aria-label="Pesquisar no catálogo de veículos"
-              className="rpm-input pl-10 pr-10 text-xs sm:text-[13px]"
+              className="min-h-[46px] w-full bg-transparent px-3 text-xs sm:text-sm text-rpm-text placeholder:text-rpm-muted focus:outline-none"
             />
             {searchInput ? (
               <button
@@ -388,7 +390,7 @@ export function ExploreWorkspace() {
                   setSearchInput('');
                   setFilters((prev) => ({ ...prev, q: '' }));
                 }}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.08] hover:text-rpm-text cursor-pointer"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.08] hover:text-rpm-text cursor-pointer"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -407,7 +409,7 @@ export function ExploreWorkspace() {
                     sort: event.target.value as CatalogSort,
                   }))
                 }
-                className="rpm-input w-full px-3 text-xs font-medium sm:w-auto sm:min-w-[196px] cursor-pointer"
+                className="rpm-input min-h-[44px] w-full rounded-full px-4 text-xs font-medium sm:w-auto sm:min-w-[204px] cursor-pointer"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value} className="bg-rpm-surface">
@@ -424,6 +426,7 @@ export function ExploreWorkspace() {
               aria-controls="explore-advanced-filters"
               onClick={() => setShowAdvancedFilters((prev) => !prev)}
               className={cn(
+                'rounded-full px-4',
                 advancedFilterCount > 0 && 'border-rpm-ruby-light/45 text-rpm-ruby-soft',
               )}
             >
@@ -435,10 +438,10 @@ export function ExploreWorkspace() {
           </div>
         </div>
 
-        {/* Row 2: Clean Body-Type Chips (Horizontal Scroll on Mobile) + Complete-Specs Switch */}
+        {/* Row 2: Open Body-Type Chips Rail + Complete-Specs Switch */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-0"
+            className="flex items-center gap-2 overflow-x-auto pb-0.5 rpm-scrollbar-none sm:flex-wrap sm:overflow-visible sm:pb-0"
             role="group"
             aria-label="Filtrar por carroceria"
           >
@@ -447,10 +450,10 @@ export function ExploreWorkspace() {
               aria-pressed={filters.bodyType === ''}
               onClick={() => setFilters((prev) => ({ ...prev, bodyType: '' }))}
               className={cn(
-                'min-h-[38px] sm:min-h-[34px] shrink-0 rounded-[9px] border px-3 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
+                'min-h-[38px] sm:min-h-[34px] shrink-0 rounded-full border px-3.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
                 filters.bodyType === ''
                   ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
-                  : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
+                  : 'border-white/[0.09] bg-transparent text-rpm-secondary hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-rpm-text',
               )}
             >
               Todas
@@ -470,10 +473,10 @@ export function ExploreWorkspace() {
                     }))
                   }
                   className={cn(
-                    'inline-flex min-h-[38px] sm:min-h-[34px] shrink-0 items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
+                    'inline-flex min-h-[38px] sm:min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors duration-[170ms] cursor-pointer',
                     active
                       ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
-                      : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
+                      : 'border-white/[0.09] bg-transparent text-rpm-secondary hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-rpm-text',
                   )}
                 >
                   <span>{body.name}</span>
@@ -495,11 +498,11 @@ export function ExploreWorkspace() {
               setFilters((prev) => ({ ...prev, onlyComplete: !prev.onlyComplete }))
             }
             className={cn(
-              'inline-flex min-h-[38px] sm:min-h-[34px] shrink-0 items-center gap-2.5 self-start rounded-[9px] border px-3 text-xs font-medium cursor-pointer select-none sm:self-auto',
+              'inline-flex min-h-[38px] sm:min-h-[34px] shrink-0 items-center gap-2.5 self-start rounded-full border px-3.5 text-xs font-medium cursor-pointer select-none sm:self-auto',
               'transition-[background-color,border-color,color] duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
               filters.onlyComplete
                 ? 'border-rpm-ruby-light/55 bg-rpm-ruby/25 text-rpm-ruby-soft'
-                : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
+                : 'border-white/[0.09] bg-transparent text-rpm-secondary hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-rpm-text',
             )}
           >
             <span
@@ -520,20 +523,20 @@ export function ExploreWorkspace() {
           </button>
         </div>
 
-        {/* Collapsible Advanced Filters Panel (Hidden by Default for Instant Card Discovery) */}
+        {/* Collapsible Advanced Filters Tray (Progressive Disclosure) */}
         {showAdvancedFilters ? (
           <div
             id="explore-advanced-filters"
-            className="space-y-3 border-t rpm-hairline pt-4"
+            className="rpm-reveal space-y-3.5 rounded-[16px] border border-white/[0.08] bg-rpm-surface/85 p-4 sm:p-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-secondary">
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-rpm-secondary">
                 Filtros avançados
               </span>
               <button
                 type="button"
                 onClick={() => setShowAdvancedFilters(false)}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-[8px] px-2 text-xs text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-[8px] px-2.5 text-xs text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
               >
                 <span>Recolher</span>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -686,10 +689,7 @@ export function ExploreWorkspace() {
 
         {/* Removable Active Filter Chips */}
         {activeFilterChips.length > 0 ? (
-          <div
-            className="flex flex-wrap items-center gap-2 border-t rpm-hairline pt-3"
-            aria-label="Filtros ativos"
-          >
+          <div className="flex flex-wrap items-center gap-2 pt-1" aria-label="Filtros ativos">
             {activeFilterChips.map((chip) => (
               <button
                 key={chip.key}
@@ -702,15 +702,15 @@ export function ExploreWorkspace() {
               </button>
             ))}
 
-            <Button variant="ghost" size="sm" onClick={resetAllFilters}>
+            <Button variant="ghost" size="sm" onClick={resetAllFilters} className="rounded-full">
               <FilterX className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
               <span>Limpar filtros ({activeFilterCount})</span>
             </Button>
           </div>
         ) : null}
 
-        {/* Results Summary & Discrete View Mode Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t rpm-hairline pt-3 text-xs">
+        {/* Quiet Results Summary & View Mode Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 text-xs">
           <div className="flex flex-wrap items-center gap-2 text-rpm-secondary">
             {catalogQuery.isLoading ? (
               <span>Consultando catálogo...</span>
@@ -736,15 +736,19 @@ export function ExploreWorkspace() {
                   </Badge>
                 ) : null}
                 {!filters.onlyComplete && items.length > 0 ? (
-                  <Badge variant="outline">
-                    Nesta página: {formatIntegerPtBr(coverageSummary.curated)} ficha verificada ·{' '}
-                    {formatIntegerPtBr(coverageSummary.pbev)} FIPE + PBEV
-                  </Badge>
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-rpm-muted">
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Nesta página: {formatIntegerPtBr(coverageSummary.curated)} ficha verificada ·{' '}
+                      {formatIntegerPtBr(coverageSummary.pbev)} FIPE + PBEV
+                    </span>
+                  </span>
                 ) : null}
                 {latestReferenceMonth ? (
-                  <Badge variant="outline" className="font-mono">
-                    FIPE ref. {latestReferenceMonth}
-                  </Badge>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-rpm-muted">
+                    <span aria-hidden="true">·</span>
+                    <span>FIPE ref. {latestReferenceMonth}</span>
+                  </span>
                 ) : null}
               </>
             ) : (
@@ -763,10 +767,10 @@ export function ExploreWorkspace() {
                 }))
               }
               className={cn(
-                'inline-flex min-h-[36px] sm:min-h-[34px] items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium transition-colors duration-[150ms] cursor-pointer',
+                'inline-flex min-h-[36px] sm:min-h-[34px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors duration-[150ms] cursor-pointer',
                 filters.view === 'raw'
                   ? 'border-rpm-ruby-light/55 bg-rpm-ruby/25 text-rpm-ruby-soft'
-                  : 'border-white/[0.09] bg-white/[0.03] text-rpm-secondary hover:border-white/[0.18] hover:text-rpm-text',
+                  : 'border-white/[0.09] bg-transparent text-rpm-secondary hover:border-white/[0.18] hover:bg-white/[0.04] hover:text-rpm-text',
               )}
             >
               <Layers className="h-3.5 w-3.5" aria-hidden="true" />
@@ -776,7 +780,7 @@ export function ExploreWorkspace() {
             </button>
           ) : null}
         </div>
-      </Card>
+      </section>
 
       {/* Stale Reference Banner */}
       {isStale ? (
@@ -787,7 +791,7 @@ export function ExploreWorkspace() {
         />
       ) : null}
 
-      {/* Main Content Area: Loading / Error / Empty / Real Results Grid */}
+      {/* Main Content Area: Loading / Error / Empty / Showroom Gallery Grid */}
       {catalogQuery.isLoading ? (
         <CatalogGridSkeleton />
       ) : catalogQuery.isError ? (
@@ -843,8 +847,13 @@ export function ExploreWorkspace() {
           }
         />
       ) : (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="space-y-8">
+          <div
+            className={cn(
+              'grid grid-cols-1 gap-x-6 gap-y-10 pt-2 md:grid-cols-2 xl:grid-cols-3 transition-opacity duration-[220ms]',
+              catalogQuery.isFetching && !catalogQuery.isFetchingNextPage && 'opacity-75',
+            )}
+          >
             {items.map((item) => (
               <VehicleCard
                 key={item.id}
@@ -859,7 +868,7 @@ export function ExploreWorkspace() {
           </div>
 
           {/* Open Hairline Cursor Pagination Footer */}
-          <div className="flex flex-col items-center justify-between gap-3 border-t rpm-hairline pt-4 sm:flex-row">
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.08] pt-5 sm:flex-row">
             <p className="text-xs text-rpm-secondary">
               Exibindo{' '}
               <span className="font-mono font-semibold text-rpm-text tabular-nums">
@@ -880,6 +889,7 @@ export function ExploreWorkspace() {
                 onClick={() => {
                   void catalogQuery.fetchNextPage();
                 }}
+                className="rounded-full px-5"
               >
                 Carregar mais
               </Button>

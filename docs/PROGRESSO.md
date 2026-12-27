@@ -390,3 +390,23 @@
   - **Gate Independente SENTINEL:** **`READY`** (`0` `CRITICAL`, `0` `HIGH`, `0` `MEDIUM`).
 - **Orçamento / cota:** **`R$ 0`** (`0` novas dependências); Neon Free inalterado (`17,95 MB`, `1,75%`).
 - **Próximo passo proposto:** avaliação visual humana pelo usuário e autorização para `git commit` e `git push` da **Fase 8** para `origin/main` (publicando na Vercel).
+
+
+---
+
+## Checkpoint — Fase 8 · Revisão 2 (Premium Automotive Art Direction — Referência 80K Ferr Studio)
+
+- **Data / fase / objetivo:** 2026-12-27 / Fase 8 (Revisão 2 — *Premium Automotive Art Direction*) / Elevar o RPM ao padrão de direção artística, protagonismo automotivo, silêncio visual e fluidez inspirado em `https://80k-ferrstudio.vercel.app/`, preservando identidade original (`Obsidian`, `Graphite`, `Ruby Metallic #8C1025`, `Platinum`), ativos licenciados reais, 4 modelos 3D CC BY 4.0 e orçamento **`R$ 0`**.
+- **Especialistas acionados:** **AURA** em 3 waves coordenadas (Wave 1: `globals.css`, novo `automotive-stage.tsx` e `app-shell.tsx` silencioso; Wave 2 em paralelo: Home editorial + busca spotlight + trilho horizontal + banda *Em destaque*, Explorar com *breakout* e Ficha Individual Imersiva + 3D opt-in elegível; Wave 3 em paralelo: Comparador, Mercado FIPE com animação interpretativa ECharts, Simuladores e Ruby Studio 3D com `<StudioTurntableStage />`) e **SENTINEL** (gate independente final + revalidação incremental → **`READY`**, `0` `CRITICAL`/`HIGH`/`MEDIUM`/`LOW`).
+- **Principais entregas implementadas (`16` arquivos modificados + `1` componente novo; `0` mudanças em API/BD/migrações/`package.json`):**
+  - `src/components/domain/automotive-stage.tsx` *(novo)*: `AutomotivePhotoFrame` (`breakout`, vinheta calibrada, sombra de contato e fallback honesto), `StudioTurntableRing` e `HorizontalDiscoveryRail`.
+  - `src/app/globals.css` & `src/components/layout/app-shell.tsx`: `.rpm-detail-stage`, `.rpm-search-spotlight`, `.rpm-breakout-frame`, `.rpm-contact-shadow`, `.rpm-spec-row`, coreografia `.rpm-reveal*` com `prefers-reduced-motion` estrito e shell silencioso `max-w-[1400px]`.
+  - `src/components/domain/{home-workspace,vehicle-card,explore-workspace,vehicle-detail-workspace}.tsx`: Home centralizada com busca spotlight (`role="combobox"`, `Escape`/`onBlur` sem oclusão de foco) + trilho horizontal + banda *Em destaque*; Explorar com showroom cards *breakout*; Ficha Individual monumental com marca d'água de fundo, telemetria horizontal acima da dobra e inspeção 3D Ruby Studio sob demanda exclusivamente para versões compatíveis com os 4 modelos CC BY 4.0 homologados.
+  - `src/components/domain/{compare-header,compare-workspace,spec-table,market-workspace,garage-stage-frame,garage-workspace}.tsx`, `src/components/market/fipe-echarts-chart.tsx`, `src/components/simulators/simulators-workbench.tsx`, `src/engine3d/ruby-studio-canvas.tsx`: mesma linguagem silenciosa nas ferramentas analíticas, animação interpretativa ECharts preservando `connectNulls: false` / `smooth: false`, e plataforma giratória arquitetural `<StudioTurntableStage />` em Three.js (`dispose()` completo, `0` alocações/frame, **`60 FPS`**).
+  - Testes & documentação: `tests/ui/phase8-accessibility.test.tsx` (`+3` testes de regressão: `AutomotivePhotoFrame`/`HorizontalDiscoveryRail`, `HeroSearchSpotlight` teclado/blur/ARIA e 3D opt-in + *Label in Name* na Ficha), `docs/VISUAL-EXCELLENCE-AUDIT.md` (Seção 10).
+- **Evidências reais medidas (build local de produção + Chrome Headless):**
+  - `pnpm audit --audit-level=moderate` (`0` vulns), `pnpm run lint` (`0` erros/warnings), `pnpm run typecheck` (`0` erros), `pnpm test` (**`32/32` arquivos · `197/197` testes PASS**), `pnpm run build` (**`40` rotas**).
+  - **Chrome Headless (`64` verificações em `320–1920 px` + inspeção visual desktop/tablet/mobile):** `0 px` overflow horizontal, `0` controles aninhados, `0` erros console/CSP, `0` requisições 3D no load padrão (inclusive em `/explorar/[peugeot-208]`), **LCP `36–960 ms`**, **CLS `0,0000–0,0038`**, **Ruby Studio 3D a `60 FPS`** (`16,67 ms/frame`, `1.774 ms` carga sob demanda).
+  - **Gate Independente SENTINEL:** **`READY`**.
+- **Orçamento / cota:** **`R$ 0`** (`0` novas dependências); Neon Free inalterado (`17,95 MB`, `1,75%`).
+- **Próximo passo proposto:** avaliação visual humana pelo usuário e autorização para `git commit` e `git push` para `origin/main` (publicando na Vercel).

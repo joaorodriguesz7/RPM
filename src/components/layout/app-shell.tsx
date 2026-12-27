@@ -427,9 +427,9 @@ export function AppShell({ children }: AppShellProps) {
         - Tablet (768–1023px): compact 76px left rail with Radix tooltips
         - Desktop (>=1024px): persistent 236px left sidebar with brand, 6 areas & secondary utilities
       */}
-      <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.1] rpm-glass-dock rpm-safe-bottom px-1 pt-1.5 md:static md:sticky md:top-0 md:z-20 md:flex md:h-dvh md:flex-col md:border-r md:border-t-0 md:border-white/[0.08] md:bg-rpm-side md:backdrop-blur-none md:shadow-none md:px-2.5 md:py-5 lg:px-3.5 lg:py-6">
+      <aside className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] rpm-glass-dock rpm-safe-bottom px-1 pt-1.5 md:static md:sticky md:top-0 md:z-20 md:flex md:h-dvh md:flex-col md:border-r md:border-t-0 md:border-white/[0.05] md:bg-rpm-bg/96 md:backdrop-blur-none md:shadow-none md:px-2.5 md:py-5 lg:px-4 lg:py-6">
         {/* Brand header (tablet compact rail + desktop full editorial header) */}
-        <div className="hidden md:flex md:items-center md:justify-center md:pb-5 md:mb-1 md:border-b md:border-white/[0.07] lg:justify-start lg:px-2 lg:pb-6 lg:mb-2">
+        <div className="hidden md:flex md:items-center md:justify-center md:pb-5 md:mb-1.5 md:border-b md:border-white/[0.05] lg:justify-start lg:px-2 lg:pb-6 lg:mb-3">
           <Link
             href="/"
             aria-label="RPM — Ir para o início"
@@ -465,8 +465,8 @@ export function AppShell({ children }: AppShellProps) {
                       'transition-[background-color,border-color,color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]',
                       'md:min-h-[44px] md:flex-row md:justify-center md:px-0 md:py-2.5 lg:min-h-[42px] lg:justify-start lg:gap-3 lg:px-3 lg:text-left',
                       active
-                        ? 'rpm-nav-active border-transparent md:border-rpm-ruby-light/30'
-                        : 'text-rpm-secondary hover:bg-white/[0.05] hover:text-rpm-text',
+                        ? 'rpm-nav-active border-transparent md:border-rpm-ruby-light/25'
+                        : 'text-rpm-secondary hover:bg-white/[0.04] hover:text-rpm-text',
                     )}
                   >
                     {/* Mobile top Ruby indicator bar */}
@@ -522,14 +522,14 @@ export function AppShell({ children }: AppShellProps) {
         {/* Secondary navigation clearly separated from primary 6 areas */}
         <nav
           aria-label="Navegação secundária"
-          className="hidden md:flex md:flex-col md:gap-1 md:border-t md:border-white/[0.07] md:pt-3"
+          className="hidden md:flex md:flex-col md:gap-1 md:border-t md:border-white/[0.05] md:pt-3.5"
         >
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
                 onClick={() => setAccountModal('favorites')}
-                className="flex min-h-[44px] lg:min-h-[40px] w-full items-center justify-center gap-3 rounded-[10px] border border-transparent px-3 py-2 text-[13px] font-medium text-rpm-secondary transition-colors duration-[170ms] hover:bg-white/[0.05] hover:text-rpm-text lg:justify-start cursor-pointer"
+                className="flex min-h-[44px] lg:min-h-[40px] w-full items-center justify-center gap-3 rounded-[10px] border border-transparent px-3 py-2 text-[13px] font-medium text-rpm-secondary transition-colors duration-[170ms] hover:bg-white/[0.04] hover:text-rpm-text lg:justify-start cursor-pointer"
               >
                 <Heart className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
                 <span className="md:sr-only lg:not-sr-only">Favoritos</span>
@@ -545,7 +545,7 @@ export function AppShell({ children }: AppShellProps) {
               <button
                 type="button"
                 onClick={() => setAccountModal('settings')}
-                className="flex min-h-[44px] lg:min-h-[40px] w-full items-center justify-center gap-3 rounded-[10px] border border-transparent px-3 py-2 text-[13px] font-medium text-rpm-secondary transition-colors duration-[170ms] hover:bg-white/[0.05] hover:text-rpm-text lg:justify-start cursor-pointer"
+                className="flex min-h-[44px] lg:min-h-[40px] w-full items-center justify-center gap-3 rounded-[10px] border border-transparent px-3 py-2 text-[13px] font-medium text-rpm-secondary transition-colors duration-[170ms] hover:bg-white/[0.04] hover:text-rpm-text lg:justify-start cursor-pointer"
               >
                 <Settings className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
                 <span className="md:sr-only lg:not-sr-only">Configurações</span>
@@ -558,7 +558,7 @@ export function AppShell({ children }: AppShellProps) {
         </nav>
 
         {/* Discreet desktop footer */}
-        <div className="hidden lg:block mt-3 border-t border-white/[0.07] px-3 pt-3.5">
+        <div className="hidden lg:block mt-3 border-t border-white/[0.05] px-3 pt-3.5">
           <div className="text-[11px] font-medium text-rpm-secondary">RPM · Plataforma BR</div>
           <div className="mt-0.5 text-[11px] text-rpm-muted">Pessoal · Não comercial</div>
         </div>
@@ -567,7 +567,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Main workspace column */}
       <div className="flex min-w-0 flex-col">
         {/* Sticky Liquid Glass Topbar */}
-        <header className="sticky top-0 z-30 flex h-[60px] md:h-[68px] items-center justify-between gap-3 border-b border-white/[0.08] rpm-glass-topbar px-3.5 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-[56px] md:h-[62px] items-center justify-between gap-3 border-b border-white/[0.05] rpm-glass-topbar px-4 sm:px-6 lg:px-10">
           {/* Mobile brand mark */}
           <Link
             href="/"
@@ -582,33 +582,30 @@ export function AppShell({ children }: AppShellProps) {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Pesquisar marca, modelo ou versão (atalho Command K ou Control K)"
-            className="group flex min-h-[42px] sm:min-h-[40px] min-w-0 flex-1 max-w-[460px] items-center gap-2.5 rounded-[11px] border border-white/[0.1] bg-rpm-surface/80 px-3.5 text-left text-xs sm:text-[13px] text-rpm-secondary shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-[background-color,border-color,color] duration-[170ms] hover:border-white/[0.2] hover:bg-rpm-raised hover:text-rpm-text cursor-pointer"
+            className="group flex min-h-[42px] sm:min-h-[38px] min-w-0 flex-1 max-w-[440px] items-center gap-2.5 rounded-full border border-white/[0.08] bg-rpm-surface/70 px-4 text-left text-xs sm:text-[13px] text-rpm-secondary shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-[background-color,border-color,color] duration-[170ms] hover:border-white/[0.16] hover:bg-rpm-surface hover:text-rpm-text cursor-pointer"
           >
             <Search
               className="h-4 w-4 shrink-0 text-rpm-secondary transition-colors duration-[170ms] group-hover:text-rpm-ruby-text"
               aria-hidden="true"
             />
             <span className="truncate flex-1">Pesquisar marca, modelo ou versão</span>
-            <kbd className="hidden sm:inline-flex shrink-0 items-center rounded-[6px] border border-white/[0.12] bg-rpm-bg/90 px-1.5 py-0.5 font-mono text-[11px] text-rpm-secondary">
+            <kbd className="hidden sm:inline-flex shrink-0 items-center rounded-full border border-white/[0.09] bg-rpm-bg/80 px-2 py-0.5 font-mono text-[10px] tracking-[0.04em] text-rpm-muted">
               ⌘K
             </kbd>
           </button>
 
           {/* Right status & honest visitor/authenticated account control */}
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <Badge
-              variant="outline"
-              className="hidden sm:inline-flex font-mono text-[11px] tracking-[0.06em]"
-            >
+          <div className="flex shrink-0 items-center gap-3 sm:gap-4">
+            <span className="hidden sm:inline-flex items-center font-mono text-[11px] tracking-[0.12em] text-rpm-muted select-none">
               BRASIL · PT-BR
-            </Badge>
+            </span>
 
             {authenticated && user ? (
               <button
                 type="button"
                 onClick={() => setAccountModal('visitor')}
                 aria-label={`Conta de ${user.name ?? user.email} — favoritos, configurações e sessão`}
-                className="inline-flex min-h-[40px] sm:min-h-[38px] items-center gap-2 rounded-full border border-rpm-ruby-light/35 bg-rpm-danger-well pl-1.5 pr-3.5 text-xs font-medium text-rpm-text transition-[background-color,border-color,transform] duration-[170ms] hover:border-rpm-ruby-text/65 hover:bg-rpm-danger-surface active:scale-[0.98] cursor-pointer"
+                className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-2 rounded-full border border-rpm-ruby-light/30 bg-rpm-danger-well/85 pl-1.5 pr-3.5 text-xs font-medium text-rpm-text transition-[background-color,border-color,transform] duration-[170ms] hover:border-rpm-ruby-text/60 hover:bg-rpm-danger-surface active:scale-[0.98] cursor-pointer"
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rpm-ruby font-mono text-[11px] font-semibold text-rpm-text">
                   {userInitials}
@@ -620,7 +617,7 @@ export function AppShell({ children }: AppShellProps) {
                 type="button"
                 onClick={() => setAccountModal('visitor')}
                 aria-label="Visitante — opções de sessão e configurações"
-                className="inline-flex min-h-[40px] sm:min-h-[38px] items-center gap-2 rounded-full border border-white/[0.12] bg-rpm-raised pl-2 pr-3.5 text-xs font-medium text-rpm-text transition-[background-color,border-color,transform] duration-[170ms] hover:border-rpm-ruby-text/45 hover:bg-rpm-elevated active:scale-[0.98] cursor-pointer"
+                className="inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-2 rounded-full border border-white/[0.09] bg-rpm-surface/85 pl-1.5 pr-3.5 text-xs font-medium text-rpm-text transition-[background-color,border-color,transform] duration-[170ms] hover:border-rpm-ruby-text/45 hover:bg-rpm-raised active:scale-[0.98] cursor-pointer"
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rpm-danger-surface text-rpm-ruby-text">
                   <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
@@ -635,7 +632,7 @@ export function AppShell({ children }: AppShellProps) {
         <main
           id="rpm-main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-5 pb-24 sm:px-6 md:pb-10 lg:px-8 lg:pt-7 focus:outline-none"
+          className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-6 pb-24 sm:px-7 md:pb-12 lg:px-10 lg:pt-9 focus:outline-none"
         >
           {children}
         </main>

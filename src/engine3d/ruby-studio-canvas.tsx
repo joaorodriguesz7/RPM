@@ -31,11 +31,13 @@ const STUDIO_3D_PALETTE = {
   cycloramaBg: '#090A0C',
   floorSatin: '#0F1218',
   floorOuter: '#0B0D11',
+  turntableOuterMatte: '#3A3F49',
   rubyRimAccent: '#C8183A',
   rubyRingAccent: '#D45368',
   platinumRingAccent: '#E2E4EA',
   keyLightWarmWhite: '#FBFBFD',
   coolFillLeft: '#D6E2F5',
+  warmKickRight: '#EDE6E9',
   rearContourNeutral: '#F4ECEF',
   hemiSky: '#E6EAF2',
   hemiGround: '#11141B',
@@ -195,6 +197,119 @@ function normalizeAndGroundVehicle(gltfScene: THREE.Group): THREE.Group {
   return wrapper;
 }
 
+function StudioTurntableStage() {
+  const resources = useMemo(() => {
+    const innerDiscGeo = new THREE.CircleGeometry(3.22, 72);
+    const innerDiscMat = new THREE.MeshStandardMaterial({
+      color: STUDIO_3D_PALETTE.floorSatin,
+      roughness: 0.3,
+      metalness: 0.38,
+      envMapIntensity: 0.68,
+    });
+
+    const outerFloorGeo = new THREE.CircleGeometry(20, 64);
+    const outerFloorMat = new THREE.MeshStandardMaterial({
+      color: STUDIO_3D_PALETTE.floorOuter,
+      roughness: 0.86,
+      metalness: 0.1,
+      envMapIntensity: 0.28,
+    });
+
+    // Architectural turntable bezel: matte dark-silver anodized ring anchoring every vehicle
+    const outerBezelRingGeo = new THREE.RingGeometry(3.16, 3.23, 96);
+    const outerBezelRingMat = new THREE.MeshStandardMaterial({
+      color: STUDIO_3D_PALETTE.turntableOuterMatte,
+      roughness: 0.44,
+      metalness: 0.68,
+      envMapIntensity: 0.92,
+    });
+
+    // Signature Metallic Ruby calibration hairline ring
+    const rubyHairlineGeo = new THREE.RingGeometry(2.42, 2.442, 96);
+    const rubyHairlineMat = new THREE.MeshBasicMaterial({
+      color: STUDIO_3D_PALETTE.rubyRingAccent,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+
+    // Subtle outer platinum datum ring framing the turntable footprint
+    const platinumDatumGeo = new THREE.RingGeometry(3.32, 3.335, 96);
+    const platinumDatumMat = new THREE.MeshBasicMaterial({
+      color: STUDIO_3D_PALETTE.platinumRingAccent,
+      transparent: true,
+      opacity: 0.11,
+      depthWrite: false,
+    });
+
+    return {
+      innerDiscGeo,
+      innerDiscMat,
+      outerFloorGeo,
+      outerFloorMat,
+      outerBezelRingGeo,
+      outerBezelRingMat,
+      rubyHairlineGeo,
+      rubyHairlineMat,
+      platinumDatumGeo,
+      platinumDatumMat,
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      resources.innerDiscGeo.dispose();
+      resources.innerDiscMat.dispose();
+      resources.outerFloorGeo.dispose();
+      resources.outerFloorMat.dispose();
+      resources.outerBezelRingGeo.dispose();
+      resources.outerBezelRingMat.dispose();
+      resources.rubyHairlineGeo.dispose();
+      resources.rubyHairlineMat.dispose();
+      resources.platinumDatumGeo.dispose();
+      resources.platinumDatumMat.dispose();
+    };
+  }, [resources]);
+
+  return (
+    <group name="RubyStudioTurntableStage">
+      <mesh
+        geometry={resources.innerDiscGeo}
+        material={resources.innerDiscMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.0012, 0]}
+        receiveShadow
+      />
+      <mesh
+        geometry={resources.outerFloorGeo}
+        material={resources.outerFloorMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.004, 0]}
+        receiveShadow
+      />
+      <mesh
+        geometry={resources.outerBezelRingGeo}
+        material={resources.outerBezelRingMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.001, 0]}
+        receiveShadow
+      />
+      <mesh
+        geometry={resources.rubyHairlineGeo}
+        material={resources.rubyHairlineMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.0014, 0]}
+      />
+      <mesh
+        geometry={resources.platinumDatumGeo}
+        material={resources.platinumDatumMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.0008, 0]}
+      />
+    </group>
+  );
+}
+
 function EnvironmentReadyNotifier() {
   const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
@@ -235,6 +350,11 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
 
   const hasMountedRef = useRef(false);
   const reducedMotion = useMemo(() => prefersReducedMotion(), []);
+  // Pre-allocated scratch math objects — ZERO per-frame allocations inside useFrame
+  const scratchTargetRef = useRef(new THREE.Vector3());
+  const scratchSphericalRef = useRef(new THREE.Spherical());
+  const scratchOffsetRef = useRef(new THREE.Vector3());
+  const keyboardUpAxisRef = useRef(new THREE.Vector3(0, 1, 0));
 
   // Trigger smooth spherical orbital (or instant when reduced motion) camera preset transition
   useEffect(() => {
@@ -316,9 +436,9 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
     const { camera, invalidate } = getThree();
 
     transitionRef.current = null;
-    const offset = camera.position.clone().sub(controls.target);
-    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), keyboardNudge.deltaRad);
-    camera.position.copy(controls.target).add(offset);
+    scratchOffsetRef.current.copy(camera.position).sub(controls.target);
+    scratchOffsetRef.current.applyAxisAngle(keyboardUpAxisRef.current, keyboardNudge.deltaRad);
+    camera.position.copy(controls.target).add(scratchOffsetRef.current);
     controls.update();
     invalidate();
   }, [keyboardNudge, getThree]);
@@ -335,16 +455,16 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
     const activeCamera = state.camera;
     const elapsed = performance.now() - tr.startedAt;
     const rawT = Math.min(Math.max(elapsed / tr.durationMs, 0), 1);
-    // Smooth quartic-out studio dolly curve
-    const eased = 1 - Math.pow(1 - rawT, 4);
+    // Weighted quintic-out studio dolly curve (cinematic deceleration, zero overshoot)
+    const eased = 1 - Math.pow(1 - rawT, 5);
 
-    const currentTarget = new THREE.Vector3().lerpVectors(tr.fromTarget, tr.toTarget, eased);
-    const currentSpherical = new THREE.Spherical(
+    const currentTarget = scratchTargetRef.current.lerpVectors(tr.fromTarget, tr.toTarget, eased);
+    scratchSphericalRef.current.set(
       THREE.MathUtils.lerp(tr.fromSpherical.radius, tr.toSpherical.radius, eased),
       THREE.MathUtils.lerp(tr.fromSpherical.phi, tr.toSpherical.phi, eased),
       tr.fromSpherical.theta + tr.thetaDelta * eased,
     );
-    const nextOffset = new THREE.Vector3().setFromSpherical(currentSpherical);
+    const nextOffset = scratchOffsetRef.current.setFromSpherical(scratchSphericalRef.current);
     activeCamera.position.copy(currentTarget).add(nextOffset);
 
     if (activeCamera instanceof THREE.PerspectiveCamera) {
@@ -373,8 +493,8 @@ function CameraRig({ preset, presetRevision, keyboardNudge }: CameraRigProps) {
       ref={controlsRef}
       makeDefault
       enableDamping={!reducedMotion}
-      dampingFactor={Math.min(CAMERA_LIMITS.dampingFactor, 0.062)}
-      rotateSpeed={0.85}
+      dampingFactor={Math.min(CAMERA_LIMITS.dampingFactor, 0.055)}
+      rotateSpeed={0.82}
       zoomSpeed={0.85}
       enablePan={false}
       minDistance={CAMERA_LIMITS.minDistance}
@@ -687,14 +807,14 @@ function VehicleStageContent({
       <Suspense fallback={null}>
         <Environment
           files={asset.hdriUrl}
-          environmentIntensity={0.88}
+          environmentIntensity={0.92}
           resolution={256}
           frames={1}
         >
           {/* Overhead-front key softbox sculpting hood & roof highlights */}
           <Lightformer
             form="rect"
-            intensity={2.3}
+            intensity={2.45}
             color={STUDIO_3D_PALETTE.keyLightWarmWhite}
             position={[0.4, 6.0, 2.2]}
             rotation={[Math.PI / 2.25, 0, 0]}
@@ -703,11 +823,11 @@ function VehicleStageContent({
           {/* Secondary overhead spine strip for crisp bodywork reflection line */}
           <Lightformer
             form="rect"
-            intensity={1.35}
+            intensity={1.45}
             color={STUDIO_3D_PALETTE.keyLightWarmWhite}
             position={[0, 5.4, -1.8]}
             rotation={[Math.PI / 2, 0, 0]}
-            scale={[5.6, 1.4, 1]}
+            scale={[5.8, 1.4, 1]}
           />
           {/* Subtle cool lateral fill panel (left) */}
           <Lightformer
@@ -718,10 +838,19 @@ function VehicleStageContent({
             rotation={[0, Math.PI / 2.2, 0]}
             scale={[6.8, 2.1, 1]}
           />
+          {/* Gentle warm-platinum right kick strip revealing bodywork creases */}
+          <Lightformer
+            form="rect"
+            intensity={0.72}
+            color={STUDIO_3D_PALETTE.warmKickRight}
+            position={[6.6, 2.2, 1.8]}
+            rotation={[0, -Math.PI / 2.15, 0]}
+            scale={[5.6, 1.6, 1]}
+          />
           {/* Signature subtle Metallic Ruby rear rim accent */}
           <Lightformer
             form="ring"
-            intensity={0.48}
+            intensity={0.56}
             color={STUDIO_3D_PALETTE.rubyRimAccent}
             position={[5.4, 2.2, -4.8]}
             rotation={[0, -Math.PI / 1.35, 0]}
@@ -730,7 +859,7 @@ function VehicleStageContent({
           {/* Rear contour rim strip separating dark bodywork from obsidian cyclorama */}
           <Lightformer
             form="rect"
-            intensity={0.78}
+            intensity={0.86}
             color={STUDIO_3D_PALETTE.rearContourNeutral}
             position={[0, 3.2, -6.6]}
             rotation={[0, 0, 0]}
@@ -740,84 +869,45 @@ function VehicleStageContent({
         <EnvironmentReadyNotifier />
       </Suspense>
 
-      {/* Studio direct lighting rig: soft front-top key + subtle cool fill + discrete Ruby rear rim */}
-      <hemisphereLight args={[STUDIO_3D_PALETTE.hemiSky, STUDIO_3D_PALETTE.hemiGround, 0.38]} />
+      {/* Studio 3-point direct lighting rig: soft overhead key + subtle cool fill + Ruby rear rim */}
+      <hemisphereLight args={[STUDIO_3D_PALETTE.hemiSky, STUDIO_3D_PALETTE.hemiGround, 0.4]} />
       <directionalLight
-        position={[4.4, 7.6, 5.6]}
-        intensity={1.2}
+        position={[4.2, 8.2, 5.4]}
+        intensity={1.25}
         color={STUDIO_3D_PALETTE.keyLightWarmWhite}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0003}
       />
       <pointLight
-        position={[-3.8, 2.0, -4.8]}
-        intensity={1.55}
+        position={[-3.6, 2.1, -4.8]}
+        intensity={1.65}
         distance={14}
         decay={2}
         color={STUDIO_3D_PALETTE.rubyRimAccent}
       />
       <pointLight
         position={[-5.4, 2.8, 3.2]}
-        intensity={0.45}
+        intensity={0.48}
         distance={15}
         decay={2}
         color={STUDIO_3D_PALETTE.coolFillLeft}
       />
 
-      {/* Satin-dark studio turntable inner floor (subtle HDRI reflection, zero extra GPU pass) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]} receiveShadow>
-        <circleGeometry args={[3.4, 72]} />
-        <meshStandardMaterial
-          color={STUDIO_3D_PALETTE.floorSatin}
-          roughness={0.34}
-          metalness={0.32}
-          envMapIntensity={0.62}
-        />
-      </mesh>
+      {/* Architectural studio turntable floor + machined dark-silver bezel + Ruby calibration ring (disposed cleanly on unmount) */}
+      <StudioTurntableStage />
 
-      {/* Matte obsidian outer cyclorama floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.003, 0]} receiveShadow>
-        <circleGeometry args={[18, 64]} />
-        <meshStandardMaterial
-          color={STUDIO_3D_PALETTE.floorOuter}
-          roughness={0.82}
-          metalness={0.12}
-          envMapIntensity={0.32}
-        />
-      </mesh>
-
-      {/* Hairline Ruby Studio calibration floor ring + outer platinum studio track */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
-        <ringGeometry args={[2.38, 2.405, 96]} />
-        <meshBasicMaterial
-          color={STUDIO_3D_PALETTE.rubyRingAccent}
-          transparent
-          opacity={0.28}
-          depthWrite={false}
-        />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 0]}>
-        <ringGeometry args={[3.38, 3.4, 96]} />
-        <meshBasicMaterial
-          color={STUDIO_3D_PALETTE.platinumRingAccent}
-          transparent
-          opacity={0.09}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {/* Homologated vehicle mesh + 1-frame baked ContactShadows after GLB mounts */}
+      {/* Homologated vehicle mesh + crisp 1-frame baked ContactShadows after GLB mounts */}
       {loadedModel ? (
         <>
           <primitive object={loadedModel.group} />
           <ContactShadows
             key={loadedModel.key}
-            position={[0, 0.002, 0]}
-            opacity={0.76}
-            scale={8.6}
-            blur={1.95}
-            far={3.6}
+            position={[0, 0.0022, 0]}
+            opacity={0.82}
+            scale={8.2}
+            blur={1.72}
+            far={3.4}
             resolution={512}
             frames={1}
             color={STUDIO_3D_PALETTE.contactShadow}
@@ -995,7 +1085,7 @@ export default function RubyStudioCanvas({
             </p>
             <p className="text-xs text-rpm-secondary leading-relaxed">
               A GPU suspendeu o contexto 3D temporariamente. Aguardando restauração automática ou
-              alterne para o modo fotográfico sem perder seus dados da garagem.
+              alterne para o modo fotográfico sem perder seus dados.
             </p>
           </div>
         </div>

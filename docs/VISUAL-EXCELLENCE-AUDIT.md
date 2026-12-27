@@ -141,3 +141,36 @@ A aplicação compilada (`next build` + `next start`) foi auditada em **Chrome H
 ## 9. Veredito Técnico Final
 
 **FASE 08 TECNICAMENTE CONCLUÍDA — `READY` (SENTINEL).** Todos os 5 problemas críticos **P0** e todas as melhorias **P1** previstas nas seções 6 a 22 foram implementadas no código-fonte, auditadas visualmente em navegador real nas 9 resoluções, cobertas por testes de regressão (`194/194` passando) e aprovadas no gate independente de segurança e acessibilidade, preservando integralmente o orçamento de **`R$ 0`**, o isolamento 3D e os contratos de dados reais do RPM.
+
+
+---
+
+## 10. Revisão 2 — Premium Automotive Art Direction (Referência `80k-ferrstudio.vercel.app`)
+
+- **Data:** 2026-12-27
+- **Commit base anterior:** `08cccd8`
+- **Referência visual prioritária inspecionada em Chrome Headless:** `https://80k-ferrstudio.vercel.app/` (Home, seção *Featured*, página individual de veículo e mobile `390×844` — estudada exclusivamente para composição, direção artística, silêncio visual e escala automotiva, **sem copiar marca, código ou ativos**).
+- **Orçamento operacional:** **`R$ 0`** (`0` novas dependências, `0` serviços pagos, `0` alterações em APIs/banco/migrações/`next.config.ts`).
+- **Veredito técnico final (Gate Independente SENTINEL):** **`READY`** (`0` `CRITICAL`, `0` `HIGH`, `0` `MEDIUM`, `0` `LOW`).
+
+### 10.1 Decisões de Direção Artística (Identidade 100% Original RPM)
+1. **Silêncio visual e contenção:** redução drástica de caixas aninhadas (*box-in-box*), bordas repetidas e acúmulo de badges sobre fotografias; adoção de linhas técnicas calmas chave-valor (`.rpm-spec-row`), espaço negativo generoso e sidebar/topbar silenciosos (`border-white/[0.05]`, `max-w-[1400px]`).
+2. **Apresentação automotiva de estúdio com honestidade de ativos:** criação de `src/components/domain/automotive-stage.tsx` (`AutomotivePhotoFrame`, `StudioTurntableRing`, `HorizontalDiscoveryRail`) + `.rpm-detail-stage`, `.rpm-search-spotlight`, `.rpm-breakout-frame`, `.rpm-contact-shadow` e coreografia `.rpm-reveal*` em `src/app/globals.css`. Como as 574 fotografias reais licenciadas do catálogo (CarImages / Wikimedia Commons / Openverse) são fotografias retangulares (não recortes PNG transparentes), aplicou-se **enquadramento padronizado `16:10`/`16:9` com *breakout* controlado acima da borda do card (`-mt-8`), vinheta de estúdio e sombra de contato elíptica profunda** — tratando Fiat Uno, VW Gol, Onix, Corolla, Civic e SUVs com o mesmo rigor visual de um supercarro, sem hacks destrutivos ou simulações falsas.
+3. **Home Editorial (`home-workspace.tsx`):** abertura centralizada com tipografia display monumental (`Inteligência sobre rodas.`, até `72 px`), pílula protagonista de busca ao vivo (`.rpm-search-spotlight` com `role="combobox"`, `aria-expanded`, `aria-controls`, fechamento em `Escape`/`onBlur` sem oclusão de foco WCAG 2.2 SC 2.4.11), atalhos diretos discretos, **Trilho Horizontal "Destaques do catálogo"** já visível na dobra inicial com *breakout* e setas circulares `←`/`→`, **Banda "Em destaque" assimétrica** em grande escala sobre plataforma giratória, Radar FIPE, Comparador Rápido e `<dl>` secundário de cobertura da base.
+4. **Explorar (`explore-workspace.tsx`, `vehicle-card.tsx`):** filtros em faixa aberta silenciosa (colapsáveis para critérios avançados) e showroom cards com *breakout* superior, sombra de contato, zero poluição de badges na foto, linhas `.rpm-spec-row` e preservação integral dos seletores dinâmicos de Ano/Câmbio/Motorização.
+5. **Ficha Individual Imersiva + 3D Elegível (`vehicle-detail-workspace.tsx`):** palco monumental `.rpm-detail-stage` com marca d'água tipográfica gigante do fabricante em camada de fundo, veículo em grande escala sobre `StudioTurntableRing` + sombra de contato, **faixa horizontal de telemetria rápida integralmente acima da dobra em `1440×900`** (FIPE, Ano/Versão, Potência, Torque, Consumo PBEV) e **inspeção 3D Ruby Studio estritamente sob demanda (`next/dynamic({ ssr: false })`) SOMENTE quando `resolveHomologated3dAsset` casa com um dos 4 modelos CC BY 4.0 homologados** (zero download 3D no load inicial; modelos inelegíveis mantêm apresentação fotográfica pura sem simular 3D).
+6. **Comparador, Mercado FIPE e Simuladores:** alinhamento integral à direção silenciosa (`AutomotivePhotoFrame` + contato no `CompareHeader`, superfícies abertas no `CompareWorkspace`/`SpecTable`, protagonismo FIPE + animação interpretativa ECharts `520 ms cubicOut` desativada sob `prefers-reduced-motion` preservando rigorosamente `connectNulls: false` e `smooth: false`, e `SimulatorsWorkbench` com `.rpm-hero-rim`, `.rpm-spec-row` e zero alteração nos motores determinísticos).
+7. **Minha Garagem — Ruby Studio 3D (`ruby-studio-canvas.tsx`, `garage-stage-frame.tsx`, `garage-workspace.tsx`):** palco em largura total acima da faixa arquitetural de KPIs, palco ocioso cinematográfico com `StudioTurntableRing` + silhueta minimalista, e novo `<StudioTurntableStage />` em Three.js com anel arquitetural + filete Ruby metálico no piso 3D (`dispose()` completo no unmount, `0` alocações por frame em `useFrame`, `frameloop="demand"`, **`60 FPS`**).
+
+### 10.2 Evidências Reais Medidas (Revisão 2)
+- **CLI:** `pnpm audit --audit-level=moderate` (`0` vulns), `pnpm run lint` (`0` erros/warnings), `pnpm run typecheck` (`0` erros), `pnpm test` (**`32/32` arquivos · `197/197` testes PASS**), `pnpm run build` (**`40` rotas**).
+- **Chrome Headless real (`64` verificações — 7 rotas core + `/explorar/[peugeot-208]` elegível ao 3D × 9 resoluções `320–1920 px`):**
+  - **LCP:** **`36–960 ms`** (`960 ms` Home desktop, `492 ms` Home mobile, `328 ms` Ficha Corolla, `700 ms` Ficha Peugeot 208 3D-elegível — muito abaixo da meta `≤ 2.500 ms`).
+  - **CLS:** **`0,0000–0,0038`** (`0,0000` em 12/15 medições primárias — 26× abaixo da meta `≤ 0,10`).
+  - **Overflow horizontal / Interativos aninhados / Erros console & CSP / Requisições 3D em carga padrão:** **`0`** em todas as `64/64` verificações (inclusive em `/explorar/[peugeot-208]` antes do clique em 3D).
+  - **Ruby Studio 3D ativo:** carga sob demanda em **`1.774 ms`**, **`60 FPS`** sustentados (`16,67 ms/frame`).
+- **Gate Independente SENTINEL:** **`READY`** após correção e regressão automatizada de `H1` (`HeroSearchSpotlight` teclado/blur/ARIA), `M2` (`Favoritar` *Label in Name*), `L3` (`HorizontalDiscoveryRail` deps) e `L4` (teste unitário 3D opt-in).
+
+### 10.3 Limitações Reais Documentadas
+- **Natureza das fotografias externas do catálogo:** as imagens reais licenciadas disponíveis nas fontes gratuitas (CarImages / Wikimedia Commons / Openverse) são fotografias retangulares com cenários externos/internos variados, não recortes transparentes de estúdio; o tratamento editorial padroniza escala, vinheta, sombra de contato e *breakout* sem inventar recortes artificiais. Alguns registros isolados (ex.: foto upstream do porta-malas no Peugeot 208 2026) dependem de futura rodada de curadoria fotográfica (fora do escopo de banco desta fase) e já contam com inspeção 3D homologada opt-in quando elegíveis.
+- **Publicação em produção:** validado em build local conectado ao Neon Free `6c099a60`; aguarda autorização explícita do usuário para `git commit` e `git push` para `origin/main`.

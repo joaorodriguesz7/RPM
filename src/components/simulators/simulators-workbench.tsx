@@ -1421,9 +1421,9 @@ export function SimulatorsWorkbench({
   const ownershipOptionalExpanded = showOptionalParams || hasOwnershipOptionalSignal;
 
   return (
-    <div className="space-y-5">
-      {/* Architectural Vehicle Pre-fill Strip (Ruby left hairline, zero nested grey boxes) */}
-      <div className="min-h-[86px] rounded-[14px] border border-white/[0.09] border-l-[3px] border-l-rpm-ruby-light bg-rpm-surface px-4 py-4 sm:px-5 space-y-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+    <div className="space-y-6">
+      {/* Architectural Vehicle Pre-fill Strip (light studio surface, subtle Ruby hairline) */}
+      <div className="min-h-[86px] rounded-[14px] border border-white/[0.07] border-l-2 border-l-rpm-ruby-light bg-rpm-surface/75 px-4 py-4 sm:px-5 space-y-3.5">
         {vehicleLoading ? (
           <div
             role="status"
@@ -1503,7 +1503,7 @@ export function SimulatorsWorkbench({
               </div>
             </div>
 
-            <p className="border-t border-white/[0.07] pt-2.5 text-[11px] text-rpm-secondary leading-relaxed">
+            <p className="border-t border-white/[0.06] pt-2.5 text-[11px] text-rpm-secondary leading-relaxed">
               Premissas iniciais carregadas da base real do RPM. Taxas de juros, seguro, IPVA e
               demais parâmetros permanecem editáveis.
             </p>
@@ -1686,7 +1686,7 @@ export function SimulatorsWorkbench({
 
       {/* Collapsible Saved Simulations Bar (Authenticated only, lazily loaded on expand) */}
       {authenticated ? (
-        <div className="rounded-[14px] border border-white/[0.08] bg-rpm-surface">
+        <div className="rounded-[14px] border border-white/[0.07] bg-rpm-surface/75">
           <button
             type="button"
             aria-expanded={savedSimsOpen}
@@ -1712,7 +1712,7 @@ export function SimulatorsWorkbench({
           </button>
 
           {savedSimsOpen ? (
-            <div className="border-t border-white/[0.07] px-4 py-3 space-y-2.5">
+            <div className="border-t border-white/[0.06] px-4 py-3 space-y-2">
               {savedSimsLoading ? (
                 <div className="space-y-2" role="status" aria-label="Carregando simulações salvas">
                   <Skeleton className="h-12 w-full rounded-[9px]" />
@@ -1732,7 +1732,7 @@ export function SimulatorsWorkbench({
                   <strong className="text-rpm-text">Salvar simulação</strong>.
                 </p>
               ) : (
-                <ul className="space-y-2" role="list">
+                <ul className="divide-y divide-white/[0.06]" role="list">
                   {savedSimulations.map((item) => {
                     const typeLabel =
                       SAVED_SIMULATION_TYPE_LABELS[item.simulationType] ?? item.simulationType;
@@ -1745,7 +1745,7 @@ export function SimulatorsWorkbench({
                     return (
                       <li
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-white/[0.07] bg-rpm-raised px-3.5 py-2.5"
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1804,7 +1804,7 @@ export function SimulatorsWorkbench({
         }}
         className="space-y-5"
       >
-        <div className="rounded-[15px] border border-white/[0.08] bg-rpm-surface p-2">
+        <div className="border-b border-white/[0.06] pb-3">
           <TabsList aria-label="Tipos de simuladores automotivos">
             {SIMULATOR_TABS.map((tab) => (
               <TabsTrigger key={tab.id} value={tab.id}>
@@ -1816,13 +1816,13 @@ export function SimulatorsWorkbench({
 
         {SIMULATOR_TABS.map((tab) => (
           <TabsContent key={tab.id} value={tab.id} className="mt-0">
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] lg:items-start">
               {/* Left Column: Configuration & Premises */}
-              <Card className="bg-rpm-surface p-5 sm:p-6">
+              <Card className="border-white/[0.07] bg-rpm-surface/85 p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <SectionEyebrow>Configuração e premissas</SectionEyebrow>
-                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
+                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-medium tracking-[-0.02em] text-rpm-text">
                       {activeTabInfo.label}
                     </h2>
                     <p className="mt-1 text-xs text-rpm-secondary leading-relaxed">
@@ -1831,7 +1831,7 @@ export function SimulatorsWorkbench({
                   </div>
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap items-center gap-2 border-b border-white/[0.07] pb-4">
+                <div className="mt-3.5 flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-4">
                   <Button
                     type="button"
                     variant="ghost"
@@ -1924,13 +1924,13 @@ export function SimulatorsWorkbench({
                         error={fieldErrors.system}
                       />
 
-                      {/* Discreet expandable secondary parameters */}
-                      <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset/75">
+                      {/* Discreet expandable secondary parameters (hairline disclosure) */}
+                      <div className="border-t border-white/[0.06] pt-2">
                         <button
                           type="button"
                           aria-expanded={financeOptionalExpanded}
                           onClick={() => setShowOptionalParams((prev) => !prev)}
-                          className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text cursor-pointer"
+                          className="flex min-h-[40px] w-full items-center justify-between gap-2 py-2 text-left text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text cursor-pointer"
                         >
                           <span>Encargos extras financiados (opcional)</span>
                           <ChevronDown
@@ -1942,7 +1942,7 @@ export function SimulatorsWorkbench({
                           />
                         </button>
                         {financeOptionalExpanded ? (
-                          <div className="border-t border-white/[0.07] p-3.5">
+                          <div className="pt-2">
                             <SimulatorInput
                               label="Encargos financiados"
                               prefix="R$"
@@ -2100,12 +2100,12 @@ export function SimulatorsWorkbench({
                         />
                       </div>
 
-                      <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset/75">
+                      <div className="border-t border-white/[0.06] pt-2">
                         <button
                           type="button"
                           aria-expanded={consortiumOptionalExpanded}
                           onClick={() => setShowOptionalParams((prev) => !prev)}
-                          className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text cursor-pointer"
+                          className="flex min-h-[40px] w-full items-center justify-between gap-2 py-2 text-left text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text cursor-pointer"
                         >
                           <span>Fundo de reserva, seguro e lances (opcional)</span>
                           <ChevronDown
@@ -2117,7 +2117,7 @@ export function SimulatorsWorkbench({
                           />
                         </button>
                         {consortiumOptionalExpanded ? (
-                          <div className="border-t border-white/[0.07] p-3.5 space-y-3.5">
+                          <div className="pt-2 space-y-3.5">
                             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                               <SimulatorInput
                                 label="Fundo de reserva total"
@@ -2474,12 +2474,12 @@ export function SimulatorsWorkbench({
                         />
                       </div>
 
-                      <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset/75">
+                      <div className="border-t border-white/[0.06] pt-2">
                         <button
                           type="button"
                           aria-expanded={ownershipOptionalExpanded}
                           onClick={() => setShowOptionalParams((prev) => !prev)}
-                          className="flex min-h-[40px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text cursor-pointer"
+                          className="flex min-h-[40px] w-full items-center justify-between gap-2 py-2 text-left text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:text-rpm-text cursor-pointer"
                         >
                           <span>Despesas adicionais e distância (opcional)</span>
                           <ChevronDown
@@ -2491,7 +2491,7 @@ export function SimulatorsWorkbench({
                           />
                         </button>
                         {ownershipOptionalExpanded ? (
-                          <div className="border-t border-white/[0.07] p-3.5 space-y-3.5">
+                          <div className="pt-2 space-y-3.5">
                             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                               <SimulatorInput
                                 label="Estacionamento e pedágios"
@@ -2555,16 +2555,15 @@ export function SimulatorsWorkbench({
                 </form>
               </Card>
 
-              {/* Right Column (Sticky on desktop): Results, Visual Composition & Calculation Memory */}
-              <Card
-                variant="elevated"
-                className="flex flex-col justify-between gap-5 p-5 sm:p-6 lg:sticky lg:top-20"
-              >
+              {/* Right Column (Sticky on desktop): Calm Studio Results, Composition & Calculation Memory */}
+              <div className="relative overflow-hidden rounded-[18px] border border-white/[0.09] bg-rpm-surface p-5 sm:p-6 flex flex-col justify-between gap-5 lg:sticky lg:top-20 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_20px_50px_rgba(0,0,0,0.34)]">
+                <div aria-hidden="true" className="rpm-hero-rim" />
+
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-2.5">
                     <div>
                       <SectionEyebrow>Resultados e memória de cálculo</SectionEyebrow>
-                      <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
+                      <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-medium tracking-[-0.02em] text-rpm-text">
                         {activeResult ? activeResult.headlineLabel : 'Aguardando suas premissas'}
                       </h2>
                     </div>
@@ -2605,23 +2604,26 @@ export function SimulatorsWorkbench({
                       retryLabel="Revisar premissas"
                     />
                   ) : activeResult ? (
-                    <div className="space-y-5">
+                    <div
+                      key={`${activeTab}-${activeResult.headlineValue}-${activeResult.metrics.length}`}
+                      className="space-y-5 rpm-reveal"
+                    >
                       {/* Protagonist Financial Headline + Proportional Composition Bar */}
-                      <div className="rounded-[14px] border border-rpm-ruby-light/30 bg-rpm-surface p-4 sm:p-5 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+                      <div className="space-y-4 border-t border-white/[0.06] pt-4">
                         <div>
-                          <div className="font-mono text-3xl sm:text-[36px] font-semibold tracking-[-0.035em] text-rpm-text tabular-nums leading-none">
+                          <div className="font-mono text-3xl sm:text-[40px] font-medium tracking-[-0.04em] text-rpm-text tabular-nums leading-none">
                             {activeResult.headlineValue}
                           </div>
                           {activeResult.headlineSubtitle ? (
-                            <p className="mt-2 text-xs text-rpm-secondary">
+                            <p className="mt-2.5 text-xs text-rpm-secondary leading-relaxed">
                               {activeResult.headlineSubtitle}
                             </p>
                           ) : null}
                         </div>
 
                         {compositionSegments.length > 0 ? (
-                          <div className="space-y-2 border-t border-white/[0.07] pt-3.5">
-                            <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/[0.07] gap-[2px]">
+                          <div className="space-y-2.5 pt-1">
+                            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06] gap-[2px]">
                               {compositionSegments.map((seg) => (
                                 <div
                                   key={seg.id}
@@ -2654,22 +2656,22 @@ export function SimulatorsWorkbench({
                         ) : null}
                       </div>
 
-                      {/* Key Metrics Grid */}
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {/* Key Metrics — Calm Architectural Hairline Grid */}
+                      <div className="grid grid-cols-1 gap-x-6 border-y border-white/[0.07] sm:grid-cols-2">
                         {activeResult.metrics.map((item) => (
                           <div
                             key={item.key}
-                            className="rounded-[12px] border border-white/[0.08] bg-rpm-surface/90 p-3.5"
+                            className="flex flex-col justify-between gap-1 border-b border-white/[0.06] py-3 last:border-b-0 sm:[&:nth-last-child(-n+2)]:border-b-0"
                           >
-                            <div className="text-[11px] text-rpm-secondary">{item.label}</div>
-                            <div
+                            <span className="text-[11px] text-rpm-secondary">{item.label}</span>
+                            <span
                               className={cn(
-                                'mt-1 font-mono text-base font-semibold tabular-nums',
+                                'font-mono text-base font-medium tabular-nums tracking-[-0.02em]',
                                 item.highlight ? 'text-rpm-ruby-text' : 'text-rpm-text',
                               )}
                             >
                               {item.value}
-                            </div>
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -2677,13 +2679,13 @@ export function SimulatorsWorkbench({
                       {/* Ownership Breakdown */}
                       {activeResult.breakdown.length > 0 ? (
                         <div className="space-y-2.5">
-                          <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-rpm-secondary">
+                          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-secondary">
                             Detalhamento por categoria
                           </h3>
-                          <div className="overflow-x-auto rounded-[12px] border border-white/[0.08] bg-rpm-inset">
+                          <div className="overflow-x-auto rounded-[12px] border border-white/[0.06] bg-rpm-inset/75">
                             <table className="w-full min-w-[400px] border-collapse text-xs">
                               <thead>
-                                <tr className="border-b border-white/[0.08] text-rpm-secondary">
+                                <tr className="border-b border-white/[0.07] text-rpm-secondary">
                                   <th className="px-3 py-2.5 text-left font-medium">Categoria</th>
                                   <th className="px-3 py-2.5 text-right font-medium">Total</th>
                                   <th className="px-3 py-2.5 text-right font-medium">Mensal</th>
@@ -2716,39 +2718,39 @@ export function SimulatorsWorkbench({
 
                       {/* Ownership Excluded Items */}
                       {activeResult.excludedItems.length > 0 ? (
-                        <div className="rounded-[12px] border border-white/[0.07] bg-rpm-inset p-3.5 space-y-2">
-                          <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-rpm-secondary">
+                        <div className="space-y-1.5 border-t border-white/[0.06] pt-3.5">
+                          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-secondary">
                             Itens não incluídos no total
                           </h3>
-                          <ul className="space-y-1 text-xs text-rpm-secondary">
+                          <ul className="text-xs text-rpm-secondary">
                             {activeResult.excludedItems.map((item) => (
                               <li
                                 key={item.category}
-                                className="flex flex-wrap justify-between gap-2"
+                                className="rpm-spec-row flex-wrap"
                               >
                                 <span className="text-rpm-label">{item.label}</span>
-                                <span className="text-rpm-muted">{item.reason}</span>
+                                <span className="text-[11px] text-rpm-muted">{item.reason}</span>
                               </li>
                             ))}
                           </ul>
                         </div>
                       ) : null}
 
-                      {/* Expandable Calculation Memory (expanded by default for auditability) */}
+                      {/* Expandable Calculation Memory (expanded by default for auditability, using .rpm-spec-row) */}
                       {activeResult.memoryLines.length > 0 ? (
-                        <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset">
+                        <div className="border-t border-white/[0.06] pt-2">
                           <button
                             type="button"
                             aria-expanded={showCalculationMemory}
                             onClick={() => setShowCalculationMemory((prev) => !prev)}
-                            className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[12px] px-4 py-3 text-left transition-colors duration-[150ms] hover:bg-white/[0.03] cursor-pointer"
+                            className="flex min-h-[42px] w-full items-center justify-between gap-2 py-2 text-left transition-colors duration-[150ms] hover:text-rpm-ruby-soft cursor-pointer"
                           >
                             <span className="flex items-center gap-2">
                               <FileSpreadsheet
                                 className="h-4 w-4 text-rpm-ruby-text"
                                 aria-hidden="true"
                               />
-                              <span className="text-xs font-semibold uppercase tracking-[0.1em] text-rpm-text">
+                              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-text">
                                 Memória de cálculo
                               </span>
                             </span>
@@ -2762,14 +2764,14 @@ export function SimulatorsWorkbench({
                           </button>
 
                           {showCalculationMemory ? (
-                            <dl className="border-t border-white/[0.07] px-4 py-3 space-y-2 text-xs">
+                            <dl className="pt-1 text-xs">
                               {activeResult.memoryLines.map((line, index) => (
                                 <div
                                   key={`${line.label}-${index}`}
-                                  className="border-b border-white/[0.06] pb-2 last:border-b-0 last:pb-0"
+                                  className="rpm-spec-row flex-col items-stretch gap-1 py-2.5"
                                 >
                                   <dt className="text-[11px] text-rpm-secondary">{line.label}</dt>
-                                  <dd className="mt-0.5 font-mono text-xs text-rpm-text break-words">
+                                  <dd className="font-mono text-xs text-rpm-text break-words">
                                     {line.value}
                                   </dd>
                                 </div>
@@ -2781,9 +2783,9 @@ export function SimulatorsWorkbench({
 
                       {/* Schedule Preview Table */}
                       {visibleScheduleRows.length > 0 ? (
-                        <div className="space-y-2.5">
+                        <div className="space-y-2.5 border-t border-white/[0.06] pt-3.5">
                           <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-rpm-secondary">
+                            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-secondary">
                               Cronograma ({activeResult.schedule.length} parcelas)
                             </h3>
                             {activeResult.schedule.length > 10 ? (
@@ -2808,10 +2810,10 @@ export function SimulatorsWorkbench({
                             ) : null}
                           </div>
 
-                          <div className="overflow-x-auto rounded-[12px] border border-white/[0.08] bg-rpm-inset">
+                          <div className="overflow-x-auto rounded-[12px] border border-white/[0.06] bg-rpm-inset/75">
                             <table className="w-full min-w-[460px] border-collapse text-xs">
                               <thead>
-                                <tr className="border-b border-white/[0.08] text-rpm-secondary">
+                                <tr className="border-b border-white/[0.07] text-rpm-secondary">
                                   <th className="px-3 py-2 text-left font-medium">Mês</th>
                                   <th className="px-3 py-2 text-right font-medium">Parcela</th>
                                   <th className="px-3 py-2 text-right font-medium">Amortização</th>
@@ -2856,10 +2858,10 @@ export function SimulatorsWorkbench({
 
                       {/* Explicit Assumptions */}
                       {activeResult.assumptions.length > 0 ? (
-                        <div className="rounded-[12px] border border-white/[0.07] bg-rpm-surface/80 p-4 space-y-2">
+                        <div className="border-t border-white/[0.06] pt-3.5 space-y-2">
                           <div className="flex items-center gap-2">
-                            <Info className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
-                            <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-rpm-text">
+                            <Info className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-text">
                               Premissas consideradas
                             </h3>
                           </div>
@@ -2877,19 +2879,20 @@ export function SimulatorsWorkbench({
                       title="Informe as premissas para gerar a memória de cálculo"
                       description="Os cálculos são executados pelo motor determinístico em precisão decimal exata (Decimal.js), sem valores presumidos ou ofertas comerciais. Use o botão de exemplo hipotético caso deseje testar o cálculo rapidamente."
                       icon={<Calculator className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+                      className="border-white/[0.06] bg-rpm-inset/50"
                     />
                   )}
                 </div>
 
                 {/* Mandatory Non-Commercial Legal Disclaimer */}
-                <div className="rounded-[12px] border border-white/[0.08] bg-rpm-inset p-3.5 text-[11px] text-rpm-secondary leading-relaxed flex items-start gap-2.5">
+                <div className="border-t border-white/[0.06] pt-3.5 text-[11px] text-rpm-secondary leading-relaxed flex items-start gap-2.5">
                   <ShieldAlert
                     className="mt-0.5 h-4 w-4 shrink-0 text-rpm-warning"
                     aria-hidden="true"
                   />
                   <p>{activeResult?.meta.disclaimer ?? FINANCIAL_DISCLAIMER}</p>
                 </div>
-              </Card>
+              </div>
             </div>
           </TabsContent>
         ))}

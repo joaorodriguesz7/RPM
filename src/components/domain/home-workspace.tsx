@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  Box,
   Calculator,
-  CameraOff,
   CarFront,
   Check,
   CheckCircle2,
@@ -35,13 +35,15 @@ import type {
   MarketRankingsResponse,
 } from '@/shared/api-contracts';
 import { formatBrlDisplay, formatPercentDisplay, toDecimal } from '@/shared/money';
+import { resolveHomologated3dAsset } from '@/engine3d/asset-manifest';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { useAuth } from '@/components/providers/auth-provider';
-import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
+import { Badge, SectionEyebrow } from '@/components/ui/card';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
+import { AutomotivePhotoFrame, HorizontalDiscoveryRail } from './automotive-stage';
 
 type HomeRadarMetric = Extract<
   MarketRankingMetric,
@@ -74,6 +76,29 @@ function formatYearTag(item: Pick<CatalogVehicleSummary, 'isZeroKm' | 'modelYear
   return item.modelYear ? String(item.modelYear) : '';
 }
 
+function formatKmL(value: string): string {
+  return value.replace('.', ',');
+}
+
+function formatPbevShort(item: CatalogVehicleSummary): string | null {
+  const normalized = `${item.pbevFuelLabel ?? ''} ${item.fuelType}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '');
+  const unit = normalized.includes('eletric') || normalized.includes('electric') ? 'km/le' : 'km/l';
+
+  if (item.pbevUrbanKmL && item.pbevHighwayKmL) {
+    return `${formatKmL(item.pbevUrbanKmL)} / ${formatKmL(item.pbevHighwayKmL)} ${unit}`;
+  }
+  if (item.pbevUrbanKmL) {
+    return `${formatKmL(item.pbevUrbanKmL)} ${unit}`;
+  }
+  if (item.pbevEnergyMjKm) {
+    return `${formatKmL(item.pbevEnergyMjKm)} MJ/km`;
+  }
+  return null;
+}
+
 function getDeltaDirection(value: string | null | undefined): 'up' | 'down' | 'flat' {
   if (!value) return 'flat';
   try {
@@ -104,6 +129,243 @@ function extractFirstName(name?: string | null, email?: string | null): string {
     return email.split('@')[0] ?? 'Motorista';
   }
   return 'Motorista';
+}
+
+/**
+ * Centered Protagonist Automotive Search Pill with live Liquid Glass preview
+ * and native Enter submission to /explorar?q=... (zero fetch on mount).
+ */
+function HeroSearchSpotlight() {
+  const [queryText, setQueryText] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const suppressNextFocusOpenRef = useRef(false);
+  const resultsRegionId = useId();
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(queryText.trim());
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [queryText]);
+
+  useEffect(() => {
+    function handleOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setFocused(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const canSearch = focused && debouncedQuery.length >= 2;
+
+  const liveSearchQuery = useQuery<CatalogListResponse, ApiClientError>({
+    queryKey: ['home-spotlight-search', debouncedQuery],
+    enabled: canSearch,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        q: debouncedQuery,
+        limit: '6',
+        sort: 'relevance',
+      });
+      return fetchApiJson<CatalogListResponse>(`/api/v1/catalog?${params.toString()}`, signal);
+    },
+  });
+
+  const liveItems = liveSearchQuery.data?.data.items ?? [];
+  const databaseState = liveSearchQuery.data?.data.databaseState ?? 'ready';
+  const trimmedQuery = queryText.trim();
+
+  return (
+    <div
+      ref={containerRef}
+      onBlur={(event) => {
+        if (!containerRef.current?.contains(event.relatedTarget as Node | null)) {
+          setFocused(false);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && focused) {
+          setFocused(false);
+          if (document.activeElement !== inputRef.current) {
+            suppressNextFocusOpenRef.current = true;
+            inputRef.current?.focus();
+          }
+        }
+      }}
+      className="rpm-reveal-2 relative mx-auto w-full max-w-2xl"
+    >
+      <form
+        action="/explorar"
+        method="get"
+        role="search"
+        aria-label="Pesquisar veículos no catálogo RPM"
+        className="rpm-search-spotlight flex min-h-[56px] items-center gap-2 pl-5 pr-2"
+      >
+        <Search className="h-4 w-4 shrink-0 text-rpm-secondary" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="search"
+          name="q"
+          role="combobox"
+          aria-autocomplete="list"
+          value={queryText}
+          onFocus={() => {
+            if (suppressNextFocusOpenRef.current) {
+              suppressNextFocusOpenRef.current = false;
+              return;
+            }
+            setFocused(true);
+          }}
+          onChange={(event) => {
+            setQueryText(event.target.value);
+            setFocused(true);
+          }}
+          placeholder="Buscar modelo, fabricante, versão ou código FIPE (ex.: Corolla, Civic, 208)..."
+          aria-label="Buscar veículo real no catálogo RPM"
+          aria-expanded={canSearch}
+          aria-controls={canSearch ? resultsRegionId : undefined}
+          autoComplete="off"
+          className="min-h-[52px] w-full bg-transparent text-sm text-rpm-text placeholder:text-rpm-muted focus:outline-none"
+        />
+
+        {queryText ? (
+          <button
+            type="button"
+            onClick={() => {
+              setQueryText('');
+              setDebouncedQuery('');
+            }}
+            aria-label="Limpar busca"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.08] hover:text-rpm-text cursor-pointer"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
+
+        <button
+          type="submit"
+          aria-label="Buscar no catálogo"
+          className="rpm-btn-ruby inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-[transform,box-shadow,border-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.975] cursor-pointer"
+        >
+          <span className="hidden sm:inline">Buscar</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </form>
+
+      {/* Selective Liquid Glass Live Results Popover */}
+      {canSearch ? (
+        <div
+          id={resultsRegionId}
+          role="region"
+          aria-live="polite"
+          aria-label="Resultados rápidos do catálogo"
+          className="rpm-glass absolute left-0 right-0 top-[calc(100%+10px)] z-40 overflow-hidden rounded-[18px] border p-2 text-left"
+        >
+          {liveSearchQuery.isLoading ? (
+            <div className="space-y-2 p-2" role="status" aria-label="Consultando catálogo">
+              <Skeleton className="h-14 w-full rounded-[12px]" />
+              <Skeleton className="h-14 w-full rounded-[12px]" />
+              <Skeleton className="h-14 w-full rounded-[12px]" />
+            </div>
+          ) : liveSearchQuery.isError ? (
+            <div className="flex items-center justify-between gap-3 p-3" role="alert">
+              <p className="text-xs text-rpm-error">{liveSearchQuery.error.message}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  void liveSearchQuery.refetch();
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Tentar novamente
+              </Button>
+            </div>
+          ) : databaseState !== 'ready' ? (
+            <p className="p-3 text-xs text-rpm-secondary">
+              Catálogo aguardando conexão ativa para resultados ao vivo.
+            </p>
+          ) : liveItems.length === 0 ? (
+            <p className="p-3 text-xs text-rpm-secondary">
+              Nenhuma versão encontrada para &ldquo;{debouncedQuery}&rdquo;.
+            </p>
+          ) : (
+            <div className="space-y-1">
+              <ul className="divide-y divide-white/[0.06]">
+                {liveItems.map((item) => {
+                  const yearTag = formatYearTag(item);
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        href={`/explorar/${encodeURIComponent(item.id)}`}
+                        onClick={() => setFocused(false)}
+                        className="group flex min-h-[56px] items-center gap-3 rounded-[12px] px-2.5 py-2 transition-colors duration-[140ms] hover:bg-white/[0.07]"
+                      >
+                        <div className="h-11 w-16 shrink-0 overflow-hidden rounded-[8px] border border-white/[0.08] bg-rpm-inset">
+                          {item.photoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.photoUrl}
+                              alt={`${item.manufacturer} ${item.model}`}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center font-mono text-[11px] uppercase text-rpm-muted">
+                              {item.manufacturer.slice(0, 3)}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-[family-name:var(--font-display)] text-sm font-medium text-rpm-text group-hover:text-rpm-ruby-soft">
+                              {item.manufacturer} {item.model}
+                            </span>
+                            {yearTag ? (
+                              <span className="shrink-0 font-mono text-[11px] text-rpm-secondary tabular-nums">
+                                {yearTag}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="truncate text-xs text-rpm-muted">{item.versionName}</p>
+                        </div>
+
+                        <div className="shrink-0 text-right font-mono text-xs font-semibold text-rpm-text tabular-nums">
+                          {item.latestFipePriceBrl
+                            ? formatBrlDisplay(item.latestFipePriceBrl)
+                            : '—'}
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {trimmedQuery ? (
+                <div className="border-t border-white/[0.08] pt-1.5">
+                  <Link
+                    href={`/explorar?q=${encodeURIComponent(trimmedQuery)}`}
+                    onClick={() => setFocused(false)}
+                    className="flex min-h-[40px] items-center justify-between rounded-[10px] px-3 text-xs font-medium text-rpm-ruby-text transition-colors duration-[140ms] hover:bg-white/[0.05] hover:text-rpm-ruby-soft"
+                  >
+                    <span>Ver todos os resultados para &ldquo;{trimmedQuery}&rdquo;</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 interface QuickCompareSlotPickerProps {
@@ -333,85 +595,180 @@ function QuickCompareSlotPicker({
   );
 }
 
-function FeaturedVehicleRow({ item }: { item: CatalogVehicleSummary }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showPhoto = Boolean(item.photoUrl && failedUrl !== item.photoUrl);
+interface DiscoveryRailCardProps {
+  item: CatalogVehicleSummary;
+  showAttribution: boolean;
+}
+
+function DiscoveryRailCard({ item, showAttribution }: DiscoveryRailCardProps) {
+  const { favoriteVersionIds, togglingFavoriteId, toggleFavorite } = useAuth();
+  const [photoFailed, setPhotoFailed] = useState(false);
+
   const coverage = COVERAGE_META[item.coverageTier];
   const CoverageIcon = coverage.icon;
   const yearTag = formatYearTag(item);
+  const pbevSummary = formatPbevShort(item);
+  const detailHref = `/explorar/${encodeURIComponent(item.id)}`;
+  const isFavorited = favoriteVersionIds.has(item.id);
+  const isToggling = togglingFavoriteId === item.id;
+
+  const eligible3d = useMemo(
+    () =>
+      resolveHomologated3dAsset({
+        manufacturer: item.manufacturer,
+        model: item.model,
+        versionName: item.versionName,
+        modelYear: item.modelYear,
+      }),
+    [item.manufacturer, item.model, item.versionName, item.modelYear],
+  );
+
+  const subtitleMeta = [item.manufacturer, item.generationLabel ?? yearTag]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <Link
-      href={`/explorar/${encodeURIComponent(item.id)}`}
-      className="group flex items-center gap-3.5 py-3.5 first:pt-0 last:pb-0 transition-colors duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-    >
-      <div className="relative flex aspect-[16/10] w-24 sm:w-28 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-white/[0.09] bg-rpm-raised">
-        {showPhoto && item.photoUrl ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.photoUrl}
-              alt={`${item.manufacturer} ${item.model} ${item.versionName}`}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setFailedUrl(item.photoUrl)}
-              className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-            />
-            <div
+    <article className="rpm-card-automotive group flex min-w-[290px] sm:min-w-[330px] max-w-[344px] flex-shrink-0 snap-start flex-col rounded-[18px] border border-white/[0.09] bg-rpm-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+      {/* Breakout Studio Photography — zero badges cluttering the car */}
+      <div className="px-3.5">
+        <Link
+          href={detailHref}
+          aria-label={`Ver ficha técnica de ${item.manufacturer} ${item.model}`}
+          className="block w-full"
+        >
+          <AutomotivePhotoFrame
+            src={item.photoUrl}
+            alt={`${item.manufacturer} ${item.model} ${item.versionName}`}
+            manufacturer={item.manufacturer}
+            aspect="16/10"
+            breakout
+            onImageError={() => setPhotoFailed(true)}
+          />
+        </Link>
+        <p
+          className="mt-2 min-h-[16px] truncate px-1 text-[11px] text-rpm-muted"
+          title={
+            showAttribution && item.photoUrl && !photoFailed && item.photoAttribution
+              ? item.photoAttribution
+              : undefined
+          }
+          aria-hidden={
+            !(showAttribution && item.photoUrl && !photoFailed && item.photoAttribution)
+              ? true
+              : undefined
+          }
+        >
+          {showAttribution && item.photoUrl && !photoFailed && item.photoAttribution
+            ? `Foto: ${item.photoAttribution}`
+            : '\u00A0'}
+        </p>
+      </div>
+
+      {/* Card Body */}
+      <div className="flex flex-1 flex-col gap-3.5 px-5 pt-4 pb-5">
+        {/* Title + Favorite Heart */}
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-rpm-secondary">
+              <span className="truncate">{subtitleMeta}</span>
+              {eligible3d ? (
+                <span
+                  title="Modelo 3D homologado disponível na ficha"
+                  className="inline-flex items-center gap-1 rounded-full border border-rpm-ruby-light/35 bg-rpm-ruby/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-rpm-ruby-soft"
+                >
+                  <Box className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>3D</span>
+                </span>
+              ) : null}
+            </div>
+            <h3 className="truncate font-[family-name:var(--font-display)] text-[19px] font-medium tracking-[-0.025em] text-rpm-text leading-snug">
+              <Link
+                href={detailHref}
+                className="transition-colors duration-[150ms] hover:text-rpm-ruby-text"
+              >
+                {item.model}
+              </Link>
+            </h3>
+            <p className="truncate text-xs text-rpm-muted" title={item.versionName}>
+              {item.versionName}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={isToggling}
+            aria-pressed={isFavorited}
+            aria-label={
+              isFavorited
+                ? `Remover ${item.manufacturer} ${item.model} dos favoritos`
+                : `Salvar ${item.manufacturer} ${item.model} nos favoritos`
+            }
+            onClick={() => void toggleFavorite(item.id)}
+            className={cn(
+              'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border cursor-pointer',
+              'transition-[background-color,border-color,color,transform,opacity] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+              'active:scale-[0.9] disabled:opacity-55',
+              isFavorited
+                ? 'border-rpm-ruby-text/60 bg-rpm-ruby/22 text-rpm-ruby-text'
+                : 'border-white/[0.1] bg-rpm-inset/75 text-rpm-secondary hover:border-rpm-ruby-text/50 hover:text-rpm-text',
+            )}
+          >
+            <Heart
+              className={cn(
+                'h-[17px] w-[17px] transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
+                isFavorited && 'fill-rpm-ruby-text text-rpm-ruby-text scale-[1.08]',
+              )}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.08]"
             />
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
-            <CameraOff className="h-4 w-4 text-rpm-muted" aria-hidden="true" />
-            <span className="font-[family-name:var(--font-display)] text-[11px] font-medium uppercase tracking-[0.14em] text-rpm-secondary truncate max-w-full">
-              {item.manufacturer}
+          </button>
+        </div>
+
+        {/* 3 Calm Specification Rows (.rpm-spec-row) */}
+        <div className="border-t border-white/[0.07] pt-1">
+          <div className="rpm-spec-row text-xs">
+            <span className="text-rpm-secondary">Ano</span>
+            <span className="font-mono font-medium text-rpm-text tabular-nums">
+              {yearTag || 'N/D'}
             </span>
           </div>
-        )}
-      </div>
-
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] uppercase tracking-[0.09em] text-rpm-secondary">
-          <span className="truncate">{item.manufacturer}</span>
-          {item.generationLabel ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="normal-case tracking-normal text-rpm-muted truncate">
-                {item.generationLabel}
-              </span>
-            </>
-          ) : yearTag ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono">{yearTag}</span>
-            </>
-          ) : null}
-        </div>
-        <div className="truncate font-[family-name:var(--font-display)] text-[16px] font-semibold tracking-[-0.02em] text-rpm-text transition-colors duration-[150ms] group-hover:text-rpm-ruby-text">
-          {item.model}
-        </div>
-        <div className="truncate text-xs text-rpm-muted" title={item.versionName}>
-          {item.versionName}
-        </div>
-        {showPhoto && item.photoAttribution ? (
-          <div className="truncate text-[11px] text-rpm-muted" title={item.photoAttribution}>
-            Foto: {item.photoAttribution}
+          <div className="rpm-spec-row text-xs">
+            <span className="text-rpm-secondary">
+              {pbevSummary ? 'Consumo PBEV' : 'Combustível'}
+            </span>
+            <span className="truncate text-right font-mono font-medium text-rpm-text tabular-nums">
+              {pbevSummary ?? item.fuelType}
+            </span>
           </div>
-        ) : null}
-      </div>
+          <div className="rpm-spec-row items-center text-xs">
+            <span className="text-rpm-secondary">Cobertura</span>
+            <span className="inline-flex items-center gap-1.5 font-medium text-rpm-label">
+              <CoverageIcon className="h-3.5 w-3.5 text-rpm-ruby-text shrink-0" aria-hidden="true" />
+              <span>{coverage.label}</span>
+            </span>
+          </div>
+        </div>
 
-      <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
-        <span className="font-mono text-sm font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
-          {item.latestFipePriceBrl ? formatBrlDisplay(item.latestFipePriceBrl) : '—'}
-        </span>
-        <Badge variant={coverage.variant}>
-          <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span>{coverage.label}</span>
-        </Badge>
+        {/* Clean Showroom Footer */}
+        <div className="mt-auto flex items-baseline justify-between gap-3 border-t border-white/[0.08] pt-3.5">
+          <div>
+            <div className="text-[11px] text-rpm-muted">Referência FIPE</div>
+            <div className="font-mono text-lg font-semibold tracking-[-0.025em] text-rpm-text tabular-nums">
+              {item.latestFipePriceBrl ? formatBrlDisplay(item.latestFipePriceBrl) : '—'}
+            </div>
+          </div>
+          <Link
+            href={detailHref}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] px-2 text-xs font-medium text-rpm-ruby-text transition-colors duration-[150ms] hover:bg-white/[0.04] hover:text-rpm-ruby-soft"
+          >
+            <span>Ver ficha</span>
+            <ArrowRight
+              className="h-3.5 w-3.5 transition-transform duration-[170ms] group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </Link>
+        </div>
       </div>
-    </Link>
+    </article>
   );
 }
 
@@ -432,6 +789,14 @@ export function HomeWorkspace({
   const [quickVehicle2, setQuickVehicle2] = useState<CatalogVehicleSummary | null>(null);
   const [failedHeroPhotoUrl, setFailedHeroPhotoUrl] = useState<string | null>(null);
 
+  const featuredCatalogQuery = useQuery<CatalogListResponse, ApiClientError>({
+    queryKey: ['home-featured-catalog'],
+    initialData: initialCatalog,
+    staleTime: initialCatalog ? 60_000 : undefined,
+    queryFn: ({ signal }) =>
+      fetchApiJson<CatalogListResponse>('/api/v1/catalog?limit=4&sort=relevance&view=curated', signal),
+  });
+
   const radarMatchesInitial = radarMetric === 'top_depreciation' && Boolean(initialRankings);
   const radarRankingsQuery = useQuery<MarketRankingsResponse, ApiClientError>({
     queryKey: ['home-market-radar', radarMetric],
@@ -442,14 +807,6 @@ export function HomeWorkspace({
         `/api/v1/market/rankings?metric=${radarMetric}&period=1y&limit=5`,
         signal,
       ),
-  });
-
-  const featuredCatalogQuery = useQuery<CatalogListResponse, ApiClientError>({
-    queryKey: ['home-featured-catalog'],
-    initialData: initialCatalog,
-    staleTime: initialCatalog ? 60_000 : undefined,
-    queryFn: ({ signal }) =>
-      fetchApiJson<CatalogListResponse>('/api/v1/catalog?limit=4&sort=relevance&view=curated', signal),
   });
 
   const healthQuery = useQuery<HealthCheckResponse, ApiClientError>({
@@ -490,7 +847,7 @@ export function HomeWorkspace({
   const withPbevCount =
     typeof healthDb?.withPbevCount === 'number' ? healthDb.withPbevCount : null;
 
-  // Select a flagship featured vehicle with a valid licensed photograph (preferring curated complete specs)
+  // Select flagship spotlight vehicle with verified photo (preferring curated complete specs)
   const heroVehicle =
     featuredItems.find(
       (item) =>
@@ -503,12 +860,17 @@ export function HomeWorkspace({
     ) ??
     null;
 
-  // Keep featured catalog list free of duplicating the hero showcase when other vehicles exist
-  const secondaryFeaturedItems = heroVehicle
-    ? featuredItems.filter((item) => item.id !== heroVehicle.id)
-    : featuredItems;
-  const displayFeaturedItems =
-    secondaryFeaturedItems.length > 0 ? secondaryFeaturedItems : featuredItems;
+  const heroYearTag = heroVehicle ? formatYearTag(heroVehicle) : '';
+  const heroCoverage = heroVehicle ? COVERAGE_META[heroVehicle.coverageTier] : null;
+  const heroPbev = heroVehicle ? formatPbevShort(heroVehicle) : null;
+  const heroEligible3d = heroVehicle
+    ? resolveHomologated3dAsset({
+        manufacturer: heroVehicle.manufacturer,
+        model: heroVehicle.model,
+        versionName: heroVehicle.versionName,
+        modelYear: heroVehicle.modelYear,
+      })
+    : null;
 
   const bothCompareSelected = Boolean(quickVehicle1 && quickVehicle2);
   const compareTargetHref =
@@ -520,256 +882,485 @@ export function HomeWorkspace({
           ? `/comparar?v=${encodeURIComponent(quickVehicle2.id)}`
           : '/comparar';
 
-  const heroYearTag = heroVehicle ? formatYearTag(heroVehicle) : '';
-  const heroCoverage = heroVehicle ? COVERAGE_META[heroVehicle.coverageTier] : null;
-
   return (
-    <div className="space-y-8">
-      {/* 1. Asymmetric Automotive Editorial Hero (.rpm-studio-hero) */}
+    <div className="space-y-12 sm:space-y-16">
+      {/* 1. Centered Monumental Editorial Opening (Above the Fold) */}
       <section
         aria-label="Destaque editorial RPM"
-        className="rpm-studio-hero relative overflow-hidden rounded-[18px] border border-white/[0.11] p-5 sm:p-7 lg:p-9"
+        className="mx-auto max-w-4xl space-y-6 pt-3 sm:pt-7 text-center"
       >
-        <div aria-hidden="true" className="rpm-hero-rim" />
-        <div className="grid grid-cols-1 gap-7 lg:grid-cols-12 lg:items-center lg:gap-9">
-          {/* Editorial Copy & Primary Hierarchy */}
-          <div className="space-y-5 lg:col-span-6">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <SectionEyebrow className="text-rpm-ruby-soft">
-                RPM · Inteligência sobre rodas
-              </SectionEyebrow>
-              {latestRefMonth ? (
-                <Badge variant="ruby" className="font-mono">
-                  FIPE {latestRefMonth}
-                </Badge>
-              ) : (
-                <Badge variant="outline">Brasil · PT-BR</Badge>
-              )}
-            </div>
+        <div className="inline-flex flex-wrap items-center justify-center gap-2.5 text-[11px]">
+          <span className="font-mono font-medium uppercase tracking-[0.2em] text-rpm-ruby-soft">
+            RPM · Inteligência Automotiva Brasil
+          </span>
+          {latestRefMonth ? (
+            <>
+              <span aria-hidden="true" className="hidden sm:inline text-white/25">
+                ·
+              </span>
+              <span className="font-mono text-rpm-secondary">FIPE {latestRefMonth}</span>
+            </>
+          ) : null}
+        </div>
 
-            <div className="space-y-3">
-              <h1 className="font-[family-name:var(--font-display)] text-3xl font-semibold leading-[1.06] tracking-[-0.04em] text-rpm-text sm:text-[40px] lg:text-[44px]">
-                Precisão para descobrir, comparar e decidir.
-              </h1>
-              <p className="max-w-xl text-sm leading-relaxed text-rpm-secondary sm:text-[15px]">
-                Explore versões reais do mercado brasileiro com séries mensais FIPE, eficiência
-                oficial Inmetro PBEV e especificações técnicas verificadas — sem anúncios ou ruído
-                comercial.
-              </p>
-            </div>
+        <div className="space-y-3.5">
+          <h1 className="rpm-reveal font-[family-name:var(--font-display)] text-4xl sm:text-6xl lg:text-[72px] font-medium leading-[1.02] tracking-[-0.045em] text-rpm-text">
+            Inteligência sobre rodas.
+          </h1>
+          <p className="rpm-reveal-1 mx-auto max-w-2xl text-sm sm:text-base leading-relaxed text-rpm-secondary">
+            Versões reais do mercado brasileiro com histórico FIPE, eficiência oficial Inmetro PBEV
+            e especificações verificadas — sem anúncios.
+          </p>
+        </div>
 
-            {/* Hierarchical CTAs — primary hero action + balanced secondary utility rail */}
-            <div className="space-y-3 pt-1">
-              <div>
-                <ButtonLink href="/explorar" variant="primary" size="lg">
-                  <Compass className="h-4 w-4" aria-hidden="true" />
-                  <span>Explorar catálogo</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </ButtonLink>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <ButtonLink href="/mercado" variant="secondary" size="sm">
-                  <LineChart className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
-                  <span>Mercado FIPE</span>
-                </ButtonLink>
-                <ButtonLink href="/simuladores" variant="ghost" size="sm">
-                  <Calculator className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
-                  <span>Simuladores</span>
-                </ButtonLink>
-                <ButtonLink href="/garagem" variant="ghost" size="sm">
-                  <CarFront className="h-3.5 w-3.5 text-rpm-secondary" aria-hidden="true" />
-                  <span>Minha garagem</span>
-                </ButtonLink>
-              </div>
-            </div>
+        {/* Centered Protagonist Search Spotlight */}
+        <HeroSearchSpotlight />
 
-            {/* Honest Personalization Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t rpm-hairline pt-4">
-              {authenticated && user ? (
-                <>
-                  <div className="flex items-center gap-2 text-xs text-rpm-label">
-                    <UserRound className="h-4 w-4 text-rpm-ruby-text shrink-0" aria-hidden="true" />
-                    <span>
-                      Olá, <strong className="font-semibold text-rpm-text">{extractFirstName(user.name, user.email)}</strong>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ButtonLink href="/garagem" variant="ghost" size="sm">
-                      <Heart className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
-                      <span>
-                        Favoritos
-                        {favoriteVersionIds.size > 0
-                          ? ` (${formatIntegerPtBr(favoriteVersionIds.size)})`
-                          : ''}
-                      </span>
-                    </ButtonLink>
-                    <ButtonLink href="/garagem" variant="outline" size="sm">
-                      <CarFront className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Minha Garagem</span>
-                    </ButtonLink>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <span className="inline-flex items-center gap-2 text-xs text-rpm-secondary">
-                    <ShieldCheck className="h-4 w-4 text-rpm-verified shrink-0" aria-hidden="true" />
-                    <span>Consulta pública aberta · dados com procedência auditável</span>
+        {/* Quiet Direct-Access Shortcuts & Honest Personalization Line */}
+        <div className="space-y-4 pt-1">
+          <nav
+            aria-label="Atalhos rápidos RPM"
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            <ButtonLink href="/explorar" variant="secondary" size="sm" className="rounded-full px-4">
+              <Compass className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Explorar catálogo</span>
+            </ButtonLink>
+            <ButtonLink href="/comparar" variant="ghost" size="sm" className="rounded-full px-4">
+              <Scale className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Comparar</span>
+            </ButtonLink>
+            <ButtonLink href="/mercado" variant="ghost" size="sm" className="rounded-full px-4">
+              <LineChart className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Mercado FIPE</span>
+            </ButtonLink>
+            <ButtonLink href="/simuladores" variant="ghost" size="sm" className="rounded-full px-4">
+              <Calculator className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Simuladores</span>
+            </ButtonLink>
+            <ButtonLink href="/garagem" variant="ghost" size="sm" className="rounded-full px-4">
+              <CarFront className="h-3.5 w-3.5 text-rpm-secondary" aria-hidden="true" />
+              <span>Minha garagem</span>
+            </ButtonLink>
+          </nav>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-rpm-secondary">
+            {authenticated && user ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 text-rpm-label">
+                  <UserRound className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                  <span>
+                    Olá,{' '}
+                    <strong className="font-semibold text-rpm-text">
+                      {extractFirstName(user.name, user.email)}
+                    </strong>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => openAuthDialog('login')}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[9px] px-2.5 text-xs font-medium text-rpm-ruby-text transition-colors duration-[150ms] hover:bg-white/[0.05] hover:text-rpm-ruby-soft cursor-pointer"
-                  >
-                    <span>Sincronizar favoritos</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Studio Automotive Photography Showcase (Licensed Real Catalog Photo) */}
-          <div className="lg:col-span-6">
-            {featuredCatalogQuery.isLoading && !featuredData ? (
-              <div
-                className="space-y-2.5"
-                role="status"
-                aria-label="Carregando destaque fotográfico do catálogo"
-              >
-                <Skeleton className="aspect-[16/10] w-full rounded-[16px]" />
-                <Skeleton className="h-4 w-48" />
-              </div>
-            ) : heroVehicle && heroVehicle.photoUrl ? (
-              <div className="space-y-2">
+                </span>
+                <span aria-hidden="true" className="text-white/20">
+                  ·
+                </span>
                 <Link
-                  href={`/explorar/${encodeURIComponent(heroVehicle.id)}`}
-                  className="rpm-card-automotive group relative block aspect-[16/10] w-full overflow-hidden rounded-[16px] border border-white/[0.12] bg-rpm-inset shadow-[0_22px_52px_rgba(0,0,0,0.52)]"
+                  href="/garagem"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 text-rpm-label transition-colors duration-[150ms] hover:text-rpm-ruby-soft"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={heroVehicle.photoUrl}
-                    alt={`${heroVehicle.manufacturer} ${heroVehicle.model} ${heroVehicle.versionName}`}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedHeroPhotoUrl(heroVehicle.photoUrl)}
-                    className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
-                  />
-                  {/* Studio vignette & subtle rim light */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-rpm-bg/90 via-rpm-bg/25 to-transparent"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.12]"
-                  />
-
-                  {/* Top subtle pill */}
-                  <div className="absolute left-3.5 top-3.5 flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-rpm-bg/80 px-3 py-1 text-[11px] font-medium text-rpm-label backdrop-blur-md">
-                      <span>{heroVehicle.manufacturer}</span>
-                      {heroYearTag ? (
-                        <>
-                          <span aria-hidden="true" className="text-rpm-muted">
-                            ·
-                          </span>
-                          <span className="font-mono text-rpm-text">{heroYearTag}</span>
-                        </>
-                      ) : null}
-                    </span>
-                  </div>
-
-                  {/* Bottom studio caption */}
-                  <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-4 sm:p-5">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-[family-name:var(--font-display)] text-xl sm:text-2xl font-semibold tracking-[-0.03em] text-rpm-text transition-colors duration-[150ms] group-hover:text-rpm-ruby-soft">
-                          {heroVehicle.model}
-                        </span>
-                        {heroCoverage ? (
-                          <Badge variant={heroCoverage.variant} className="hidden sm:inline-flex">
-                            {heroCoverage.label}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <p className="truncate text-xs text-rpm-label">{heroVehicle.versionName}</p>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <div className="text-[11px] text-rpm-secondary">Referência FIPE</div>
-                      <div className="inline-flex items-center gap-1.5 font-mono text-base sm:text-lg font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
-                        <span>
-                          {heroVehicle.latestFipePriceBrl
-                            ? formatBrlDisplay(heroVehicle.latestFipePriceBrl)
-                            : '—'}
-                        </span>
-                        <ArrowRight
-                          className="h-4 w-4 text-rpm-ruby-text transition-transform duration-[170ms] group-hover:translate-x-0.5"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </Link>
-
-                {heroVehicle.photoAttribution ? (
-                  <p
-                    className="truncate text-[11px] text-rpm-muted"
-                    title={heroVehicle.photoAttribution}
-                  >
-                    Foto: {heroVehicle.photoAttribution}
-                  </p>
-                ) : null}
-              </div>
-            ) : (
-              /* Clean Editorial Composition when no licensed photo is available */
-              <div className="relative flex aspect-[16/10] w-full flex-col justify-between overflow-hidden rounded-[16px] border border-white/[0.1] bg-rpm-inset/80 p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.22em] text-rpm-ruby-text">
-                    RPM · Catálogo Brasil
+                  <Heart className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
+                  <span>
+                    Favoritos
+                    {favoriteVersionIds.size > 0
+                      ? ` (${formatIntegerPtBr(favoriteVersionIds.size)})`
+                      : ''}
                   </span>
-                  <Badge variant="outline">Sem imagem em destaque</Badge>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
-                    Dados automotivos sem especulação.
-                  </p>
-                  <p className="text-xs leading-relaxed text-rpm-secondary">
-                    Cada ficha separa o que é verificado em fonte primária do que permanece
-                    desconhecido — com histórico mensal FIPE e medições Inmetro PBEV.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 border-t rpm-hairline pt-4 text-xs">
-                  <div>
-                    <div className="text-[11px] text-rpm-muted">Cotação</div>
-                    <div className="mt-0.5 font-medium text-rpm-text">Tabela FIPE</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-rpm-muted">Eficiência</div>
-                    <div className="mt-0.5 font-medium text-rpm-text">Inmetro PBEV</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] text-rpm-muted">Simulação</div>
-                    <div className="mt-0.5 font-medium text-rpm-text">Cálculo BRL</div>
-                  </div>
-                </div>
-              </div>
+                </Link>
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5 text-rpm-verified shrink-0" aria-hidden="true" />
+                  <span>Consulta pública aberta · procedência auditável</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => openAuthDialog('login')}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-[8px] px-2 font-medium text-rpm-ruby-text transition-colors duration-[150ms] hover:bg-white/[0.04] hover:text-rpm-ruby-soft cursor-pointer"
+                >
+                  <span>Sincronizar favoritos</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </>
             )}
           </div>
         </div>
       </section>
 
-      {/* 2. Quick Comparator — Protagonist Interactive Utility */}
-      <section
-        aria-label="Comparador rápido"
-        className="rounded-[16px] border border-white/[0.09] bg-rpm-surface p-5 sm:p-6"
-      >
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end">
+      {/* 2. Horizontal Discovery Rail #1 — "Destaques do catálogo" (Visible on Initial Fold) */}
+      {featuredCatalogQuery.isLoading ? (
+        <section aria-label="Destaques do catálogo" className="space-y-4">
+          <div className="space-y-1.5">
+            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-7 w-64" />
+          </div>
+          <div
+            className="flex gap-5 overflow-hidden pt-8"
+            role="status"
+            aria-label="Carregando catálogo em destaque"
+          >
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="min-w-[290px] sm:min-w-[330px] space-y-4 rounded-[18px] border border-white/[0.08] bg-rpm-surface px-5 pb-5"
+              >
+                <Skeleton className="-mt-8 aspect-[16/10] w-full rounded-[14px]" />
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-6 w-28" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : featuredCatalogQuery.isError ? (
+        <ErrorState
+          title="Não foi possível carregar os destaques do catálogo"
+          message={featuredCatalogQuery.error.message}
+          requestId={featuredCatalogQuery.error.requestId}
+          onRetry={() => {
+            void featuredCatalogQuery.refetch();
+          }}
+        />
+      ) : !featuredData || featuredData.databaseState !== 'ready' || featuredItems.length === 0 ? (
+        <EmptyState
+          compact
+          eyebrow="Showroom curado"
+          title="Nenhum veículo publicado no catálogo"
+          description="Assim que a base FIPE estiver disponível, as versões aparecerão aqui com acesso direto à ficha técnica."
+          icon={<Search className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+          action={
+            <ButtonLink href="/explorar" variant="secondary" size="sm">
+              Abrir Explorar
+            </ButtonLink>
+          }
+        />
+      ) : (
+        <HorizontalDiscoveryRail
+          eyebrow="Showroom curado"
+          title="Destaques do catálogo"
+          ariaLabel="Destaques do catálogo"
+          action={
+            <ButtonLink href="/explorar" variant="ghost" size="sm" className="rounded-full">
+              <span>Ver todos</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </ButtonLink>
+          }
+        >
+          {featuredItems.map((item) => (
+            <DiscoveryRailCard
+              key={item.id}
+              item={item}
+              showAttribution={!heroVehicle || item.id !== heroVehicle.id}
+            />
+          ))}
+        </HorizontalDiscoveryRail>
+      )}
+
+      {/* 3. Monumental "Em destaque" Asymmetric Studio Band (80K Ferr Studio Featured Band) */}
+      {heroVehicle && heroVehicle.photoUrl ? (
+        <section
+          aria-label="Veículo em destaque no estúdio RPM"
+          className="rpm-detail-stage relative overflow-hidden rounded-[22px] border border-white/[0.1] p-6 sm:p-8 lg:p-10"
+        >
+          <div aria-hidden="true" className="rpm-hero-rim" />
+
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center lg:gap-10">
+            {/* Editorial Left Column */}
+            <div className="space-y-5 lg:col-span-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <SectionEyebrow className="text-rpm-ruby-soft">Em destaque</SectionEyebrow>
+                {heroCoverage ? (
+                  <Badge variant={heroCoverage.variant}>{heroCoverage.label}</Badge>
+                ) : null}
+                {heroEligible3d ? (
+                  <Badge variant="ruby">
+                    <Box className="h-3 w-3" aria-hidden="true" />
+                    <span>3D disponível</span>
+                  </Badge>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="font-[family-name:var(--font-display)] text-3xl sm:text-[40px] font-medium leading-[1.06] tracking-[-0.035em] text-rpm-text">
+                  {`${heroVehicle.manufacturer} ${heroVehicle.model}`}
+                </h2>
+                <p className="text-sm leading-relaxed text-rpm-secondary">
+                  {heroVehicle.versionName}
+                </p>
+              </div>
+
+              {/* 4 Calm Spec Rows (.rpm-spec-row) */}
+              <div className="border-t border-white/[0.08] pt-1">
+                <div className="rpm-spec-row text-xs">
+                  <span className="text-rpm-secondary">Ano-modelo</span>
+                  <span className="font-mono font-medium text-rpm-text tabular-nums">
+                    {heroYearTag || 'N/D'}
+                  </span>
+                </div>
+                <div className="rpm-spec-row text-xs">
+                  <span className="text-rpm-secondary">Carroceria</span>
+                  <span className="font-medium text-rpm-text">
+                    {heroVehicle.bodyType ?? 'Não informada'}
+                  </span>
+                </div>
+                <div className="rpm-spec-row text-xs">
+                  <span className="text-rpm-secondary">Combustível</span>
+                  <span className="font-medium text-rpm-text">{heroVehicle.fuelType}</span>
+                </div>
+                <div className="rpm-spec-row text-xs">
+                  <span className="text-rpm-secondary">
+                    {heroPbev ? 'Consumo PBEV' : 'Código FIPE'}
+                  </span>
+                  <span className="font-mono font-medium text-rpm-text tabular-nums">
+                    {heroPbev ?? heroVehicle.fipeCode ?? '—'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Protagonist FIPE Quotation */}
+              <div className="space-y-1 pt-1">
+                <div className="text-[11px] uppercase tracking-[0.12em] text-rpm-muted">
+                  Referência FIPE
+                  {heroVehicle.latestFipeReferenceMonth
+                    ? ` · ${heroVehicle.latestFipeReferenceMonth}`
+                    : ''}
+                </div>
+                <div className="font-mono text-2xl sm:text-[28px] font-semibold tracking-[-0.03em] text-rpm-text tabular-nums leading-none">
+                  {heroVehicle.latestFipePriceBrl
+                    ? formatBrlDisplay(heroVehicle.latestFipePriceBrl)
+                    : '—'}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <ButtonLink
+                  href={`/explorar/${encodeURIComponent(heroVehicle.id)}`}
+                  variant="primary"
+                  size="md"
+                  className="rounded-full px-5"
+                >
+                  <span>Explorar ficha</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </ButtonLink>
+                <ButtonLink
+                  href={`/comparar?v=${encodeURIComponent(heroVehicle.id)}`}
+                  variant="secondary"
+                  size="md"
+                  className="rounded-full px-5"
+                >
+                  <Scale className="h-4 w-4" aria-hidden="true" />
+                  <span>Comparar</span>
+                </ButtonLink>
+              </div>
+            </div>
+
+            {/* Studio Turntable Photography Right Column */}
+            <div className="space-y-2 lg:col-span-7">
+              <Link
+                href={`/explorar/${encodeURIComponent(heroVehicle.id)}`}
+                aria-label={`Inspecionar ficha técnica de ${heroVehicle.manufacturer} ${heroVehicle.model}`}
+                className="group block"
+              >
+                <AutomotivePhotoFrame
+                  src={heroVehicle.photoUrl}
+                  alt={`Destaque de estúdio: ${heroVehicle.manufacturer} ${heroVehicle.model}`}
+                  manufacturer={heroVehicle.manufacturer}
+                  aspect="16/9"
+                  showTurntable
+                  onImageError={() => setFailedHeroPhotoUrl(heroVehicle.photoUrl)}
+                />
+              </Link>
+              {heroVehicle.photoAttribution ? (
+                <p
+                  className="truncate text-right text-[11px] text-rpm-muted"
+                  title={heroVehicle.photoAttribution}
+                >
+                  Foto: {heroVehicle.photoAttribution}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* 4. Market Radar FIPE (12 Months) — Open Minimalist Financial List */}
+      <section aria-label="Radar de mercado FIPE" className="border-t border-white/[0.09] pt-8 space-y-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-1">
+            <SectionEyebrow>Mercado FIPE · 12 meses</SectionEyebrow>
+            <h2 className="font-[family-name:var(--font-display)] text-2xl sm:text-[28px] font-medium tracking-[-0.03em] text-rpm-text leading-[1.15]">
+              Radar de mercado
+            </h2>
+            <p className="text-xs text-rpm-secondary">
+              {rankingsData?.universe.baselineMonth && rankingsData.universe.referenceMonth
+                ? `Variações FIPE reais (${rankingsData.universe.baselineMonth} → ${rankingsData.universe.referenceMonth})`
+                : rankingsData?.universe.referenceMonth
+                  ? `Cotações FIPE vigentes · Ref. ${rankingsData.universe.referenceMonth}`
+                  : 'Variações reais da Tabela FIPE com mês de referência explícito.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="group"
+              aria-label="Critério do radar de mercado"
+              className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-rpm-inset p-1"
+            >
+              {HOME_RADAR_OPTIONS.map((option) => {
+                const active = radarMetric === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setRadarMetric(option.value)}
+                    className={cn(
+                      'min-h-[38px] sm:min-h-[34px] rounded-full px-3.5 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                      active
+                        ? 'bg-rpm-ruby/35 text-rpm-ruby-soft'
+                        : 'text-rpm-secondary hover:text-rpm-text',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <ButtonLink href="/mercado" variant="ghost" size="sm" className="rounded-full">
+              <span>Ver mercado</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </ButtonLink>
+          </div>
+        </div>
+
+        {radarRankingsQuery.isLoading ? (
+          <div
+            className="min-h-[290px] space-y-2.5"
+            role="status"
+            aria-label="Carregando radar de mercado"
+          >
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <Skeleton key={idx} className="h-[58px] w-full rounded-[10px]" />
+            ))}
+          </div>
+        ) : radarRankingsQuery.isError ? (
+          <ErrorState
+            title="Não foi possível carregar o radar de mercado"
+            message={radarRankingsQuery.error.message}
+            requestId={radarRankingsQuery.error.requestId}
+            onRetry={() => {
+              void radarRankingsQuery.refetch();
+            }}
+          />
+        ) : !rankingsData || rankingsData.databaseState !== 'ready' || rankingItems.length === 0 ? (
+          <EmptyState
+            compact
+            eyebrow="Radar FIPE"
+            title="Sem veículos elegíveis para este critério"
+            description={
+              rankingsData?.universe.methodologyNote ??
+              'O radar exibe exclusivamente variações observadas na Tabela FIPE no período selecionado.'
+            }
+            icon={<TrendingDown className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+            action={
+              <ButtonLink href="/mercado" variant="secondary" size="sm">
+                Abrir painel Mercado FIPE
+              </ButtonLink>
+            }
+          />
+        ) : (
+          <div className="space-y-3.5">
+            <ul className="divide-y divide-white/[0.07]" role="list">
+              {rankingItems.slice(0, 5).map((item) => {
+                const dir = getDeltaDirection(item.percentChange);
+                const DirIcon =
+                  dir === 'up' ? ArrowUpRight : dir === 'down' ? ArrowDownRight : Minus;
+                const dirColor =
+                  dir === 'up'
+                    ? 'text-rpm-verified'
+                    : dir === 'down'
+                      ? 'text-rpm-error'
+                      : 'text-rpm-secondary';
+
+                return (
+                  <li key={`${item.vehicleId}-${item.rank}`}>
+                    <Link
+                      href={`/mercado?v=${encodeURIComponent(item.vehicleId)}`}
+                      className="group flex min-h-[60px] items-center justify-between gap-4 rounded-[12px] px-3 py-3.5 -mx-3 transition-colors duration-[150ms] hover:bg-white/[0.035]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3.5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/[0.09] bg-rpm-surface font-mono text-xs font-medium text-rpm-secondary tabular-nums">
+                          {item.rank}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium text-rpm-text transition-colors duration-[150ms] group-hover:text-rpm-ruby-soft">
+                            {item.identityLabel}
+                          </div>
+                          <div className="font-mono text-[11px] text-rpm-muted">
+                            {item.fipeCode ? `FIPE ${item.fipeCode} · ` : ''}
+                            Ref. {item.referenceMonth}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-4 text-right font-mono tabular-nums">
+                        <div>
+                          <div className="text-sm font-semibold text-rpm-text">
+                            {formatBrlDisplay(item.currentPriceBrl)}
+                          </div>
+                          {item.percentChange ? (
+                            <div
+                              className={cn(
+                                'inline-flex items-center justify-end gap-0.5 text-xs font-semibold',
+                                dirColor,
+                              )}
+                            >
+                              <DirIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>{formatSignedPercent(item.percentChange)}</span>
+                            </div>
+                          ) : null}
+                        </div>
+                        <ArrowRight
+                          className="h-4 w-4 text-rpm-muted transition-transform duration-[150ms] group-hover:translate-x-0.5 group-hover:text-rpm-text"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3 text-[11px] text-rpm-muted">
+              <span>
+                Avaliados:{' '}
+                <strong className="font-mono text-rpm-label">
+                  {formatIntegerPtBr(rankingsData.universe.evaluatedCount)}
+                </strong>{' '}
+                de{' '}
+                <strong className="font-mono text-rpm-label">
+                  {formatIntegerPtBr(rankingsData.universe.totalActiveCatalogCount)}
+                </strong>{' '}
+                versões ativas ({rankingsData.universe.coveragePercent}% cobertura)
+              </span>
+              <span>Referência média FIPE · BRL</span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 5. Quick Comparator — Open Editorial Strip (No heavy nested boxes) */}
+      <section aria-label="Comparador rápido" className="border-t border-white/[0.09] pt-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-end">
           <div className="space-y-1.5 lg:col-span-3">
             <SectionEyebrow>Comparador rápido</SectionEyebrow>
-            <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em] text-rpm-text">
+            <h2 className="font-[family-name:var(--font-display)] text-2xl font-medium tracking-[-0.03em] text-rpm-text leading-[1.15]">
               Lado a lado, sem ruído.
             </h2>
             <p className="text-xs leading-relaxed text-rpm-secondary">
@@ -798,17 +1389,27 @@ export function HomeWorkspace({
 
           <div className="flex flex-col gap-2 sm:flex-row lg:col-span-3 lg:flex-col">
             {bothCompareSelected ? (
-              <ButtonLink href={compareTargetHref} variant="primary" size="md" className="w-full">
+              <ButtonLink
+                href={compareTargetHref}
+                variant="primary"
+                size="md"
+                className="w-full rounded-full"
+              >
                 <span>Comparar agora</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </ButtonLink>
             ) : (
-              <Button variant="primary" size="md" className="w-full" disabled>
+              <Button variant="primary" size="md" className="w-full rounded-full" disabled>
                 <span>Comparar agora</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             )}
-            <ButtonLink href={compareTargetHref} variant="ghost" size="sm" className="w-full">
+            <ButtonLink
+              href={compareTargetHref}
+              variant="ghost"
+              size="sm"
+              className="w-full rounded-full"
+            >
               <span>Abrir comparador completo</span>
               <ArrowRight className="h-3.5 w-3.5 text-rpm-ruby-text" aria-hidden="true" />
             </ButtonLink>
@@ -816,243 +1417,8 @@ export function HomeWorkspace({
         </div>
       </section>
 
-      {/* 3. Open Hairline Editorial Split: Market Radar FIPE + Featured Catalog */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.5fr_1fr]">
-        {/* Market Radar — Refined Financial Hairline List */}
-        <Card variant="open" className="min-h-[400px] space-y-5">
-          <div className="flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-1">
-              <SectionEyebrow>Mercado FIPE · 12 meses</SectionEyebrow>
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em] text-rpm-text">
-                Radar de mercado
-              </h2>
-              <p className="text-xs text-rpm-secondary">
-                {rankingsData?.universe.baselineMonth && rankingsData.universe.referenceMonth
-                  ? `Variações FIPE reais (${rankingsData.universe.baselineMonth} → ${rankingsData.universe.referenceMonth})`
-                  : rankingsData?.universe.referenceMonth
-                    ? `Cotações FIPE vigentes · Ref. ${rankingsData.universe.referenceMonth}`
-                    : 'Variações reais da Tabela FIPE com mês de referência explícito.'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="Critério do radar de mercado"
-                className="inline-flex items-center gap-1 rounded-[11px] border border-white/[0.09] bg-rpm-inset p-1"
-              >
-                {HOME_RADAR_OPTIONS.map((option) => {
-                  const active = radarMetric === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setRadarMetric(option.value)}
-                      className={cn(
-                        'min-h-[38px] sm:min-h-[34px] rounded-[8px] px-3 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
-                        active
-                          ? 'bg-rpm-ruby/35 text-rpm-ruby-soft'
-                          : 'text-rpm-secondary hover:text-rpm-text',
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <ButtonLink href="/mercado" variant="ghost" size="sm">
-                <span>Ver mercado</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </ButtonLink>
-            </div>
-          </div>
-
-          {radarRankingsQuery.isLoading ? (
-            <div
-              className="min-h-[312px] space-y-2.5"
-              role="status"
-              aria-label="Carregando radar de mercado"
-            >
-              {Array.from({ length: 5 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-[56px] w-full rounded-[10px]" />
-              ))}
-            </div>
-          ) : radarRankingsQuery.isError ? (
-            <ErrorState
-              title="Não foi possível carregar o radar de mercado"
-              message={radarRankingsQuery.error.message}
-              requestId={radarRankingsQuery.error.requestId}
-              onRetry={() => {
-                void radarRankingsQuery.refetch();
-              }}
-            />
-          ) : !rankingsData ||
-            rankingsData.databaseState !== 'ready' ||
-            rankingItems.length === 0 ? (
-            <EmptyState
-              compact
-              eyebrow="Radar FIPE"
-              title="Sem veículos elegíveis para este critério"
-              description={
-                rankingsData?.universe.methodologyNote ??
-                'O radar exibe exclusivamente variações observadas na Tabela FIPE no período selecionado.'
-              }
-              icon={<TrendingDown className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-              action={
-                <ButtonLink href="/mercado" variant="secondary" size="sm">
-                  Abrir painel Mercado FIPE
-                </ButtonLink>
-              }
-            />
-          ) : (
-            <div className="space-y-3.5">
-              <ul className="divide-y divide-white/[0.08]" role="list">
-                {rankingItems.slice(0, 5).map((item) => {
-                  const dir = getDeltaDirection(item.percentChange);
-                  const DirIcon =
-                    dir === 'up' ? ArrowUpRight : dir === 'down' ? ArrowDownRight : Minus;
-                  const dirColor =
-                    dir === 'up'
-                      ? 'text-rpm-verified'
-                      : dir === 'down'
-                        ? 'text-rpm-error'
-                        : 'text-rpm-secondary';
-
-                  return (
-                    <li key={`${item.vehicleId}-${item.rank}`}>
-                      <Link
-                        href={`/mercado?v=${encodeURIComponent(item.vehicleId)}`}
-                        className="group flex min-h-[56px] items-center justify-between gap-3 rounded-[10px] px-2.5 py-3 -mx-2.5 transition-colors duration-[150ms] hover:bg-white/[0.04]"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-white/[0.08] bg-rpm-surface font-mono text-xs font-semibold text-rpm-secondary tabular-nums">
-                            {item.rank}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="truncate text-[13px] font-medium text-rpm-text transition-colors duration-[150ms] group-hover:text-rpm-ruby-text">
-                              {item.identityLabel}
-                            </div>
-                            <div className="font-mono text-[11px] text-rpm-muted">
-                              {item.fipeCode ? `FIPE ${item.fipeCode} · ` : ''}
-                              Ref. {item.referenceMonth}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-3 text-right font-mono tabular-nums">
-                          <div>
-                            <div className="text-[13px] font-semibold text-rpm-text">
-                              {formatBrlDisplay(item.currentPriceBrl)}
-                            </div>
-                            {item.percentChange ? (
-                              <div
-                                className={cn(
-                                  'inline-flex items-center justify-end gap-0.5 text-xs font-semibold',
-                                  dirColor,
-                                )}
-                              >
-                                <DirIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>{formatSignedPercent(item.percentChange)}</span>
-                              </div>
-                            ) : null}
-                          </div>
-                          <ArrowRight
-                            className="h-4 w-4 text-rpm-muted transition-transform duration-[150ms] group-hover:translate-x-0.5 group-hover:text-rpm-text"
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t rpm-hairline pt-3 text-[11px] text-rpm-muted">
-                <span>
-                  Avaliados:{' '}
-                  <strong className="font-mono text-rpm-label">
-                    {formatIntegerPtBr(rankingsData.universe.evaluatedCount)}
-                  </strong>{' '}
-                  de{' '}
-                  <strong className="font-mono text-rpm-label">
-                    {formatIntegerPtBr(rankingsData.universe.totalActiveCatalogCount)}
-                  </strong>{' '}
-                  versões ativas ({rankingsData.universe.coveragePercent}% cobertura)
-                </span>
-                <span>Referência média FIPE · BRL</span>
-              </div>
-            </div>
-          )}
-        </Card>
-
-        {/* Featured Catalog — Open Editorial List */}
-        <Card variant="open" className="min-h-[400px] space-y-5">
-          <div className="flex items-end justify-between gap-3">
-            <div className="space-y-1">
-              <SectionEyebrow>Versões em destaque</SectionEyebrow>
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em] text-rpm-text">
-                Destaques do catálogo
-              </h2>
-              <p className="text-xs text-rpm-secondary">
-                Acesso direto às fichas técnicas e referências FIPE vigentes
-              </p>
-            </div>
-            <ButtonLink href="/explorar" variant="ghost" size="sm">
-              <span>Ver todos</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </ButtonLink>
-          </div>
-
-          {featuredCatalogQuery.isLoading ? (
-            <div
-              className="min-h-[300px] space-y-3"
-              role="status"
-              aria-label="Carregando catálogo em destaque"
-            >
-              {Array.from({ length: 3 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-[84px] w-full rounded-[12px]" />
-              ))}
-            </div>
-          ) : featuredCatalogQuery.isError ? (
-            <ErrorState
-              title="Não foi possível carregar os destaques do catálogo"
-              message={featuredCatalogQuery.error.message}
-              requestId={featuredCatalogQuery.error.requestId}
-              onRetry={() => {
-                void featuredCatalogQuery.refetch();
-              }}
-            />
-          ) : !featuredData ||
-            featuredData.databaseState !== 'ready' ||
-            displayFeaturedItems.length === 0 ? (
-            <EmptyState
-              compact
-              title="Nenhum veículo publicado no catálogo"
-              description="Assim que a base FIPE estiver disponível, as versões aparecerão aqui com acesso direto à ficha técnica."
-              icon={<Search className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-              action={
-                <ButtonLink href="/explorar" variant="secondary" size="sm">
-                  Abrir Explorar
-                </ButtonLink>
-              }
-            />
-          ) : (
-            <div className="divide-y divide-white/[0.08]">
-              {displayFeaturedItems.slice(0, 4).map((item) => (
-                <FeaturedVehicleRow key={item.id} item={item} />
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
-
-      {/* 4. Secondary Editorial Data Transparency Band (Audit Coverage) */}
-      <section
-        aria-label="Panorama da plataforma"
-        className="border-t rpm-hairline pt-6 space-y-4"
-      >
+      {/* 6. Secondary Editorial Data Transparency Band (Strict HTML5 <dl> with DT/DD only) */}
+      <section aria-label="Panorama da plataforma" className="border-t border-white/[0.09] pt-8 space-y-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <SectionEyebrow>Transparência e cobertura da base</SectionEyebrow>
@@ -1062,9 +1428,7 @@ export function HomeWorkspace({
             </p>
           </div>
           {latestRefMonth ? (
-            <span className="font-mono text-xs text-rpm-muted">
-              FIPE ref. {latestRefMonth}
-            </span>
+            <span className="font-mono text-xs text-rpm-muted">FIPE ref. {latestRefMonth}</span>
           ) : null}
         </div>
 
@@ -1099,9 +1463,9 @@ export function HomeWorkspace({
             }}
           />
         ) : (
-          <dl className="grid grid-cols-1 gap-5 sm:grid-cols-3 sm:divide-x sm:divide-white/[0.08]">
-            <div className="space-y-1 sm:pr-5">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+          <dl className="grid grid-cols-1 gap-6 sm:grid-cols-3 sm:divide-x sm:divide-white/[0.08]">
+            <div className="space-y-1 sm:pr-6">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-rpm-muted">
                 Versões no catálogo
               </dt>
               <dd className="font-mono text-2xl font-semibold tracking-[-0.03em] text-rpm-text tabular-nums">
@@ -1110,8 +1474,8 @@ export function HomeWorkspace({
               <dd className="text-xs text-rpm-secondary">Total de versões ativas indexadas</dd>
             </div>
 
-            <div className="space-y-1 sm:px-5">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+            <div className="space-y-1 sm:px-6">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-rpm-muted">
                 Com cotação FIPE
               </dt>
               <dd className="font-mono text-2xl font-semibold tracking-[-0.03em] text-rpm-text tabular-nums">
@@ -1122,8 +1486,8 @@ export function HomeWorkspace({
               </dd>
             </div>
 
-            <div className="space-y-1 sm:pl-5">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-ruby-text">
+            <div className="space-y-1 sm:pl-6">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-rpm-ruby-text">
                 Ficha técnica enriquecida
               </dt>
               <dd className="font-mono text-2xl font-semibold tracking-[-0.03em] text-rpm-text tabular-nums">
@@ -1140,7 +1504,7 @@ export function HomeWorkspace({
       </section>
 
       {/* Discreet Platform Transparency Footer */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t rpm-hairline pt-4 text-xs text-rpm-muted">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-5 text-xs text-rpm-muted">
         <span>
           <strong className="font-medium text-rpm-ruby-text">
             RPM · Inteligência sobre rodas.

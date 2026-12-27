@@ -1,12 +1,16 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   BatteryCharging,
+  Box,
   Calculator,
+  Camera,
   CameraOff,
   CheckCircle2,
   ChevronRight,
@@ -17,6 +21,7 @@ import {
   Heart,
   Layers,
   LineChart,
+  RotateCcw,
   Scale,
   ShieldCheck,
   Tag,
@@ -32,6 +37,17 @@ import type {
 } from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
 import type { EquipmentStatus, Evidence, SourceTier } from '@/shared/provenance';
+import { resolveHomologated3dAsset } from '@/engine3d/asset-manifest';
+import {
+  CAMERA_LIMITS,
+  CAMERA_PRESET_CONFIGS,
+  GARAGE_CAMERA_PRESETS,
+  resolvePresetFromKey,
+  type GarageCameraPreset,
+} from '@/engine3d/camera-presets';
+import type { KeyboardAzimuthNudge } from '@/engine3d/ruby-studio-canvas';
+import { RubyStudioErrorBoundary } from '@/engine3d/ruby-studio-error-boundary';
+import { detectWebGLSupport } from '@/engine3d/webgl-support';
 import { fetchApiJson, type ApiClientError } from '@/components/providers/query-provider';
 import { useAuth } from '@/components/providers/auth-provider';
 import { Badge, Card, SectionEyebrow } from '@/components/ui/card';
@@ -40,6 +56,7 @@ import { Skeleton, SkeletonCard } from '@/components/ui/skeleton';
 import { EmptyState, ErrorState, StaleState, StatusPill } from '@/components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/components/ui/cn';
+import { AutomotivePhotoFrame } from './automotive-stage';
 import { ProvenancePopover } from './provenance-popover';
 import { SpecTable, type SpecRow } from './spec-table';
 import {
@@ -47,6 +64,27 @@ import {
   formatVariantYearLabel,
   selectMatchingVariant,
 } from './vehicle-card';
+
+const LazyRubyStudioCanvas = dynamic(() => import('@/engine3d/ruby-studio-canvas'), {
+  ssr: false,
+  loading: () => (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex h-full w-full items-center justify-center bg-rpm-bg px-6 text-center"
+    >
+      <div className="w-full max-w-xs space-y-3 rounded-[14px] border border-white/[0.1] bg-rpm-surface/95 p-4">
+        <div className="flex items-center justify-between text-[11px] font-medium text-rpm-text">
+          <span>Inicializando estúdio Ruby 3D…</span>
+          <span className="font-mono text-rpm-ruby-text">WebGL</span>
+        </div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+          <div className="rpm-skeleton h-full w-2/3 rounded-full bg-gradient-to-r from-rpm-ruby to-rpm-ruby-light" />
+        </div>
+      </div>
+    </div>
+  ),
+});
 
 const SPEC_GROUP_LABELS: Record<VehicleSpecItem['group'], string> = {
   motor: 'Motorização e transmissão',
@@ -164,24 +202,22 @@ function findVerifiedSpecByKeywords(
 
 function DetailLoadingSkeleton() {
   return (
-    <div role="status" aria-label="Carregando ficha técnica do veículo" className="space-y-6">
-      <Skeleton className="h-4 w-56" />
-      <div className="rpm-studio-hero rounded-[18px] border border-white/[0.1] p-5 sm:p-6 space-y-6">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <Skeleton className="aspect-[16/10] w-full rounded-[14px] lg:col-span-5" />
-          <div className="space-y-3.5 lg:col-span-7">
-            <Skeleton className="h-4 w-44" />
-            <Skeleton className="h-9 w-72" />
-            <Skeleton className="h-4 w-64" />
-            <Skeleton className="h-12 w-52" />
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Skeleton className="h-10 w-40 rounded-[10px]" />
-              <Skeleton className="h-10 w-44 rounded-[10px]" />
-              <Skeleton className="h-10 w-32 rounded-[10px]" />
-            </div>
+    <div role="status" aria-label="Carregando ficha técnica do veículo" className="space-y-7">
+      <div className="rpm-detail-stage overflow-hidden rounded-[22px] border border-white/[0.1]">
+        <div className="space-y-6 p-6 sm:p-8">
+          <div className="flex items-center justify-between gap-4">
+            <Skeleton className="h-4 w-52" />
+            <Skeleton className="h-9 w-28 rounded-full" />
           </div>
+          <div className="mx-auto max-w-md space-y-2.5 text-center">
+            <Skeleton className="mx-auto h-3.5 w-36" />
+            <Skeleton className="mx-auto h-10 w-72" />
+            <Skeleton className="mx-auto h-4 w-56" />
+          </div>
+          <Skeleton className="mx-auto aspect-[16/10] w-full max-w-3xl rounded-[16px]" />
         </div>
-        <div className="grid grid-cols-2 gap-4 border-t rpm-hairline pt-5 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 border-t border-white/[0.08] bg-rpm-bg/60 p-5 sm:grid-cols-3 lg:grid-cols-5">
+          <Skeleton className="h-14 w-full rounded-[10px]" />
           <Skeleton className="h-14 w-full rounded-[10px]" />
           <Skeleton className="h-14 w-full rounded-[10px]" />
           <Skeleton className="h-14 w-full rounded-[10px]" />
@@ -210,6 +246,14 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
   const [equipmentFilter, setEquipmentFilter] = useState<'all' | EquipmentStatus>('all');
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
+  // Strict opt-in 3D inspection state (zero 3D download until user explicitly clicks on eligible vehicle)
+  const [active3dVehicleId, setActive3dVehicleId] = useState<string | null>(null);
+  const [selectedPreset, setSelectedPreset] = useState<GarageCameraPreset>('Perspectiva');
+  const [presetRevision, setPresetRevision] = useState(0);
+  const [keyboardNudge, setKeyboardNudge] = useState<KeyboardAzimuthNudge | null>(null);
+  const [webglMaxDpr, setWebglMaxDpr] = useState(2);
+  const [studio3dNotice, setStudio3dNotice] = useState<string | null>(null);
+
   const activeVehicleId =
     selectedOverride && selectedOverride.baseId === vehicleId
       ? selectedOverride.selectedId
@@ -219,10 +263,53 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
     if (!nextId || nextId === activeVehicleId) return;
     setSelectedOverride({ baseId: vehicleId, selectedId: nextId });
     setFailedPhotoUrl(null);
+    setActive3dVehicleId(null);
+    setStudio3dNotice(null);
     if (typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState(null, '', `/explorar/${encodeURIComponent(nextId)}`);
     }
   }
+
+  const selectPreset = useCallback((preset: GarageCameraPreset) => {
+    setSelectedPreset(preset);
+    setPresetRevision((rev) => rev + 1);
+  }, []);
+
+  const handle3dStageKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+
+      const matchedPreset = resolvePresetFromKey(event.key);
+      if (matchedPreset) {
+        event.preventDefault();
+        selectPreset(matchedPreset);
+        return;
+      }
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setKeyboardNudge((prev) => ({
+          deltaRad: CAMERA_LIMITS.keyboardAzimuthStepRad,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setKeyboardNudge((prev) => ({
+          deltaRad: -CAMERA_LIMITS.keyboardAzimuthStepRad,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      }
+    },
+    [selectPreset],
+  );
 
   const detailQuery = useQuery<VehicleDetailResponse, ApiClientError>({
     queryKey: ['vehicle-detail', activeVehicleId],
@@ -423,6 +510,34 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
 
   const showPhoto = Boolean(vehicle.photoUrl && failedPhotoUrl !== vehicle.photoUrl);
 
+  // Real 3D eligibility check — strictly honest, never simulates 3D for ineligible vehicles
+  const eligible3dAsset = resolveHomologated3dAsset({
+    manufacturer: vehicle.manufacturer,
+    model: vehicle.model,
+    versionName: vehicle.versionName,
+    modelYear: vehicle.modelYear,
+    generationCode: vehicle.generationCode,
+  });
+
+  const is3dOpen = Boolean(eligible3dAsset && active3dVehicleId === vehicle.id);
+
+  function handleInspect3d() {
+    if (!eligible3dAsset) return;
+    const capability = detectWebGLSupport();
+    if (!capability.supported) {
+      setStudio3dNotice(
+        capability.reason ??
+          'WebGL indisponível neste dispositivo. Exibindo apresentação fotográfica de estúdio.',
+      );
+      return;
+    }
+    setWebglMaxDpr(capability.maxDpr);
+    setStudio3dNotice(null);
+    setSelectedPreset('Perspectiva');
+    setPresetRevision((rev) => rev + 1);
+    setActive3dVehicleId(vehicle.id);
+  }
+
   // Extract electric / energetic PBEV metrics without mixing units
   const electricRangeKm =
     consumption.find((record) => record.electricRangeKm)?.electricRangeKm ??
@@ -509,7 +624,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
       ? `${pbevHighlightSubtitleBase} · ${pbevExtraNotes.join(' · ')}`
       : pbevHighlightSubtitleBase;
 
-  // 4 Headline Automotive Specs (honest "Desconhecido" whenever unverified — never fabricated or 0)
+  // Headline Automotive Specs (honest "Desconhecido" whenever unverified — never fabricated or 0)
   const powerSpec = findVerifiedSpecByKeywords(specs, ['power', 'potencia', 'potência']);
   const torqueSpec = findVerifiedSpecByKeywords(specs, ['torque']);
   const accelSpec = findVerifiedSpecByKeywords(specs, ['accel_0_100', '0_100', '0–100', '0-100']);
@@ -524,9 +639,14 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
   const perfOrTxValue = accelSpec?.value
     ? `${formatNumberDisplay(accelSpec.value)}${accelSpec.unit ? ` ${accelSpec.unit}` : ''}`
     : vehicle.transmissionSummary || null;
-  const perfOrTxSub = accelSpec?.value
-    ? vehicle.transmissionSummary ?? accelSpec.methodology ?? 'Desempenho oficial'
-    : vehicle.engineSummary ?? 'Conjunto motriz';
+
+  const eyebrowSubtitle = [
+    vehicle.bodyType,
+    vehicle.generationLabel ?? vehicle.generationCode,
+    yearLabel,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const specColumns = [
     {
@@ -537,28 +657,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
   ] as const;
 
   return (
-    <div className="space-y-7">
-      {/* Contextual Breadcrumb */}
-      <nav
-        aria-label="Caminho de navegação"
-        className="flex flex-wrap items-center gap-1.5 text-xs text-rpm-secondary"
-      >
-        <Link href="/explorar" className="transition-colors duration-[150ms] hover:text-rpm-text">
-          Explorar
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
-        <Link
-          href={`/explorar?manufacturer=${encodeURIComponent(vehicle.manufacturerSlug)}`}
-          className="transition-colors duration-[150ms] hover:text-rpm-text"
-        >
-          {vehicle.manufacturer}
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
-        <span aria-current="page" className="font-medium text-rpm-text">
-          {vehicle.model}
-        </span>
-      </nav>
-
+    <div className="space-y-8">
       {/* Stale Banner */}
       {meta?.stale ? (
         <StaleState
@@ -570,376 +669,324 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
         />
       ) : null}
 
-      {/* Automotive Specifications Studio Hero (.rpm-studio-hero) */}
+      {/* 1. Monumental Immersive Studio Stage (.rpm-detail-stage + .rpm-hero-rim) */}
       <section
-        aria-label="Resumo técnico e cotação FIPE"
-        className="rpm-studio-hero relative overflow-hidden rounded-[18px] border border-white/[0.11] p-5 sm:p-7 space-y-6"
+        aria-label="Palco e telemetria principal do veículo"
+        className="rpm-detail-stage relative overflow-hidden rounded-[22px] border border-white/[0.1]"
       >
-        <div aria-hidden="true" className="rpm-hero-rim" />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
-          {/* Studio Photography Frame (16:10) or Honest Editorial Fallback */}
-          <div className="space-y-2 lg:col-span-5">
-            <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[14px] border border-white/[0.1] bg-rpm-inset shadow-[0_18px_40px_rgba(0,0,0,0.42)]">
-              {showPhoto && vehicle.photoUrl ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={vehicle.photoUrl}
-                    alt={`${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionName} (${yearLabel})`}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedPhotoUrl(vehicle.photoUrl)}
-                    className="h-full w-full object-cover"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-rpm-bg/75 via-rpm-bg/20 to-transparent"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/[0.1]"
-                  />
-                </>
-              ) : (
-                <div className="rpm-studio-stage flex h-full w-full flex-col items-center justify-center gap-2.5 px-6 text-center">
-                  <svg
-                    viewBox="0 0 180 48"
-                    fill="none"
-                    aria-hidden="true"
-                    className="h-9 w-36 text-rpm-ruby-soft/45"
-                  >
-                    <path
-                      d="M14 34H34C36.5 27.5 44 21 56 17.5L78 11.5C90 8.5 108 8.5 122 12L144 19.5C154 22.5 162 27.5 166 34H152"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="48" cy="35" r="7.5" stroke="currentColor" strokeWidth="1.4" />
-                    <circle cx="134" cy="35" r="7.5" stroke="currentColor" strokeWidth="1.4" />
-                    <path
-                      d="M58 35H124"
-                      stroke="currentColor"
-                      strokeWidth="1.2"
-                      strokeLinecap="round"
-                      opacity="0.55"
-                    />
-                  </svg>
-                  <span
-                    aria-hidden="true"
-                    className="font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.22em] text-rpm-ruby-text"
-                  >
-                    {vehicle.manufacturer}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-rpm-bg/75 px-3 py-1 text-[11px] font-medium text-rpm-label">
-                    <CameraOff className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
-                    <span>Foto licenciada indisponível</span>
-                  </span>
-                  <p className="max-w-xs text-[11px] leading-relaxed text-rpm-muted">
-                    Nenhuma ilustração genérica é exibida no lugar da fotografia real homologada
-                    desta versão.
-                  </p>
-                </div>
-              )}
-            </div>
-            {showPhoto && vehicle.photoAttribution ? (
-              <p className="text-[11px] text-rpm-muted">Foto: {vehicle.photoAttribution}</p>
-            ) : null}
-          </div>
+        <div aria-hidden="true" className="rpm-hero-rim z-20" />
 
-          {/* Canonical Identity, FIPE Protagonist Quote, Variant Config & Primary Actions */}
-          <div className="space-y-5 lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="neutral">{vehicle.manufacturer}</Badge>
-                {vehicle.bodyType ? <Badge variant="outline">{vehicle.bodyType}</Badge> : null}
-                <Badge variant={vehicle.isZeroKm ? 'ruby' : 'outline'} className="font-mono">
-                  {yearLabel}
-                </Badge>
-                <Badge variant="outline">{vehicle.fuelType}</Badge>
-                <Badge variant={coverageMeta.variant}>
-                  <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>{coverageMeta.label}</span>
-                </Badge>
-              </div>
+        {/* Stage Top Bar: Breadcrumb + Discrete Photo Credit / Coverage + Favorite */}
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-3 px-5 pt-4 sm:px-7 sm:pt-5">
+          <nav
+            aria-label="Caminho de navegação"
+            className="flex flex-wrap items-center gap-1.5 text-xs text-rpm-secondary"
+          >
+            <Link href="/explorar" className="transition-colors duration-[150ms] hover:text-rpm-text">
+              Explorar
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
+            <Link
+              href={`/explorar?manufacturer=${encodeURIComponent(vehicle.manufacturerSlug)}`}
+              className="transition-colors duration-[150ms] hover:text-rpm-text"
+            >
+              {vehicle.manufacturer}
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
+            <span aria-current="page" className="font-medium text-rpm-text">
+              {vehicle.model}
+            </span>
+          </nav>
 
-              <Button
+          <div className="flex flex-wrap items-center gap-2">
+            {eligible3dAsset && !is3dOpen ? (
+              <button
                 type="button"
-                variant={isFavorited ? 'secondary' : 'outline'}
-                size="sm"
-                disabled={isTogglingFavorite}
-                aria-pressed={isFavorited}
-                aria-label={isFavorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
-                onClick={() => void toggleFavorite(vehicle.id)}
+                onClick={handleInspect3d}
+                className="rpm-glass inline-flex min-h-[38px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-rpm-ruby-light/50 px-3.5 text-xs font-medium text-rpm-text transition-[border-color,background-color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-rpm-ruby-text/80 hover:bg-rpm-ruby/28 active:scale-[0.975] cursor-pointer"
+              >
+                <Box className="h-3.5 w-3.5 text-rpm-ruby-text shrink-0" aria-hidden="true" />
+                <span>Inspecionar em 3D (Ruby Studio · CC BY 4.0)</span>
+              </button>
+            ) : null}
+
+            <Badge variant={coverageMeta.variant}>
+              <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{coverageMeta.label}</span>
+            </Badge>
+
+            <Button
+              type="button"
+              variant={isFavorited ? 'secondary' : 'outline'}
+              size="sm"
+              disabled={isTogglingFavorite}
+              aria-pressed={isFavorited}
+              aria-label={
+                isFavorited
+                  ? 'Favoritado — remover dos favoritos'
+                  : 'Favoritar — salvar nos favoritos'
+              }
+              onClick={() => void toggleFavorite(vehicle.id)}
+              className={cn(
+                'rounded-full',
+                isFavorited &&
+                  'border-rpm-ruby-text/60 bg-rpm-ruby/25 text-rpm-ruby-soft hover:bg-rpm-ruby/35',
+              )}
+            >
+              <Heart
                 className={cn(
-                  isFavorited &&
-                    'border-rpm-ruby-text/60 bg-rpm-ruby/25 text-rpm-ruby-soft hover:bg-rpm-ruby/35',
+                  'h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
+                  isFavorited
+                    ? 'fill-rpm-ruby-text text-rpm-ruby-text scale-[1.08]'
+                    : 'text-rpm-secondary',
                 )}
-              >
-                <Heart
-                  className={cn(
-                    'h-4 w-4 transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
-                    isFavorited
-                      ? 'fill-rpm-ruby-text text-rpm-ruby-text scale-[1.08]'
-                      : 'text-rpm-secondary',
-                  )}
-                  aria-hidden="true"
-                />
-                <span>{isFavorited ? 'Favoritado' : 'Favoritar'}</span>
-              </Button>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-[family-name:var(--font-display)] text-2xl sm:text-[34px] font-semibold tracking-[-0.03em] text-rpm-text leading-[1.1]">
-                  {vehicle.manufacturer} {vehicle.subModel ?? vehicle.model}
-                </h1>
-                {vehicle.generationLabel ? (
-                  <Badge variant="outline">{vehicle.generationLabel}</Badge>
-                ) : null}
-              </div>
-              <p className="text-sm sm:text-[15px] leading-snug text-rpm-label">
-                {vehicle.versionName}
-              </p>
-            </div>
-
-            {/* Protagonist FIPE Quotation Strip */}
-            <div className="flex flex-col gap-3 border-t rpm-hairline pt-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs text-rpm-secondary">
-                  <span>{fipeMetricLabel}</span>
-                  <ProvenancePopover
-                    evidence={fipeEvidence}
-                    status={vehicle.fipeStatus}
-                    fallbackNote="A Tabela FIPE expressa preços médios praticados no mercado brasileiro para fins estatísticos — nunca oferta comercial ou avaliação individual."
-                    triggerLabel={`Origem do indicador ${fipeMetricLabel}`}
-                  />
-                </div>
-                <div className="font-mono text-3xl sm:text-[34px] font-semibold tracking-[-0.03em] text-rpm-text tabular-nums leading-none">
-                  {formattedFipe ?? '—'}
-                </div>
-                <p className="text-[11px] text-rpm-muted">
-                  Referência média de mercado — não é preço de anúncio
-                </p>
-              </div>
-
-              {(vehicle.fipeCode || vehicle.generationCode) ? (
-                <div className="flex flex-wrap items-center gap-3 text-xs text-rpm-secondary">
-                  {vehicle.fipeCode ? (
-                    <div>
-                      <span className="text-[11px] uppercase tracking-[0.09em] text-rpm-muted">
-                        FIPE
-                      </span>{' '}
-                      <span className="font-mono font-medium text-rpm-text tabular-nums">
-                        {vehicle.fipeCode}
-                      </span>
-                    </div>
-                  ) : null}
-                  {vehicle.generationCode ? (
-                    <div>
-                      <span className="text-[11px] uppercase tracking-[0.09em] text-rpm-muted">
-                        Geração
-                      </span>{' '}
-                      <span className="font-mono font-medium text-rpm-text">
-                        {vehicle.generationCode}
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-
-            {/* Ergonomic Dynamic Variant Selectors (Year / Transmission / Powertrain) */}
-            {hasVariantSelectors && currentSiblingVariant ? (
-              <div
-                aria-label="Configurar combinação de ano, câmbio e motorização"
-                className="space-y-3 border-t rpm-hairline pt-4"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-rpm-ruby-text">
-                    Configurar versão
-                  </span>
-                  {detailQuery.isFetching ? (
-                    <span className="text-[11px] text-rpm-muted">Atualizando FIPE e ficha...</span>
-                  ) : (
-                    <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
-                      {siblingVariants.length} combinações reais
-                    </span>
-                  )}
-                </div>
-
-                {yearOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="w-24 text-xs text-rpm-secondary">Ano-modelo</span>
-                    <div
-                      role="group"
-                      aria-label="Selecionar ano-modelo"
-                      className="flex flex-wrap gap-1.5"
-                    >
-                      {yearOptions.map((opt) => {
-                        const isActive = formatVariantYearKey(currentSiblingVariant) === opt.key;
-                        return (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            aria-pressed={isActive}
-                            onClick={() => {
-                              const next = selectMatchingVariant(
-                                siblingVariants,
-                                currentSiblingVariant,
-                                { yearKey: opt.key },
-                              );
-                              handleSelectVariant(next.id);
-                            }}
-                            className={cn(
-                              'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 font-mono text-xs tabular-nums transition-colors duration-[140ms] cursor-pointer',
-                              isActive
-                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-semibold'
-                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-
-                {transmissionOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="w-24 text-xs text-rpm-secondary">Câmbio</span>
-                    <div
-                      role="group"
-                      aria-label="Selecionar câmbio"
-                      className="flex flex-wrap gap-1.5"
-                    >
-                      {transmissionOptions.map((opt) => {
-                        const isActive = currentSiblingVariant.transmissionCategory === opt.category;
-                        return (
-                          <button
-                            key={opt.category}
-                            type="button"
-                            aria-pressed={isActive}
-                            onClick={() => {
-                              const next = selectMatchingVariant(
-                                siblingVariants,
-                                currentSiblingVariant,
-                                { transmissionCategory: opt.category },
-                              );
-                              handleSelectVariant(next.id);
-                            }}
-                            className={cn(
-                              'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 text-xs transition-colors duration-[140ms] cursor-pointer',
-                              isActive
-                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-medium'
-                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-
-                {powertrainOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="w-24 text-xs text-rpm-secondary">Motorização</span>
-                    <div
-                      role="group"
-                      aria-label="Selecionar motorização"
-                      className="flex flex-wrap gap-1.5"
-                    >
-                      {powertrainOptions.map((label) => {
-                        const isActive = currentSiblingVariant.powertrainLabel === label;
-                        return (
-                          <button
-                            key={label}
-                            type="button"
-                            aria-pressed={isActive}
-                            onClick={() => {
-                              const next = selectMatchingVariant(
-                                siblingVariants,
-                                currentSiblingVariant,
-                                { powertrainLabel: label },
-                              );
-                              handleSelectVariant(next.id);
-                            }}
-                            className={cn(
-                              'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 text-xs transition-colors duration-[140ms] cursor-pointer',
-                              isActive
-                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-medium'
-                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
-                            )}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-
-            {relatedTrims.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 text-rpm-muted">
-                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Outras versões de {vehicle.model}:</span>
-                </span>
-                {relatedTrims.slice(0, 5).map((trim) => (
-                  <button
-                    key={trim.id}
-                    type="button"
-                    onClick={() => handleSelectVariant(trim.id)}
-                    className="min-h-[34px] rounded-full border border-white/[0.1] bg-white/[0.04] px-3 text-xs text-rpm-label transition-colors duration-[140ms] hover:border-rpm-ruby-text/50 hover:text-rpm-text cursor-pointer"
-                  >
-                    {trim.label}
-                    {trim.yearRangeLabel ? ` (${trim.yearRangeLabel})` : ''}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            {/* Primary Actions — 100% ButtonLink */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <ButtonLink
-                href={`/mercado?v=${encodeURIComponent(vehicle.id)}`}
-                variant="primary"
-                size="md"
-              >
-                <LineChart className="h-4 w-4" aria-hidden="true" />
-                <span>Ver histórico FIPE</span>
-              </ButtonLink>
-              <ButtonLink
-                href={`/comparar?v=${encodeURIComponent(vehicle.id)}`}
-                variant="secondary"
-                size="md"
-              >
-                <Scale className="h-4 w-4" aria-hidden="true" />
-                <span>Comparar este veículo</span>
-              </ButtonLink>
-              <ButtonLink
-                href={`/simuladores?v=${encodeURIComponent(vehicle.id)}`}
-                variant="ghost"
-                size="md"
-              >
-                <Calculator className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
-                <span>Simular custos</span>
-              </ButtonLink>
-            </div>
+                aria-hidden="true"
+              />
+              <span>{isFavorited ? 'Favoritado' : 'Favoritar'}</span>
+            </Button>
           </div>
         </div>
 
-        {/* 4 Headline Automotive Specs Strip (Open Hairline Grid) */}
+        {/* Center Stage: Monumental Manufacturer Watermark + Editorial Title + Large-Scale Vehicle */}
+        <div className="relative px-5 pt-3 pb-4 sm:px-8 sm:pt-4 sm:pb-6">
+          {/* Monumental Background Typography Layer (strictly decorative) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-x-0 top-1 sm:top-0 z-0 flex justify-center overflow-hidden px-4"
+          >
+            <span className="truncate font-[family-name:var(--font-display)] font-semibold uppercase tracking-[-0.04em] text-[clamp(3.25rem,10vw,8.5rem)] leading-[0.88] text-white/[0.055]">
+              {vehicle.manufacturer}
+            </span>
+          </div>
+
+          {/* Foreground Title Stack */}
+          <div className="relative z-10 mx-auto mb-4 sm:mb-5 max-w-3xl space-y-1.5 text-center">
+            {eyebrowSubtitle ? (
+              <p className="text-xs font-medium uppercase tracking-[0.22em] text-rpm-ruby-soft">
+                {eyebrowSubtitle}
+              </p>
+            ) : null}
+            <h1 className="rpm-reveal font-[family-name:var(--font-display)] text-3xl sm:text-[42px] font-medium tracking-[-0.035em] text-rpm-text leading-[1.04]">
+              {vehicle.manufacturer} {vehicle.subModel ?? vehicle.model}
+            </h1>
+            <p className="rpm-reveal-1 text-sm leading-snug text-rpm-secondary">
+              {vehicle.versionName}
+            </p>
+          </div>
+
+          {/* Vehicle Presentation Stage: Pure Photography by Default OR On-Demand Eligible 3D */}
+          <div className="relative z-10 mx-auto max-w-[650px] space-y-2.5">
+            {is3dOpen && eligible3dAsset ? (
+              <div
+                tabIndex={0}
+                onKeyDown={handle3dStageKeyDown}
+                aria-label="Inspeção 3D Ruby Studio"
+                className="relative h-[380px] sm:h-[460px] w-full overflow-hidden rounded-[16px] border border-white/[0.12] bg-rpm-bg shadow-[0_24px_56px_rgba(0,0,0,0.62)] focus-visible:outline-2 focus-visible:outline-rpm-ruby-text"
+              >
+                <RubyStudioErrorBoundary
+                  resetKey={eligible3dAsset.assetId}
+                  onError={(err) => {
+                    setActive3dVehicleId(null);
+                    setStudio3dNotice(
+                      err.message ||
+                        'O renderizador WebGL encontrou um erro neste dispositivo. Retornando à fotografia.',
+                    );
+                  }}
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center bg-rpm-bg p-6 text-center">
+                      <div className="max-w-sm space-y-3 rounded-[14px] border border-rpm-warning/35 bg-rpm-surface p-5">
+                        <AlertTriangle
+                          className="mx-auto h-5 w-5 text-rpm-warning"
+                          aria-hidden="true"
+                        />
+                        <p className="text-sm font-semibold text-rpm-text">
+                          Fallback fotográfico ativado
+                        </p>
+                        <p className="text-xs text-rpm-secondary">
+                          Não foi possível manter o contexto WebGL neste navegador.
+                        </p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActive3dVehicleId(null)}
+                        >
+                          Voltar à fotografia
+                        </Button>
+                      </div>
+                    </div>
+                  }
+                >
+                  <LazyRubyStudioCanvas
+                    asset={eligible3dAsset}
+                    preset={selectedPreset}
+                    presetRevision={presetRevision}
+                    keyboardNudge={keyboardNudge}
+                    maxDpr={webglMaxDpr}
+                    onLoadError={(message) => {
+                      setActive3dVehicleId(null);
+                      setStudio3dNotice(message);
+                    }}
+                  />
+                </RubyStudioErrorBoundary>
+
+                {/* Top Honest Correspondence Stamp + Return to Photo */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-rpm-bg/85 via-rpm-bg/35 to-transparent p-3.5 sm:p-4">
+                  <a
+                    href={eligible3dAsset.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={eligible3dAsset.correspondenceNote}
+                    className="pointer-events-auto inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-rpm-verified/35 bg-rpm-bg/85 px-3 text-[11px] font-medium text-rpm-verified-text backdrop-blur-md transition-colors hover:border-rpm-verified/65"
+                  >
+                    <Box className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Representativo de geração · {eligible3dAsset.author} · CC BY 4.0
+                    </span>
+                    <ExternalLink className="h-3 w-3 shrink-0 opacity-80" aria-hidden="true" />
+                  </a>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setActive3dVehicleId(null)}
+                    className="pointer-events-auto rounded-full"
+                  >
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Voltar à fotografia</span>
+                  </Button>
+                </div>
+
+                {/* Bottom Liquid Glass Camera Preset Toolbar */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center bg-gradient-to-t from-rpm-bg/85 via-rpm-bg/30 to-transparent p-3.5 sm:p-4">
+                  <div
+                    role="group"
+                    aria-label="Enquadramentos de câmera 3D"
+                    className="rpm-glass pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1 rounded-full border p-1.5"
+                  >
+                    {GARAGE_CAMERA_PRESETS.map((preset) => {
+                      const active = selectedPreset === preset;
+                      const cfg = CAMERA_PRESET_CONFIGS[preset];
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          aria-pressed={active}
+                          title={`${cfg.label} (${cfg.shortcut}) — ${cfg.description}`}
+                          onClick={() => selectPreset(preset)}
+                          className={cn(
+                            'inline-flex min-h-[40px] sm:min-h-[36px] items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors duration-[160ms] cursor-pointer',
+                            active
+                              ? 'bg-rpm-ruby text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                              : 'text-rpm-secondary hover:bg-white/[0.08] hover:text-rpm-text',
+                          )}
+                        >
+                          <span>{preset}</span>
+                          <kbd className="hidden sm:inline font-mono text-[11px] opacity-70">
+                            {cfg.shortcut}
+                          </kbd>
+                        </button>
+                      );
+                    })}
+
+                    <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/[0.12]" />
+
+                    <button
+                      type="button"
+                      onClick={() => selectPreset('Perspectiva')}
+                      aria-label="Redefinir câmera 3D (tecla R)"
+                      title="Redefinir câmera (R)"
+                      className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full text-rpm-secondary transition-colors hover:bg-white/[0.08] hover:text-rpm-text cursor-pointer"
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="rpm-reveal-scale space-y-2">
+                <AutomotivePhotoFrame
+                  src={vehicle.photoUrl}
+                  alt={`${vehicle.manufacturer} ${vehicle.model} ${vehicle.versionName} (${yearLabel})`}
+                  manufacturer={vehicle.manufacturer}
+                  aspect="16/9"
+                  showTurntable
+                  onImageError={() => setFailedPhotoUrl(vehicle.photoUrl)}
+                  bottomOverlaySlot={
+                    !showPhoto ? (
+                      <div className="flex justify-center">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-rpm-bg/85 px-3 py-1 text-[11px] font-medium text-rpm-label backdrop-blur-md">
+                          <CameraOff className="h-3.5 w-3.5 text-rpm-muted" aria-hidden="true" />
+                          <span>Foto licenciada indisponível</span>
+                        </span>
+                      </div>
+                    ) : undefined
+                  }
+                />
+
+                {showPhoto && vehicle.photoAttribution ? (
+                  <p className="truncate px-1 text-center text-[11px] text-rpm-muted">
+                    Foto: {vehicle.photoAttribution}
+                  </p>
+                ) : !showPhoto ? (
+                  <p className="px-1 text-center text-[11px] text-rpm-muted">
+                    Nenhuma ilustração genérica é exibida no lugar da fotografia homologada desta
+                    versão.
+                  </p>
+                ) : null}
+
+                {studio3dNotice ? (
+                  <p
+                    role="status"
+                    className="rounded-[10px] border border-rpm-warning/35 bg-rpm-warning-surface px-3.5 py-2 text-xs text-rpm-warning-text"
+                  >
+                    {studio3dNotice}
+                  </p>
+                ) : null}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Horizontal Telemetry Strip (80K Ferr Studio Base Telemetry Band) */}
         <div
-          aria-label="Especificações principais"
-          className="grid grid-cols-1 gap-4 border-t rpm-hairline pt-5 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-white/[0.08]"
+          aria-label="Telemetria principal do veículo"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] border-t border-white/[0.08] bg-rpm-bg/60 backdrop-blur-md"
         >
-          {/* Spec 1: Power */}
-          <div className="space-y-1 lg:pr-4">
+          {/* Cell 1: Protagonist FIPE Quotation */}
+          <div className="col-span-2 sm:col-span-3 lg:col-span-3 space-y-1.5 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+              <span className="truncate">{fipeMetricLabel}</span>
+              <ProvenancePopover
+                evidence={fipeEvidence}
+                status={vehicle.fipeStatus}
+                fallbackNote="A Tabela FIPE expressa preços médios praticados no mercado brasileiro para fins estatísticos — nunca oferta comercial ou avaliação individual."
+                triggerLabel={`Origem do indicador ${fipeMetricLabel}`}
+              />
+            </div>
+            <div className="font-mono text-2xl font-semibold tracking-[-0.03em] text-rpm-text tabular-nums leading-none">
+              {formattedFipe ?? '—'}
+            </div>
+            <p className="text-[11px] leading-snug text-rpm-muted">
+              Referência média de mercado — não é preço de anúncio
+            </p>
+          </div>
+
+          {/* Cell 2: Year / Configuration */}
+          <div className="lg:col-span-2 space-y-1.5 p-4 sm:p-5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
+              Ano / Versão
+            </div>
+            <div className="font-mono text-lg font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
+              {yearLabel}
+            </div>
+            <p className="truncate text-[11px] text-rpm-secondary">
+              {vehicle.fuelType}
+              {vehicle.fipeCode ? ` · FIPE ${vehicle.fipeCode}` : ''}
+            </p>
+          </div>
+
+          {/* Cell 3: Power */}
+          <div className="lg:col-span-2 space-y-1.5 p-4 sm:p-5">
             <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
               Potência
             </div>
@@ -955,8 +1002,8 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             </p>
           </div>
 
-          {/* Spec 2: Torque */}
-          <div className="space-y-1 lg:px-4">
+          {/* Cell 4: Torque */}
+          <div className="lg:col-span-2 space-y-1.5 p-4 sm:p-5">
             <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
               Torque
             </div>
@@ -968,12 +1015,12 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             <p className="truncate text-[11px] text-rpm-secondary">
               {torqueSpec?.fuel
                 ? `${torqueSpec.fuel}${torqueSpec.methodology ? ` · ${torqueSpec.methodology}` : ''}`
-                : 'Informado somente com fonte verificada'}
+                : 'Somente fonte verificada'}
             </p>
           </div>
 
-          {/* Spec 3: Consumption PBEV */}
-          <div className="space-y-1 lg:px-4">
+          {/* Cell 5: Consumption PBEV */}
+          <div className="col-span-2 sm:col-span-3 lg:col-span-3 space-y-1.5 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
                 Consumo PBEV
@@ -1003,29 +1050,216 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             </div>
             <p className="text-[11px] leading-snug text-rpm-secondary">{pbevHighlightSubtitle}</p>
           </div>
+        </div>
 
-          {/* Spec 4: Performance / Transmission */}
-          <div className="space-y-1 lg:pl-4">
-            <div className="text-[11px] font-medium uppercase tracking-[0.11em] text-rpm-muted">
-              {perfOrTxLabel}
-            </div>
-            <div className="text-sm font-semibold text-rpm-text leading-snug">
-              {perfOrTxValue ? (
-                <span className={cn(accelSpec?.value && 'font-mono text-lg tabular-nums')}>
-                  {perfOrTxValue}
-                </span>
-              ) : (
-                <span className="font-medium text-rpm-muted">Desconhecido</span>
-              )}
-            </div>
-            <p className="truncate text-[11px] text-rpm-secondary" title={perfOrTxSub}>
-              {perfOrTxSub}
-            </p>
+        {/* Direct Action Strip (Base of Stage) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-rpm-bg/75 px-5 py-4 sm:px-8">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ButtonLink
+              href={`/comparar?v=${encodeURIComponent(vehicle.id)}`}
+              variant="primary"
+              size="md"
+              className="rounded-full px-5"
+            >
+              <Scale className="h-4 w-4" aria-hidden="true" />
+              <span>Comparar este veículo</span>
+            </ButtonLink>
+            <ButtonLink
+              href={`/mercado?v=${encodeURIComponent(vehicle.id)}`}
+              variant="secondary"
+              size="md"
+              className="rounded-full px-4"
+            >
+              <LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Ver histórico FIPE</span>
+            </ButtonLink>
+            <ButtonLink
+              href={`/simuladores?v=${encodeURIComponent(vehicle.id)}`}
+              variant="ghost"
+              size="md"
+              className="rounded-full px-4"
+            >
+              <Calculator className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
+              <span>Simular custos</span>
+            </ButtonLink>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-rpm-secondary">
+            <span className="text-[11px] uppercase tracking-[0.1em] text-rpm-muted">
+              {perfOrTxLabel}:
+            </span>
+            <span className={cn('font-medium text-rpm-label', accelSpec?.value && 'font-mono')}>
+              {perfOrTxValue ?? 'Desconhecido'}
+            </span>
           </div>
         </div>
       </section>
 
-      {/* 5 Authoritative Detail Tabs */}
+      {/* 2. Ergonomic Variant Selector Strip (Year / Transmission / Powertrain + Related Trims) */}
+      {(hasVariantSelectors && currentSiblingVariant) || relatedTrims.length > 0 ? (
+        <section
+          aria-label="Configurar combinação de ano, câmbio e motorização"
+          className="space-y-4 rounded-[18px] border border-white/[0.08] bg-rpm-surface/85 px-5 py-4 sm:px-6 sm:py-5"
+        >
+          {hasVariantSelectors && currentSiblingVariant ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-rpm-ruby-text">
+                  Configurar versão
+                </span>
+                {detailQuery.isFetching ? (
+                  <span className="text-[11px] text-rpm-muted">Atualizando FIPE e ficha...</span>
+                ) : (
+                  <span className="font-mono text-[11px] text-rpm-muted tabular-nums">
+                    {siblingVariants.length} combinações reais
+                  </span>
+                )}
+              </div>
+
+              {yearOptions.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="w-24 text-xs text-rpm-secondary">Ano-modelo</span>
+                  <div
+                    role="group"
+                    aria-label="Selecionar ano-modelo"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {yearOptions.map((opt) => {
+                      const isActive = formatVariantYearKey(currentSiblingVariant) === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            const next = selectMatchingVariant(
+                              siblingVariants,
+                              currentSiblingVariant,
+                              { yearKey: opt.key },
+                            );
+                            handleSelectVariant(next.id);
+                          }}
+                          className={cn(
+                            'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 font-mono text-xs tabular-nums transition-colors duration-[140ms] cursor-pointer',
+                            isActive
+                              ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-semibold'
+                              : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {transmissionOptions.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="w-24 text-xs text-rpm-secondary">Câmbio</span>
+                  <div
+                    role="group"
+                    aria-label="Selecionar câmbio"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {transmissionOptions.map((opt) => {
+                      const isActive = currentSiblingVariant.transmissionCategory === opt.category;
+                      return (
+                        <button
+                          key={opt.category}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            const next = selectMatchingVariant(
+                              siblingVariants,
+                              currentSiblingVariant,
+                              { transmissionCategory: opt.category },
+                            );
+                            handleSelectVariant(next.id);
+                          }}
+                          className={cn(
+                            'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 text-xs transition-colors duration-[140ms] cursor-pointer',
+                            isActive
+                              ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-medium'
+                              : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {powertrainOptions.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="w-24 text-xs text-rpm-secondary">Motorização</span>
+                  <div
+                    role="group"
+                    aria-label="Selecionar motorização"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {powertrainOptions.map((label) => {
+                      const isActive = currentSiblingVariant.powertrainLabel === label;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            const next = selectMatchingVariant(
+                              siblingVariants,
+                              currentSiblingVariant,
+                              { powertrainLabel: label },
+                            );
+                            handleSelectVariant(next.id);
+                          }}
+                          className={cn(
+                            'min-h-[40px] sm:min-h-[36px] rounded-[9px] border px-3 text-xs transition-colors duration-[140ms] cursor-pointer',
+                            isActive
+                              ? 'border-rpm-ruby-light/65 bg-rpm-ruby/32 text-rpm-ruby-soft font-medium'
+                              : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {relatedTrims.length > 0 ? (
+            <div
+              className={cn(
+                'flex flex-wrap items-center gap-2 text-xs',
+                hasVariantSelectors && 'border-t border-white/[0.07] pt-3.5',
+              )}
+            >
+              <span className="inline-flex items-center gap-1.5 text-rpm-muted">
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Outras versões de {vehicle.model}:</span>
+              </span>
+              {relatedTrims.slice(0, 5).map((trim) => (
+                <button
+                  key={trim.id}
+                  type="button"
+                  onClick={() => handleSelectVariant(trim.id)}
+                  className="min-h-[34px] rounded-full border border-white/[0.1] bg-white/[0.04] px-3 text-xs text-rpm-label transition-colors duration-[140ms] hover:border-rpm-ruby-text/50 hover:text-rpm-text cursor-pointer"
+                >
+                  {trim.label}
+                  {trim.yearRangeLabel ? ` (${trim.yearRangeLabel})` : ''}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {/* 3. Progressive Disclosure Editorial Tabs */}
       <Tabs defaultValue="visao-geral" className="w-full">
         <TabsList aria-label="Seções da ficha técnica">
           <TabsTrigger value="visao-geral">Visão geral</TabsTrigger>
@@ -1049,18 +1283,18 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 1: Overview — Open Hairline Surfaces */}
+        {/* Tab 1: Overview — Calm .rpm-spec-row Identity & Coverage */}
         <TabsContent value="visao-geral" className="space-y-6">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <Card variant="open" className="space-y-4 lg:col-span-7">
               <div>
                 <SectionEyebrow>Identidade canônica</SectionEyebrow>
-                <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-rpm-text">
+                <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-medium tracking-[-0.02em] text-rpm-text">
                   Metadados estruturais da versão
                 </h2>
               </div>
 
-              <dl className="divide-y divide-white/[0.08] text-xs">
+              <dl className="text-xs">
                 {[
                   { label: 'Fabricante', value: vehicle.manufacturer },
                   { label: 'Modelo', value: vehicle.model },
@@ -1075,10 +1309,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                   { label: 'Código FIPE', value: vehicle.fipeCode, mono: true },
                   { label: 'Chave canônica', value: vehicle.canonicalKey, mono: true },
                 ].map((row) => (
-                  <div
-                    key={row.label}
-                    className="flex flex-wrap items-center justify-between gap-2 py-3"
-                  >
+                  <div key={row.label} className="rpm-spec-row py-3">
                     <dt className="text-rpm-secondary">{row.label}</dt>
                     <dd
                       className={cn(
@@ -1098,7 +1329,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <SectionEyebrow>Cobertura e integridade</SectionEyebrow>
-                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold text-rpm-text">
+                    <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-medium tracking-[-0.02em] text-rpm-text">
                       Estado dos atributos rastreados
                     </h2>
                   </div>
@@ -1129,7 +1360,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 </p>
               </Card>
 
-              <div className="space-y-2.5 border-t rpm-hairline pt-5">
+              <div className="space-y-2.5 border-t border-white/[0.08] pt-5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-rpm-text">
                   <ShieldCheck className="h-4 w-4 text-rpm-ruby-text shrink-0" aria-hidden="true" />
                   <span>Aviso de referência FIPE</span>
@@ -1175,9 +1406,9 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
               return (
                 <section
                   key={group}
-                  className="space-y-3 border-t rpm-hairline pt-5 first:border-t-0 first:pt-0"
+                  className="space-y-3 border-t border-white/[0.08] pt-5 first:border-t-0 first:pt-0"
                 >
-                  <h2 className="font-[family-name:var(--font-display)] text-base font-semibold tracking-[-0.02em] text-rpm-text">
+                  <h2 className="font-[family-name:var(--font-display)] text-base font-medium tracking-[-0.02em] text-rpm-text">
                     {SPEC_GROUP_LABELS[group]}
                   </h2>
                   <SpecTable
@@ -1193,7 +1424,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
 
         {/* Tab 3: Equipment with 6 Explicit Non-Color-Dependent States */}
         <TabsContent value="equipamentos" className="space-y-5">
-          <div className="space-y-3.5 border-t rpm-hairline pt-4">
+          <div className="space-y-3.5 border-t border-white/[0.08] pt-4">
             <div>
               <SectionEyebrow>Taxonomia de 6 estados</SectionEyebrow>
               <p className="mt-1 text-xs text-rpm-secondary">
@@ -1213,7 +1444,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                 aria-pressed={equipmentFilter === 'all'}
                 onClick={() => setEquipmentFilter('all')}
                 className={cn(
-                  'min-h-[38px] sm:min-h-[34px] rounded-[9px] border px-3 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                  'min-h-[38px] sm:min-h-[34px] rounded-full border px-3.5 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
                   equipmentFilter === 'all'
                     ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
                     : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
@@ -1232,7 +1463,7 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                       setEquipmentFilter((prev) => (prev === status ? 'all' : status))
                     }
                     className={cn(
-                      'inline-flex min-h-[38px] sm:min-h-[34px] items-center gap-1.5 rounded-[9px] border px-3 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
+                      'inline-flex min-h-[38px] sm:min-h-[34px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium cursor-pointer transition-colors duration-[150ms]',
                       active
                         ? 'border-rpm-ruby-light/55 bg-rpm-ruby/28 text-rpm-ruby-soft'
                         : 'border-white/[0.09] bg-rpm-input text-rpm-secondary hover:border-white/[0.2] hover:text-rpm-text',
@@ -1269,10 +1500,10 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
             <div className="space-y-2">
               {equipmentByCategory.map(([category, items]) => (
                 <Card key={category} variant="open" className="space-y-3">
-                  <h2 className="font-[family-name:var(--font-display)] text-base font-semibold text-rpm-text">
+                  <h2 className="font-[family-name:var(--font-display)] text-base font-medium text-rpm-text">
                     {category}
                   </h2>
-                  <ul className="divide-y divide-white/[0.08]">
+                  <ul className="divide-y divide-white/[0.07]">
                     {items.map((item) => (
                       <li
                         key={item.code}
@@ -1490,13 +1721,13 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                     <Badge variant="outline">{SOURCE_TIER_LABELS[evidence.sourceTier]}</Badge>
                   </div>
 
-                  <dl className="space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-3">
+                  <dl className="text-xs">
+                    <div className="rpm-spec-row">
                       <dt className="text-rpm-secondary">Licença</dt>
                       <dd className="font-mono text-xs text-rpm-text">{evidence.licenseId}</dd>
                     </div>
                     {evidence.referencePeriod ? (
-                      <div className="flex items-center justify-between gap-3">
+                      <div className="rpm-spec-row">
                         <dt className="text-rpm-secondary">Período de referência</dt>
                         <dd className="font-mono text-xs text-rpm-text">
                           {evidence.referencePeriod}
@@ -1504,12 +1735,12 @@ export function VehicleDetailWorkspace({ vehicleId }: VehicleDetailWorkspaceProp
                       </div>
                     ) : null}
                     {evidence.methodology ? (
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="rpm-spec-row">
                         <dt className="text-rpm-secondary">Metodologia</dt>
                         <dd className="text-right text-rpm-label">{evidence.methodology}</dd>
                       </div>
                     ) : null}
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="rpm-spec-row">
                       <dt className="text-rpm-secondary">Coletado em</dt>
                       <dd className="font-mono text-xs text-rpm-secondary">
                         {formatDatePtBr(evidence.retrievedAt)}

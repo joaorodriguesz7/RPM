@@ -446,7 +446,10 @@ export function MarketWorkspace() {
   return (
     <div className="space-y-6">
       {/* Selector & Period Terminal Control Bar */}
-      <Card className="p-4 sm:p-5 space-y-3.5">
+      <section
+        aria-label="Controles do painel de mercado FIPE"
+        className="rounded-[16px] border border-white/[0.07] bg-rpm-surface/80 p-4 sm:p-5 space-y-3.5"
+      >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {/* Real Catalog Vehicle Picker */}
           <div ref={pickerContainerRef} className="relative flex-1 max-w-xl">
@@ -580,7 +583,7 @@ export function MarketWorkspace() {
         {selectedIds.length === 0 &&
         effectiveDatabaseState !== 'empty' &&
         !catalogPickerQuery.isError ? (
-          <div className="flex min-h-[46px] items-center gap-2 overflow-x-auto border-t border-white/[0.07] pt-3">
+          <div className="flex min-h-[46px] items-center gap-2 overflow-x-auto border-t border-white/[0.06] pt-3 rpm-scrollbar-none">
             <span className="shrink-0 text-[11px] font-medium text-rpm-secondary">
               Traçar rapidamente:
             </span>
@@ -773,7 +776,7 @@ export function MarketWorkspace() {
             ) : null}
           </div>
         ) : null}
-      </Card>
+      </section>
 
       {/* Stale Banner */}
       {isAnyStale ? (
@@ -784,19 +787,20 @@ export function MarketWorkspace() {
         />
       ) : null}
 
-      {/* Main Precision Financial Terminal & Apache ECharts Card */}
-      <Card className="space-y-5 p-4 sm:p-6">
-        {/* Protagonist FIPE Financial Strip (ONLY rendered when a vehicle is selected — eliminates empty-box bloat above the fold) */}
+      {/* Main Precision Financial Terminal & Apache ECharts Stage */}
+      <section aria-label="Cotação FIPE e série histórica" className="space-y-5">
+        {/* Protagonist FIPE Studio Valuation Stage (ONLY rendered when a vehicle is selected — eliminates empty-box bloat above the fold) */}
         {selectedIds.length > 0 ? (
           historyQueries[0]?.isLoading ? (
             <div
               role="status"
               aria-label="Carregando cotação principal FIPE"
-              className="grid grid-cols-1 gap-4 border-b border-white/[0.08] pb-5 lg:grid-cols-12"
+              className="rpm-detail-stage relative overflow-hidden rounded-[18px] border border-white/[0.08] p-5 sm:p-6 grid grid-cols-1 gap-5 lg:grid-cols-12"
             >
-              <div className="space-y-2 lg:col-span-6">
+              <div aria-hidden="true" className="rpm-hero-rim" />
+              <div className="space-y-2.5 lg:col-span-6">
                 <Skeleton className="h-3.5 w-44" />
-                <Skeleton className="h-10 w-64" />
+                <Skeleton className="h-11 w-64" />
                 <Skeleton className="h-3.5 w-72 max-w-full" />
               </div>
               <div className="space-y-2 lg:col-span-3">
@@ -811,236 +815,248 @@ export function MarketWorkspace() {
               </div>
             </div>
           ) : primarySeries ? (
-            <div className="grid grid-cols-1 gap-5 border-b border-white/[0.08] pb-5 lg:grid-cols-12 lg:items-end">
-              {/* Primary Editorial FIPE Quote */}
-              <div className="space-y-2 lg:col-span-6">
-                <div className="flex flex-wrap items-center gap-2">
-                  <SectionEyebrow className="text-rpm-ruby-text">{primaryFipeLabel}</SectionEyebrow>
-                  {primarySeries.fipeCode ? (
-                    <Badge variant="outline" className="font-mono text-[11px]">
-                      FIPE {primarySeries.fipeCode}
-                    </Badge>
-                  ) : null}
-                  <ProvenancePopover
-                    evidence={primarySeries.evidence[0] ?? null}
-                    status={primaryLatestPrice ? 'verified' : 'unknown'}
-                    fallbackNote="A Tabela FIPE expressa preços médios praticados no Brasil para referência estatística — nunca oferta comercial ou avaliação individual."
-                    triggerLabel={`Origem do indicador ${primaryFipeLabel}`}
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <div className="font-mono text-[32px] sm:text-[38px] font-semibold tracking-[-0.035em] text-rpm-text tabular-nums leading-none">
-                    {primaryLatestPrice ?? '—'}
-                  </div>
-                  {primarySeries.latestObservedMonth ? (
-                    <span className="font-mono text-xs text-rpm-muted tabular-nums">
-                      Ref. {primarySeries.latestObservedMonth}
-                    </span>
-                  ) : null}
-                </div>
-
-                <p className="text-xs text-rpm-secondary leading-relaxed">
-                  <strong className="font-medium text-rpm-label">
-                    {primarySeries.identityLabel}
-                  </strong>{' '}
-                  · Referência média nacional (não é preço de anúncio)
-                </p>
-              </div>
-
-              {/* Period Variation Readout */}
-              <div className="space-y-1 border-t border-white/[0.07] pt-3.5 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-                <div className="text-[11px] font-medium text-rpm-secondary">
-                  Variação ({PERIOD_DESCRIPTION[period]})
-                </div>
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-1 font-mono text-xl font-semibold tracking-[-0.02em] tabular-nums',
-                      primaryVariationPct ? primaryDeltaTone : 'text-rpm-muted',
-                    )}
-                  >
-                    {primaryVariationPct ? (
-                      <PrimaryDeltaIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="rpm-detail-stage relative overflow-hidden rounded-[18px] border border-white/[0.08] p-5 sm:p-6">
+              <div aria-hidden="true" className="rpm-hero-rim" />
+              <div className="relative z-10 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-end">
+                {/* Primary Editorial FIPE Quote */}
+                <div className="space-y-2.5 lg:col-span-6">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SectionEyebrow className="text-rpm-ruby-text">{primaryFipeLabel}</SectionEyebrow>
+                    {primarySeries.fipeCode ? (
+                      <Badge variant="outline" className="font-mono text-[11px]">
+                        FIPE {primarySeries.fipeCode}
+                      </Badge>
                     ) : null}
-                    <span>{primaryVariationPct ?? '—'}</span>
-                  </span>
-                  {primaryVariationAbs ? (
-                    <span className="font-mono text-xs text-rpm-label tabular-nums">
-                      {primaryVariationAbs}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="text-[11px] text-rpm-muted font-mono tabular-nums">
-                  {primarySeries.earliestObservedMonth && primarySeries.latestObservedMonth
-                    ? `${primarySeries.earliestObservedMonth} → ${primarySeries.latestObservedMonth} (${primarySeries.observedCount}m)`
-                    : 'Requer ao menos 2 meses observados'}
-                </p>
-              </div>
-
-              {/* Observed Min / Max Range Readout */}
-              <div className="space-y-1 border-t border-white/[0.07] pt-3.5 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-                <div className="text-[11px] font-medium text-rpm-secondary">
-                  Faixa mín. / máx. observada
-                </div>
-                {primaryMinPrice && primaryMaxPrice ? (
-                  <div className="space-y-0.5 font-mono tabular-nums">
-                    <div className="flex items-baseline justify-between gap-2 text-xs">
-                      <span className="text-rpm-muted">Máx.</span>
-                      <span className="font-semibold text-rpm-text">{primaryMaxPrice}</span>
-                      <span className="text-[11px] text-rpm-muted">
-                        {primarySeries.maxObservedMonth ?? '—'}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-2 text-xs">
-                      <span className="text-rpm-muted">Mín.</span>
-                      <span className="font-medium text-rpm-label">{primaryMinPrice}</span>
-                      <span className="text-[11px] text-rpm-muted">
-                        {primarySeries.minObservedMonth ?? '—'}
-                      </span>
-                    </div>
+                    <ProvenancePopover
+                      evidence={primarySeries.evidence[0] ?? null}
+                      status={primaryLatestPrice ? 'verified' : 'unknown'}
+                      fallbackNote="A Tabela FIPE expressa preços médios praticados no Brasil para referência estatística — nunca oferta comercial ou avaliação individual."
+                      triggerLabel={`Origem do indicador ${primaryFipeLabel}`}
+                    />
                   </div>
-                ) : (
-                  <div className="font-mono text-lg text-rpm-muted">—</div>
-                )}
-                <p className="text-[11px] text-rpm-muted">
-                  {primarySeries.gapCount > 0
-                    ? `${primarySeries.gapCount} lacuna(s) preservada(s) sem interpolação`
-                    : 'Sem lacunas mensais no recorte'}
-                </p>
+
+                  <div className="flex flex-wrap items-baseline gap-3">
+                    <div className="font-mono text-3xl sm:text-[42px] font-medium tracking-[-0.04em] text-rpm-text tabular-nums leading-none">
+                      {primaryLatestPrice ?? '—'}
+                    </div>
+                    {primarySeries.latestObservedMonth ? (
+                      <span className="font-mono text-xs text-rpm-muted tabular-nums">
+                        Ref. {primarySeries.latestObservedMonth}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <p className="text-xs text-rpm-secondary leading-relaxed">
+                    <strong className="font-medium text-rpm-label">
+                      {primarySeries.identityLabel}
+                    </strong>{' '}
+                    · Referência média nacional (não é preço de anúncio)
+                  </p>
+                </div>
+
+                {/* Period Variation Readout */}
+                <div className="space-y-1.5 border-t border-white/[0.07] pt-3.5 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                  <div className="text-[11px] font-medium text-rpm-secondary">
+                    Variação ({PERIOD_DESCRIPTION[period]})
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 font-mono text-2xl font-medium tracking-[-0.03em] tabular-nums',
+                        primaryVariationPct ? primaryDeltaTone : 'text-rpm-muted',
+                      )}
+                    >
+                      {primaryVariationPct ? (
+                        <PrimaryDeltaIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : null}
+                      <span>{primaryVariationPct ?? '—'}</span>
+                    </span>
+                    {primaryVariationAbs ? (
+                      <span className="font-mono text-xs text-rpm-label tabular-nums">
+                        {primaryVariationAbs}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] text-rpm-muted font-mono tabular-nums">
+                    {primarySeries.earliestObservedMonth && primarySeries.latestObservedMonth
+                      ? `${primarySeries.earliestObservedMonth} → ${primarySeries.latestObservedMonth} (${primarySeries.observedCount}m)`
+                      : 'Requer ao menos 2 meses observados'}
+                  </p>
+                </div>
+
+                {/* Observed Min / Max Range Readout */}
+                <div className="space-y-1 border-t border-white/[0.07] pt-3.5 lg:col-span-3 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                  <div className="text-[11px] font-medium text-rpm-secondary">
+                    Faixa mín. / máx. observada
+                  </div>
+                  {primaryMinPrice && primaryMaxPrice ? (
+                    <div className="font-mono tabular-nums">
+                      <div className="rpm-spec-row py-1 text-xs">
+                        <span className="text-rpm-muted">Máx.</span>
+                        <span className="inline-flex items-baseline gap-2">
+                          <span className="font-medium text-rpm-text">{primaryMaxPrice}</span>
+                          <span className="text-[11px] text-rpm-muted">
+                            {primarySeries.maxObservedMonth ?? '—'}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="rpm-spec-row py-1 text-xs">
+                        <span className="text-rpm-muted">Mín.</span>
+                        <span className="inline-flex items-baseline gap-2">
+                          <span className="font-medium text-rpm-label">{primaryMinPrice}</span>
+                          <span className="text-[11px] text-rpm-muted">
+                            {primarySeries.minObservedMonth ?? '—'}
+                          </span>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="font-mono text-lg text-rpm-muted">—</div>
+                  )}
+                  <p className="text-[11px] text-rpm-muted">
+                    {primarySeries.gapCount > 0
+                      ? `${primarySeries.gapCount} lacuna(s) preservada(s) sem interpolação`
+                      : 'Sem lacunas mensais no recorte'}
+                  </p>
+                </div>
               </div>
             </div>
           ) : null
         ) : null}
 
-        {/* Chart Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <SectionEyebrow>Série temporal · FIPE (BRL)</SectionEyebrow>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
-              Histórico FIPE ({PERIOD_DESCRIPTION[period]})
-            </h2>
-          </div>
+        {/* Chart Surface Container (single calm surface — zero redundant nested boxes) */}
+        <div className="relative overflow-hidden rounded-[18px] border border-white/[0.08] bg-rpm-surface/90 p-4 sm:p-6 space-y-5">
+          {selectedIds.length === 0 ? <div aria-hidden="true" className="rpm-hero-rim" /> : null}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {loadedSeries.length > 1 ? (
-              <Badge variant="ruby">{loadedSeries.length} séries comparadas</Badge>
-            ) : null}
-            <Badge variant="outline">Lacunas sem interpolação</Badge>
-            <ProvenancePopover
-              evidence={primarySeries?.evidence[0] ?? null}
-              status={hasChartablePoints ? 'verified' : 'unknown'}
-              fallbackNote="As séries exibem exclusivamente cotações FIPE registradas no banco, com mês de referência explícito e lacunas preservadas."
-            />
-          </div>
-        </div>
-
-        {anyHistoryLoading && loadedSeries.length === 0 ? (
-          <div className="space-y-3" role="status" aria-label="Carregando histórico FIPE">
-            <Skeleton className="h-[320px] sm:h-[368px] w-full rounded-[14px]" />
-          </div>
-        ) : firstHistoryError ? (
-          <ErrorState
-            title="Não foi possível carregar o histórico FIPE"
-            message={firstHistoryError.message}
-            requestId={firstHistoryError.requestId}
-            onRetry={() => {
-              for (const q of historyQueries) {
-                void q.refetch();
-              }
-            }}
-          />
-        ) : effectiveDatabaseState === 'not_configured' ? (
-          <EmptyState
-            eyebrow="Ambiente local sem banco conectado"
-            title="Banco PostgreSQL Neon ainda não conectado ao ambiente local"
-            description="Configure DATABASE_URL em .env.local e execute pnpm run db:migrate && pnpm run etl:run para visualizar séries históricas FIPE reais. Nenhuma curva ilustrativa ou cotação inventada é exibida."
-            icon={<Database className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-            action={
-              <ButtonLink href="/simuladores" variant="secondary" size="sm">
-                <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
-                Simular depreciação e custos
-              </ButtonLink>
-            }
-          />
-        ) : effectiveDatabaseState === 'empty' ? (
-          <EmptyState
-            eyebrow="Histórico FIPE vazio"
-            title="Catálogo e séries FIPE aguardando primeira carga ETL"
-            description="Execute pnpm run etl:run para importar a janela histórica FIPE no PostgreSQL. Nenhuma curva fictícia é renderizada."
-            icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-          />
-        ) : selectedIds.length === 0 && catalogPickerQuery.isError ? (
-          <ErrorState
-            title="Não foi possível carregar o catálogo para seleção"
-            message={catalogPickerQuery.error.message}
-            requestId={catalogPickerQuery.error.requestId}
-            onRetry={() => {
-              void catalogPickerQuery.refetch();
-            }}
-          />
-        ) : selectedIds.length === 0 ? (
-          <div className="relative overflow-hidden rounded-[14px] border border-white/[0.08] bg-rpm-inset/60">
-            {/* Precision architectural financial axes watermark (honest empty canvas — zero synthetic data lines) */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 800 220"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 h-full w-full opacity-40"
-            >
-              <line x1="0" y1="44" x2="800" y2="44" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
-              <line x1="0" y1="92" x2="800" y2="92" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
-              <line x1="0" y1="140" x2="800" y2="140" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
-              <line x1="0" y1="188" x2="800" y2="188" stroke="rgba(255,255,255,0.12)" />
-            </svg>
-            <EmptyState
-              compact
-              eyebrow="Terminal histórico FIPE"
-              title="Selecione até 4 veículos reais para traçar a evolução FIPE"
-              description="Pesquise acima por modelo, versão ou código FIPE — ou clique em uma sugestão rápida ou item do ranking abaixo para abrir a série mensal sem interpolação."
-              icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-              className="relative z-10 border-0 bg-transparent py-9"
-            />
-          </div>
-        ) : !hasChartablePoints ? (
-          <EmptyState
-            eyebrow="Sem pontos observados"
-            title="Nenhuma cotação FIPE observada no período selecionado"
-            description="O veículo selecionado não possui registros mensais FIPE dentro da janela escolhida. Tente ampliar o período para 'Máximo disponível' ou selecione outra versão."
-            icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
-            action={
-              period !== 'max' ? (
-                <Button variant="secondary" size="sm" onClick={() => setPeriod('max')}>
-                  Ver máximo disponível
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : (
-          <>
-            <MarketEchartsLazy seriesList={loadedSeries} />
-
-            {/* Mandatory FIPE & Non-Prediction Methodological Disclaimer */}
-            <div className="flex items-start gap-2.5 rounded-[12px] border border-white/[0.07] bg-rpm-inset px-3.5 py-3 text-[11px] text-rpm-secondary leading-relaxed">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rpm-ruby-text" aria-hidden="true" />
-              <div className="space-y-1">
-                <p>
-                  {primarySeries?.disclaimer ||
-                    'A Tabela FIPE expressa referência média mensal de mercado no Brasil — não é preço de anúncio nem avaliação individual. Comportamento histórico observado não constitui previsão garantida de valorização ou desvalorização futura.'}
-                </p>
-                {sourceWindowNote ? <p className="text-rpm-muted">{sourceWindowNote}</p> : null}
-              </div>
+          {/* Chart Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <SectionEyebrow>Série temporal · FIPE (BRL)</SectionEyebrow>
+              <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-medium tracking-[-0.02em] text-rpm-text">
+                Histórico FIPE ({PERIOD_DESCRIPTION[period]})
+              </h2>
             </div>
-          </>
-        )}
-      </Card>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {loadedSeries.length > 1 ? (
+                <Badge variant="ruby">{loadedSeries.length} séries comparadas</Badge>
+              ) : null}
+              <Badge variant="outline">Lacunas sem interpolação</Badge>
+              <ProvenancePopover
+                evidence={primarySeries?.evidence[0] ?? null}
+                status={hasChartablePoints ? 'verified' : 'unknown'}
+                fallbackNote="As séries exibem exclusivamente cotações FIPE registradas no banco, com mês de referência explícito e lacunas preservadas."
+              />
+            </div>
+          </div>
+
+          {anyHistoryLoading && loadedSeries.length === 0 ? (
+            <div className="space-y-3" role="status" aria-label="Carregando histórico FIPE">
+              <Skeleton className="h-[320px] sm:h-[368px] w-full rounded-[14px]" />
+            </div>
+          ) : firstHistoryError ? (
+            <ErrorState
+              title="Não foi possível carregar o histórico FIPE"
+              message={firstHistoryError.message}
+              requestId={firstHistoryError.requestId}
+              onRetry={() => {
+                for (const q of historyQueries) {
+                  void q.refetch();
+                }
+              }}
+            />
+          ) : effectiveDatabaseState === 'not_configured' ? (
+            <EmptyState
+              eyebrow="Ambiente local sem banco conectado"
+              title="Banco PostgreSQL Neon ainda não conectado ao ambiente local"
+              description="Configure DATABASE_URL em .env.local e execute pnpm run db:migrate && pnpm run etl:run para visualizar séries históricas FIPE reais. Nenhuma curva ilustrativa ou cotação inventada é exibida."
+              icon={<Database className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+              action={
+                <ButtonLink href="/simuladores" variant="secondary" size="sm">
+                  <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                  Simular depreciação e custos
+                </ButtonLink>
+              }
+            />
+          ) : effectiveDatabaseState === 'empty' ? (
+            <EmptyState
+              eyebrow="Histórico FIPE vazio"
+              title="Catálogo e séries FIPE aguardando primeira carga ETL"
+              description="Execute pnpm run etl:run para importar a janela histórica FIPE no PostgreSQL. Nenhuma curva fictícia é renderizada."
+              icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+            />
+          ) : selectedIds.length === 0 && catalogPickerQuery.isError ? (
+            <ErrorState
+              title="Não foi possível carregar o catálogo para seleção"
+              message={catalogPickerQuery.error.message}
+              requestId={catalogPickerQuery.error.requestId}
+              onRetry={() => {
+                void catalogPickerQuery.refetch();
+              }}
+            />
+          ) : selectedIds.length === 0 ? (
+            <div className="relative overflow-hidden rounded-[14px] border border-white/[0.06] bg-rpm-inset/55">
+              {/* Precision architectural financial axes watermark (honest empty canvas — zero synthetic data lines) */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 800 220"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
+              >
+                <line x1="0" y1="44" x2="800" y2="44" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
+                <line x1="0" y1="92" x2="800" y2="92" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
+                <line x1="0" y1="140" x2="800" y2="140" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
+                <line x1="0" y1="188" x2="800" y2="188" stroke="rgba(255,255,255,0.12)" />
+              </svg>
+              <EmptyState
+                compact
+                eyebrow="Terminal histórico FIPE"
+                title="Selecione até 4 veículos reais para traçar a evolução FIPE"
+                description="Pesquise acima por modelo, versão ou código FIPE — ou clique em uma sugestão rápida ou item do ranking abaixo para abrir a série mensal sem interpolação."
+                icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+                className="relative z-10 border-0 bg-transparent py-9"
+              />
+            </div>
+          ) : !hasChartablePoints ? (
+            <EmptyState
+              eyebrow="Sem pontos observados"
+              title="Nenhuma cotação FIPE observada no período selecionado"
+              description="O veículo selecionado não possui registros mensais FIPE dentro da janela escolhida. Tente ampliar o período para 'Máximo disponível' ou selecione outra versão."
+              icon={<LineChart className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />}
+              action={
+                period !== 'max' ? (
+                  <Button variant="secondary" size="sm" onClick={() => setPeriod('max')}>
+                    Ver máximo disponível
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <>
+              <MarketEchartsLazy seriesList={loadedSeries} />
+
+              {/* Mandatory FIPE & Non-Prediction Methodological Disclaimer (calm hairline) */}
+              <div className="flex items-start gap-2.5 border-t border-white/[0.06] pt-3.5 text-[11px] text-rpm-secondary leading-relaxed">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rpm-ruby-text" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p>
+                    {primarySeries?.disclaimer ||
+                      'A Tabela FIPE expressa referência média mensal de mercado no Brasil — não é preço de anúncio nem avaliação individual. Comportamento histórico observado não constitui previsão garantida de valorização ou desvalorização futura.'}
+                  </p>
+                  {sourceWindowNote ? <p className="text-rpm-muted">{sourceWindowNote}</p> : null}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </section>
 
       {/* Open-Architecture Ranking de Variações Section (hairline rows, zero nested card-in-card) */}
       <Card variant="open" className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <SectionEyebrow>Inteligência de mercado · Universo auditado</SectionEyebrow>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em] text-rpm-text">
+            <h2 className="mt-1 font-[family-name:var(--font-display)] text-lg font-medium tracking-[-0.02em] text-rpm-text">
               Ranking de variações FIPE
             </h2>
           </div>
@@ -1104,7 +1120,7 @@ export function MarketWorkspace() {
 
         {/* Mandatory Universe Coverage Strip */}
         {rankingsData?.universe ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-white/[0.08] py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-white/[0.06] py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-2.5">
               <Badge variant="ruby" className="font-mono text-[11px]">
                 Avaliados: {formatIntegerPtBr(rankingsData.universe.evaluatedCount)} de{' '}
@@ -1210,7 +1226,7 @@ export function MarketWorkspace() {
                   return (
                     <tr
                       key={`${item.vehicleId}-${item.rank}`}
-                      className="rpm-hairline border-b border-white/[0.07] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.025]"
+                      className="border-b border-white/[0.06] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.02]"
                     >
                       <td className="px-2 py-3.5 text-center font-mono text-xs font-semibold text-rpm-muted tabular-nums">
                         {String(item.rank).padStart(2, '0')}

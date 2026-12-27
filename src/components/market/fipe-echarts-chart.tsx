@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as echarts from 'echarts/core';
 import { LineChart, type LineSeriesOption } from 'echarts/charts';
 import {
@@ -183,6 +183,29 @@ function getSeriesStyle(index: number): SeriesVisualStyle {
   return CHART_SERIES_STYLES[index % CHART_SERIES_STYLES.length] ?? CHART_SERIES_STYLES[0]!;
 }
 
+function subscribeReducedMotion(callback: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => undefined;
+  }
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (typeof mq.addEventListener === 'function') {
+    mq.addEventListener('change', callback);
+    return () => mq.removeEventListener('change', callback);
+  }
+  return () => undefined;
+}
+
+function getReducedMotionSnapshot(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function getReducedMotionServerSnapshot(): boolean {
+  return false;
+}
+
 export interface FipeEchartsChartProps {
   seriesList: readonly MarketHistorySeries[];
   defaultShowTable?: boolean;
@@ -197,22 +220,12 @@ export function FipeEchartsChart({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
   const [showTable, setShowTable] = useState(defaultShowTable);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
   const tableRegionId = useId();
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReducedMotion(mq.matches);
-    sync();
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', sync);
-      return () => mq.removeEventListener('change', sync);
-    }
-    return undefined;
-  }, []);
 
   const prepared = useMemo(() => {
     const monthSet = new Set<string>();
@@ -372,9 +385,12 @@ export function FipeEchartsChart({
 
     const option: FipeChartOption = {
       backgroundColor: 'transparent',
+      // Purposeful interpretive curve reveal when changing periods or adding series (respects reduced motion)
       animation: !reducedMotion,
-      animationDuration: reducedMotion ? 0 : 280,
+      animationDuration: reducedMotion ? 0 : 520,
       animationEasing: 'cubicOut',
+      animationDurationUpdate: reducedMotion ? 0 : 340,
+      animationEasingUpdate: 'cubicOut',
       grid: {
         left: 14,
         right: 16,
@@ -593,7 +609,7 @@ export function FipeEchartsChart({
       </div>
 
       {/* Solid High-Legibility Chart Surface */}
-      <div className="rpm-surface-solid rounded-[14px] bg-rpm-inset p-2 sm:p-3">
+      <div className="rounded-[14px] border border-white/[0.06] bg-rpm-inset/95 p-2.5 sm:p-3.5">
         <div
           ref={containerRef}
           role="img"
@@ -609,7 +625,7 @@ export function FipeEchartsChart({
           role="region"
           aria-label="Tabela acessível da série histórica FIPE"
           tabIndex={0}
-          className="rpm-surface-solid max-h-[360px] overflow-auto rounded-[14px] bg-rpm-surface"
+          className="max-h-[360px] overflow-auto rounded-[14px] border border-white/[0.07] bg-rpm-surface"
         >
           <table className="w-full min-w-[460px] border-collapse text-left text-xs">
             <caption className="sr-only">

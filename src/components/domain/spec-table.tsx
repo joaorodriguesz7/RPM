@@ -78,7 +78,7 @@ export function SpecTable({
   return (
     <div
       className={cn(
-        'rpm-surface-solid overflow-hidden rounded-[14px] bg-rpm-surface',
+        'overflow-hidden rounded-[14px] border border-white/[0.07] bg-rpm-surface',
         className,
       )}
     >
@@ -91,10 +91,10 @@ export function SpecTable({
         <table className="w-full min-w-[540px] border-collapse text-left text-[13px]">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b border-white/[0.1] bg-rpm-raised">
+            <tr className="border-b border-white/[0.08] bg-rpm-inset">
               <th
                 scope="col"
-                className="sticky left-0 top-0 z-30 min-w-[188px] sm:min-w-[220px] border-b border-white/[0.1] bg-rpm-raised px-4 py-3.5 text-xs font-medium text-rpm-secondary shadow-[1px_0_0_rgba(255,255,255,0.07)]"
+                className="sticky left-0 top-0 z-30 min-w-[188px] sm:min-w-[224px] border-b border-white/[0.08] bg-rpm-inset px-4 py-3.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-rpm-secondary shadow-[1px_0_0_rgba(255,255,255,0.06)]"
               >
                 Especificação
               </th>
@@ -104,16 +104,16 @@ export function SpecTable({
                   <th
                     key={column.id}
                     scope="col"
-                    className="sticky top-0 z-20 min-w-[156px] border-b border-white/[0.1] bg-rpm-raised px-4 py-3.5 text-center text-xs font-medium text-rpm-text"
+                    className="sticky top-0 z-20 min-w-[156px] border-b border-white/[0.08] bg-rpm-inset px-4 py-3.5 text-center text-xs font-medium text-rpm-text"
                   >
                     <span
                       aria-hidden="true"
                       className={cn(
-                        'pointer-events-none absolute inset-x-4 top-0 h-[2px] rounded-b-full opacity-90',
+                        'pointer-events-none absolute inset-x-5 top-0 h-[2px] rounded-b-full opacity-85',
                         accent.barClass,
                       )}
                     />
-                    <div className="inline-flex items-center justify-center gap-1.5 font-[family-name:var(--font-display)] font-semibold">
+                    <div className="inline-flex items-center justify-center gap-1.5 font-[family-name:var(--font-display)] font-medium tracking-[-0.015em]">
                       <span
                         aria-hidden="true"
                         className={cn('h-1.5 w-1.5 rounded-full shrink-0', accent.dotClass)}
@@ -139,10 +139,10 @@ export function SpecTable({
                 <tr
                   key={row.id}
                   className={cn(
-                    'border-b border-white/[0.07] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.025]',
+                    'border-b border-white/[0.06] last:border-b-0 transition-colors duration-[150ms] hover:bg-white/[0.02]',
                     isIncompatible
-                      ? 'bg-rpm-warning/[0.04]'
-                      : differs && 'bg-rpm-ruby/[0.045]',
+                      ? 'bg-rpm-warning/[0.035]'
+                      : differs && 'bg-rpm-ruby/[0.035]',
                   )}
                 >
                   <th
@@ -150,9 +150,9 @@ export function SpecTable({
                     className={cn(
                       'sticky left-0 z-10 bg-rpm-surface px-4 py-3.5 font-medium text-rpm-label shadow-[1px_0_0_rgba(255,255,255,0.06)]',
                       isIncompatible
-                        ? 'shadow-[inset_3px_0_0_var(--rpm-status-warning),1px_0_0_rgba(255,255,255,0.06)]'
+                        ? 'shadow-[inset_2px_0_0_var(--rpm-status-warning),1px_0_0_rgba(255,255,255,0.06)]'
                         : differs &&
-                          'shadow-[inset_3px_0_0_var(--rpm-ruby-light),1px_0_0_rgba(255,255,255,0.06)]',
+                          'shadow-[inset_2px_0_0_var(--rpm-ruby-light),1px_0_0_rgba(255,255,255,0.06)]',
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -172,7 +172,7 @@ export function SpecTable({
                               <span>Metodologia incompatível</span>
                             </Badge>
                           ) : differs ? (
-                            <span className="inline-flex items-center rounded-full border border-rpm-ruby-light/30 bg-rpm-ruby/22 px-2 py-0 text-[11px] font-medium text-rpm-ruby-soft">
+                            <span className="inline-flex items-center rounded-full border border-rpm-ruby-light/28 bg-rpm-ruby/18 px-2 py-0 text-[11px] font-medium text-rpm-ruby-soft">
                               Difere
                             </span>
                           ) : null}

@@ -37,6 +37,7 @@ import type { KeyboardAzimuthNudge } from '@/engine3d/ruby-studio-canvas';
 import { Badge, SectionEyebrow } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
+import { StudioTurntableRing } from './automotive-stage';
 
 export type { GarageCameraPreset };
 
@@ -246,11 +247,11 @@ export function GarageStageFrame({
 
   const effectiveSubtitle =
     isDemoMode && activeAsset3d
-      ? `Demonstração Gate G8 · ${activeAsset3d.author} (${activeAsset3d.licenseId.replace(/-/g, ' ')}) · ${activeAsset3d.hdriAttribution}`
+      ? `${activeAsset3d.author} (${activeAsset3d.licenseId.replace(/-/g, ' ')}) · ${activeAsset3d.hdriAttribution}`
       : isDemoMode
-        ? 'Demonstração Gate G8 · Asset licenciado CC BY 4.0 com HDRI Poly Haven (CC0 1.0)'
+        ? 'Showroom licenciado CC BY 4.0 em iluminação de estúdio'
         : (versionSubtitle ??
-          'Entre para vincular seu veículo real ou inspecione o palco 3D homologado sob demanda.');
+          'Vincule seu veículo real ou inspecione o estúdio 3D sob demanda.');
 
   const correspondenceLabel =
     activeAsset3d?.correspondence === 'exact_version'
@@ -258,19 +259,19 @@ export function GarageStageFrame({
       : 'Representativo de geração';
 
   return (
-    <div className={cn('space-y-3', className)}>
+    <div className={cn('space-y-4', className)}>
       <section
         ref={stageContainerRef}
         tabIndex={is3dActive ? 0 : undefined}
         onKeyDown={handleStageKeyDown}
         aria-label="Palco da garagem Ruby Studio"
         className={cn(
-          'rpm-studio-stage relative flex flex-col justify-between overflow-hidden rounded-[18px] border border-white/[0.11] focus-visible:outline-2 focus-visible:outline-rpm-ruby-text',
+          'rpm-detail-stage relative flex flex-col justify-between overflow-hidden rounded-[18px] border border-white/[0.09] focus-visible:outline-2 focus-visible:outline-rpm-ruby-text',
           isFullscreen
             ? 'min-h-dvh rounded-none border-0'
             : is3dActive
-              ? 'min-h-[540px] sm:min-h-[500px]'
-              : 'min-h-[420px] sm:min-h-[476px]',
+              ? 'min-h-[540px] sm:min-h-[520px]'
+              : 'min-h-[430px] sm:min-h-[476px]',
         )}
       >
         {!isFullscreen ? <div aria-hidden="true" className="rpm-hero-rim z-10" /> : null}
@@ -428,36 +429,65 @@ export function GarageStageFrame({
           </div>
         </div>
 
-        {/* Center Stage Composition (cinematic dark studio stage when idle — no cramped inner box) */}
+        {/* Center Stage Composition (cinematic silent studio stage with architectural turntable & automotive silhouette) */}
         {!is3dActive ? (
-          <div className="relative z-10 my-auto flex flex-1 flex-col items-center justify-center px-5 py-6 sm:px-8 text-center">
+          <div className="relative z-10 my-auto flex flex-1 flex-col items-center justify-center px-5 py-8 sm:px-8 text-center">
             {!photoUrl ? (
               <>
-                {/* Architectural studio turntable rim light & calibrated floor horizon */}
+                {/* Architectural studio turntable ring & grounded contact shadow */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-10 bottom-4 h-24 rounded-[100%] border border-rpm-ruby-light/20 bg-[radial-gradient(ellipse_at_center,rgba(140,16,37,0.22)_0%,rgba(255,255,255,0.03)_48%,transparent_76%)]"
+                  className="rpm-contact-shadow pointer-events-none absolute inset-x-[16%] bottom-10 mx-auto h-10 max-w-lg rounded-full opacity-75"
                 />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-24 bottom-8 h-12 rounded-[100%] border border-white/[0.06]"
-                />
+                <StudioTurntableRing className="pointer-events-none absolute inset-x-[6%] bottom-3 mx-auto max-w-2xl opacity-85" />
 
-                <div className="relative max-w-xl space-y-4">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-rpm-ruby-light/40 bg-rpm-ruby/20 text-rpm-ruby-text shadow-[0_0_28px_rgba(140,16,37,0.35)]">
-                    <Box className="h-5 w-5" aria-hidden="true" />
+                <div className="relative z-10 max-w-xl space-y-4">
+                  {/* Minimalist editorial automotive silhouette hovering over turntable */}
+                  <div className="mx-auto flex flex-col items-center">
+                    <svg
+                      viewBox="0 0 220 56"
+                      fill="none"
+                      aria-hidden="true"
+                      focusable="false"
+                      className="h-12 w-48 text-rpm-ruby-soft/65 drop-shadow-[0_10px_24px_rgba(140,16,37,0.35)]"
+                    >
+                      <path
+                        d="M18 40H42C45 32 54 24 69 20L96 13C111 9.5 133 9.5 150 13.5L176 22C188 26 198 32 203 40H186"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M72 20.5C88 18 124 17.5 152 21"
+                        stroke="currentColor"
+                        strokeWidth="1"
+                        strokeLinecap="round"
+                        opacity="0.45"
+                      />
+                      <circle cx="60" cy="41" r="9" stroke="currentColor" strokeWidth="1.5" />
+                      <circle cx="60" cy="41" r="3.5" stroke="currentColor" strokeWidth="1" opacity="0.55" />
+                      <circle cx="164" cy="41" r="9" stroke="currentColor" strokeWidth="1.5" />
+                      <circle cx="164" cy="41" r="3.5" stroke="currentColor" strokeWidth="1" opacity="0.55" />
+                      <path
+                        d="M72 41H152"
+                        stroke="currentColor"
+                        strokeWidth="1.25"
+                        strokeLinecap="round"
+                        opacity="0.55"
+                      />
+                    </svg>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <h3 className="font-[family-name:var(--font-display)] text-lg sm:text-xl font-semibold tracking-[-0.02em] text-rpm-text">
+                  <div className="space-y-2">
+                    <h3 className="font-[family-name:var(--font-display)] text-xl sm:text-2xl font-medium tracking-[-0.03em] text-rpm-text">
                       {vehicleTitle
-                        ? 'Veículo sem ativo 3D homologado no Gate G8'
-                        : 'Palco Ruby Studio carregado sob demanda'}
+                        ? 'Modo fotográfico ativo no palco'
+                        : 'Estúdio automotivo Ruby carregado sob demanda'}
                     </h3>
                     <p className="mx-auto max-w-md text-xs text-rpm-secondary leading-relaxed">
                       {vehicleTitle
-                        ? 'Este modelo ainda não possui GLB auditado com correspondência verificada. O RPM nunca substitui seu carro por um modelo 3D genérico — todo o acompanhamento FIPE, manutenção e despesas opera normalmente.'
-                        : 'Estúdio 3D PBR com HDRI CC0 e iluminação cinematográfica isolado em Minha Garagem — zero download 3D antes do seu clique.'}
+                        ? 'Este modelo ainda não possui versão 3D licenciada. O RPM nunca substitui seu carro por uma silhueta genérica — FIPE, revisões e custos seguem ativos normalmente.'
+                        : 'Inspecione automóveis licenciados em iluminação de estúdio — nenhum arquivo 3D é baixado antes do seu clique.'}
                     </p>
                   </div>
 
@@ -496,7 +526,7 @@ export function GarageStageFrame({
                     </span>
                     {onRequestDemo3d ? (
                       <span className="font-mono text-[11px] text-rpm-secondary tabular-nums">
-                        {availableDemoAssets.length} modelos homologados (1,5–9,1 MB GLB) · HDRI CC0
+                        {availableDemoAssets.length} modelos no showroom · 1,5–9,1 MB sob demanda
                       </span>
                     ) : null}
                   </div>
@@ -565,7 +595,7 @@ export function GarageStageFrame({
               <div
                 role="group"
                 aria-label="Enquadramentos do palco Ruby Studio"
-                className="rpm-glass inline-flex flex-wrap items-center justify-center gap-1 rounded-[14px] border p-1.5"
+                className="rpm-glass inline-flex flex-wrap items-center justify-center gap-1 rounded-[14px] border border-white/[0.12] p-1.5"
               >
                 {GARAGE_CAMERA_PRESETS.map((preset) => {
                   const active = selectedPreset === preset;
@@ -581,7 +611,7 @@ export function GarageStageFrame({
                       className={cn(
                         'inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[10px] px-3 text-xs font-medium transition-[background-color,color,transform] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] cursor-pointer',
                         active && is3dActive
-                          ? 'bg-rpm-ruby text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                          ? 'rpm-btn-ruby text-rpm-text'
                           : 'text-rpm-secondary hover:bg-white/[0.08] hover:text-rpm-text',
                         'disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
                       )}
@@ -640,18 +670,18 @@ export function GarageStageFrame({
         <div
           role="group"
           aria-label="Selecionar modelo 3D homologado Gate G8"
-          className="space-y-3 rounded-[16px] border border-white/[0.09] bg-rpm-surface p-4"
+          className="space-y-3 pt-1"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <SectionEyebrow className="text-rpm-ruby-text">
               Showroom Gate G8 ({availableDemoAssets.length})
             </SectionEyebrow>
             <span className="text-[11px] text-rpm-muted">
-              Ativos auditados CC BY 4.0 · seleção abaixo do palco
+              Modelos licenciados CC BY 4.0 · seleção abaixo do palco
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {availableDemoAssets.map((item) => {
               const selected = activeAsset3d?.assetId === item.assetId;
               const shortLabel = getDemoModelShortLabel(item);
@@ -669,41 +699,50 @@ export function GarageStageFrame({
                   title={`${item.title} · ${item.author} (${item.licenseId.replace(/-/g, ' ')})`}
                   onClick={() => onSelectDemoAsset(item.assetId)}
                   className={cn(
-                    'rpm-card-automotive relative flex min-h-[96px] flex-col justify-between gap-2 overflow-hidden rounded-[12px] border p-3 text-left cursor-pointer',
+                    'rpm-card-automotive relative flex min-h-[100px] flex-col justify-between gap-2.5 overflow-hidden rounded-[14px] border p-3.5 text-left cursor-pointer',
                     'active:scale-[0.985]',
                     selected
-                      ? 'border-rpm-ruby-light/70 bg-rpm-ruby/22 text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_24px_rgba(140,16,37,0.22)]'
-                      : 'border-white/[0.08] bg-rpm-raised/85 text-rpm-label hover:border-white/[0.2] hover:bg-rpm-elevated hover:text-rpm-text',
+                      ? 'border-rpm-ruby-light/65 bg-rpm-ruby/18 text-rpm-text shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_28px_rgba(140,16,37,0.24)]'
+                      : 'border-white/[0.07] bg-rpm-surface/85 text-rpm-label hover:border-white/[0.18] hover:bg-rpm-raised/90 hover:text-rpm-text',
                   )}
                 >
                   {selected ? (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-b-full bg-rpm-ruby-text"
+                      className="pointer-events-none absolute inset-x-4 top-0 h-[2px] rounded-b-full bg-rpm-ruby-light shadow-[0_0_12px_var(--rpm-ruby-light)]"
                     />
                   ) : null}
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="font-[family-name:var(--font-display)] text-xs font-semibold leading-snug text-rpm-text">
-                        {shortLabel}
+                      <span className="inline-flex items-center gap-2 font-[family-name:var(--font-display)] text-[13px] font-medium leading-snug text-rpm-text">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'h-1.5 w-1.5 rounded-full shrink-0 transition-opacity duration-[170ms]',
+                            selected
+                              ? 'bg-rpm-ruby-light shadow-[0_0_8px_var(--rpm-ruby-light)] opacity-100'
+                              : 'bg-white/25 opacity-60',
+                          )}
+                        />
+                        <span>{shortLabel}</span>
                       </span>
                       <span
                         className={cn(
-                          'shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+                          'shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums',
                           selected
-                            ? 'bg-rpm-bg/45 text-rpm-ruby-soft'
-                            : 'bg-white/[0.06] text-rpm-muted',
+                            ? 'bg-rpm-bg/50 text-rpm-ruby-soft'
+                            : 'bg-white/[0.05] text-rpm-muted',
                         )}
                       >
                         {sizeLabel}
                       </span>
                     </div>
-                    <div className="truncate text-[11px] text-rpm-secondary">
+                    <div className="truncate pl-3.5 text-[11px] text-rpm-secondary">
                       {item.eligibleFamilyLabel}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/[0.07] pt-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-white/[0.06] pt-2 text-[11px]">
                     <span className="truncate text-rpm-muted">
                       {item.author} · {item.licenseId.replace(/-/g, ' ')}
                     </span>

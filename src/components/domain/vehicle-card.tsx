@@ -3,8 +3,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  Box,
   CheckCircle2,
-  Fuel,
   Gauge,
   Heart,
   Layers,
@@ -19,11 +19,13 @@ import type {
 } from '@/shared/api-contracts';
 import { formatBrlDisplay } from '@/shared/money';
 import type { DataStatus, Evidence } from '@/shared/provenance';
+import { resolveHomologated3dAsset } from '@/engine3d/asset-manifest';
 import { Badge, Card } from '@/components/ui/card';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/states';
 import { cn } from '@/components/ui/cn';
 import { useAuth } from '@/components/providers/auth-provider';
+import { AutomotivePhotoFrame } from './automotive-stage';
 import { ProvenancePopover } from './provenance-popover';
 
 export interface VehicleCardData {
@@ -184,44 +186,6 @@ function isElectricFuelLabel(label: string | null | undefined, fuelType?: string
   return normalized.includes('eletric') || normalized.includes('electric');
 }
 
-function EditorialSilhouetteFallback({ manufacturer }: { manufacturer: string }) {
-  return (
-    <div className="rpm-studio-stage flex h-full w-full flex-col items-center justify-center gap-2.5 px-5 text-center">
-      <svg
-        viewBox="0 0 180 48"
-        fill="none"
-        aria-hidden="true"
-        className="h-9 w-36 text-rpm-ruby-soft/45"
-      >
-        <path
-          d="M14 34H34C36.5 27.5 44 21 56 17.5L78 11.5C90 8.5 108 8.5 122 12L144 19.5C154 22.5 162 27.5 166 34H152"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-        <circle cx="48" cy="35" r="7.5" stroke="currentColor" strokeWidth="1.4" />
-        <circle cx="134" cy="35" r="7.5" stroke="currentColor" strokeWidth="1.4" />
-        <path
-          d="M58 35H124"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          opacity="0.55"
-        />
-      </svg>
-      <div
-        aria-hidden="true"
-        className="font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.22em] text-rpm-ruby-text"
-      >
-        {manufacturer}
-      </div>
-      <span className="text-[11px] font-medium text-rpm-secondary">
-        Fotografia em curadoria · sem imagem verificada
-      </span>
-    </div>
-  );
-}
-
 export interface VehicleCardProps {
   vehicle: VehicleCardData;
   detailHref?: string;
@@ -355,462 +319,492 @@ export function VehicleCard({
       ? vehicle.commercialTrim
       : null;
 
+  const eligible3dAsset = useMemo(
+    () =>
+      resolveHomologated3dAsset({
+        manufacturer: vehicle.manufacturer,
+        model: vehicle.model,
+        versionName: activeVersionLabel,
+        modelYear: activeModelYear,
+      }),
+    [vehicle.manufacturer, vehicle.model, activeVersionLabel, activeModelYear],
+  );
+
   const activeYearKey = activeVariant ? formatVariantYearKey(activeVariant) : null;
   const hiddenModelGroups = vehicle.familyHiddenGroups ?? 0;
   const resolvedIsFavorite =
     isFavorite !== undefined ? isFavorite : favoriteVersionIds.has(activeId);
   const isTogglingFavorite = togglingFavoriteId === activeId;
 
-  const essentialSpecs = [
+  const essentialPowertrain = [
     activeFuelType,
     !hasSelectors ? activeTransmissionLabel : null,
     !hasSelectors ? activePowertrainLabel : null,
   ]
     .filter((value): value is string => Boolean(value))
-    .slice(0, 2);
+    .slice(0, 2)
+    .join(' · ');
+
+  const photoAlt =
+    vehicle.imageAlt ?? `${vehicle.manufacturer} ${vehicle.model} ${activeVersionLabel}`;
 
   return (
-    <Card
-      interactive
-      className={cn(
-        'rpm-card-automotive group flex flex-col gap-4 p-4 sm:p-5',
-        className,
-      )}
-    >
-      {/* Level 1: Clean Studio Photograph (16:10) with ONLY 1 discrete top-left pill + Favorite button */}
-      <div className="space-y-1.5">
-        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[12px] border border-white/[0.09] bg-rpm-inset ring-1 ring-inset ring-white/[0.06] transition-shadow duration-200 group-hover:ring-white/[0.15]">
-          {showPhoto && activeImageUrl ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+    <div className={cn('pt-8 flex flex-col', className)}>
+      <Card
+        interactive
+        className="rpm-card-automotive group flex flex-1 flex-col rounded-[18px] border-white/[0.09] bg-rpm-surface p-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+      >
+        {/* Level 1: Uncluttered Breakout Studio Photograph (-mt-8 with floor contact shadow) */}
+        <div className="px-3.5">
+          {onSelectDetail ? (
+            <button
+              type="button"
+              onClick={() => onSelectDetail(activeId)}
+              aria-label={`Abrir ficha de ${vehicle.manufacturer} ${displayModelTitle}`}
+              className="block w-full text-left cursor-pointer"
+            >
+              <AutomotivePhotoFrame
                 src={activeImageUrl}
-                alt={
-                  vehicle.imageAlt ??
-                  `${vehicle.manufacturer} ${vehicle.model} ${activeVersionLabel}`
-                }
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                onError={() => setFailedImageUrl(activeImageUrl ?? null)}
-                className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+                alt={photoAlt}
+                manufacturer={vehicle.manufacturer}
+                aspect="16/10"
+                breakout
+                onImageError={() => setFailedImageUrl(activeImageUrl ?? null)}
               />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-rpm-bg/80 via-rpm-bg/25 to-transparent"
-              />
-            </>
+            </button>
           ) : (
-            <EditorialSilhouetteFallback manufacturer={vehicle.manufacturer} />
+            <Link
+              href={resolvedDetailHref}
+              aria-label={`Abrir ficha de ${vehicle.manufacturer} ${displayModelTitle}`}
+              className="block w-full"
+            >
+              <AutomotivePhotoFrame
+                src={activeImageUrl}
+                alt={photoAlt}
+                manufacturer={vehicle.manufacturer}
+                aspect="16/10"
+                breakout
+                onImageError={() => setFailedImageUrl(activeImageUrl ?? null)}
+              />
+            </Link>
           )}
 
-          {/* Single discrete top-left pill: bodyType + year */}
-          {vehicle.bodyType || yearBadgeText ? (
-            <div className="absolute left-3 top-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-rpm-bg/82 px-2.5 py-1 text-[11px] font-medium text-rpm-label backdrop-blur-md">
-                {vehicle.bodyType ? <span>{vehicle.bodyType}</span> : null}
-                {vehicle.bodyType && yearBadgeText ? (
-                  <span aria-hidden="true" className="text-rpm-muted">
-                    ·
-                  </span>
-                ) : null}
-                {yearBadgeText ? (
-                  <span
-                    className={cn(
-                      'font-mono tabular-nums',
-                      activeIsZeroKm ? 'text-rpm-ruby-soft font-semibold' : 'text-rpm-text',
-                    )}
-                  >
-                    {yearBadgeText}
-                  </span>
-                ) : null}
-              </span>
-            </div>
-          ) : null}
-
-          {/* Ergonomic Favorite Toggle (40x40px with press spring) */}
-          <button
-            type="button"
-            disabled={isTogglingFavorite}
-            onClick={(event) => {
-              event.stopPropagation();
-              if (onToggleFavorite) {
-                onToggleFavorite(activeId);
-              } else {
-                void toggleFavorite(activeId);
-              }
-            }}
-            aria-label={resolvedIsFavorite ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
-            title={resolvedIsFavorite ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
-            aria-pressed={resolvedIsFavorite}
-            className={cn(
-              'absolute right-3 top-3 inline-flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md cursor-pointer',
-              'transition-[background-color,border-color,color,transform,opacity] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
-              'active:scale-[0.9] active:duration-[120ms] disabled:opacity-55 disabled:cursor-wait',
-              resolvedIsFavorite
-                ? 'border-rpm-ruby-text/65 bg-rpm-inset/92 text-rpm-ruby-text shadow-[0_4px_16px_rgba(140,16,37,0.42)]'
-                : 'border-white/[0.16] bg-rpm-bg/80 text-rpm-label hover:border-rpm-ruby-text/55 hover:bg-rpm-elevated/90 hover:text-rpm-text',
-            )}
-          >
-            <Heart
-              className={cn(
-                'h-[18px] w-[18px] transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
-                resolvedIsFavorite && 'fill-rpm-ruby-text text-rpm-ruby-text scale-[1.08]',
-              )}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-
-        {showPhoto && activeImageAttribution ? (
-          <p className="truncate text-[11px] text-rpm-muted" title={activeImageAttribution}>
-            Foto: {activeImageAttribution}
-          </p>
-        ) : null}
-      </div>
-
-      {/* Level 2: Vehicle Identity */}
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.1em] text-rpm-secondary">
-          <span>{vehicle.manufacturer}</span>
-          {vehicle.generationLabel ? (
-            <>
-              <span aria-hidden="true" className="text-rpm-muted">
-                ·
-              </span>
-              <span className="normal-case tracking-normal text-rpm-muted">
-                {vehicle.generationLabel}
-              </span>
-            </>
-          ) : null}
-        </div>
-
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="min-w-0 truncate font-[family-name:var(--font-display)] text-[18px] font-semibold tracking-[-0.02em] text-rpm-text leading-snug">
-            {onSelectDetail ? (
-              <button
-                type="button"
-                onClick={() => onSelectDetail(activeId)}
-                className="text-left transition-colors duration-[150ms] hover:text-rpm-ruby-text cursor-pointer"
-              >
-                {displayModelTitle}
-              </button>
-            ) : (
-              <Link
-                href={resolvedDetailHref}
-                className="transition-colors duration-[150ms] hover:text-rpm-ruby-text"
-              >
-                {displayModelTitle}
-              </Link>
-            )}
-          </h3>
-          {displayTrimBadge ? (
-            <span className="shrink-0 rounded-[7px] border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-rpm-label">
-              {displayTrimBadge}
-            </span>
-          ) : null}
-        </div>
-
-        <p
-          className="line-clamp-2 text-xs leading-relaxed text-rpm-secondary"
-          title={activeVersionLabel}
-        >
-          {activeVersionLabel}
-        </p>
-      </div>
-
-      {/* Level 3: Protagonist Tabular FIPE Price + Coverage Badge + Ref Month */}
-      <div className="space-y-2 border-t rpm-hairline pt-3">
-        <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0">
-            <div
-              className={cn(
-                'font-mono tracking-[-0.03em] tabular-nums leading-tight',
-                formattedPrice
-                  ? 'text-[20px] font-semibold text-rpm-text'
-                  : 'text-sm font-medium text-rpm-muted',
-              )}
-              aria-label={formattedPrice ? `FIPE ${formattedPrice}` : 'Sem cotação FIPE registrada'}
+          {showPhoto && activeImageAttribution ? (
+            <p
+              className="mt-2 truncate px-1 text-[11px] text-rpm-muted"
+              title={activeImageAttribution}
             >
-              {formattedPrice ?? 'Sem cotação FIPE'}
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-rpm-muted">
-              <span>
-                Referência FIPE
-                {activeFipeRefMonth ? ` · ${activeFipeRefMonth}` : ''}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-            {coverageMeta && CoverageIcon ? (
-              <Badge variant={coverageMeta.variant}>
-                <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{coverageMeta.label}</span>
-              </Badge>
-            ) : null}
-            {vehicle.specCoverageStatus ? (
-              <StatusPill status={vehicle.specCoverageStatus} />
-            ) : null}
-            {vehicle.evidence ? (
-              <ProvenancePopover
-                evidence={vehicle.evidence}
-                status={vehicle.specCoverageStatus ?? activeFipeStatus}
-                triggerLabel={`Origem dos dados de ${vehicle.manufacturer} ${vehicle.model}`}
-              />
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {/* Level 4: Essential Technical Summary (max 2-3 objective facts) */}
-      {hasPbev || essentialSpecs.length > 0 ? (
-        <div className="space-y-1.5 border-t rpm-hairline pt-2.5 text-xs">
-          {hasPbev ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-rpm-secondary">
-                <Fuel className="h-3.5 w-3.5 text-rpm-ruby-text shrink-0" aria-hidden="true" />
-                <span>PBEV{activePbevFuelLabel ? ` · ${activePbevFuelLabel}` : ''}</span>
-              </span>
-              <span className="font-mono text-xs font-medium text-rpm-text tabular-nums">
-                {hasPbevKm ? (
-                  <>
-                    {activePbevUrban ? `Urb. ${formatKmL(activePbevUrban)}` : ''}
-                    {activePbevUrban && activePbevHighway ? ' · ' : ''}
-                    {activePbevHighway ? `Rod. ${formatKmL(activePbevHighway)}` : ''}
-                    {` ${pbevUnit}`}
-                  </>
-                ) : activePbevEnergy ? (
-                  `${formatKmL(activePbevEnergy)} MJ/km`
-                ) : null}
-              </span>
-            </div>
+              Foto: {activeImageAttribution}
+            </p>
           ) : null}
+        </div>
 
-          {!hasPbev && essentialSpecs.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-rpm-secondary">
-              {essentialSpecs.map((fact, idx) => (
-                <span key={fact} className="inline-flex items-center gap-2">
-                  {idx > 0 ? (
+        {/* Showroom Content Body */}
+        <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-5">
+          {/* Level 2: Quiet Identity Header + Ergonomic Favorite Toggle */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-rpm-secondary">
+                <span>{vehicle.manufacturer}</span>
+                {vehicle.generationLabel ? (
+                  <>
                     <span aria-hidden="true" className="text-rpm-muted">
                       ·
                     </span>
-                  ) : null}
-                  <span>{fact}</span>
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+                    <span className="normal-case tracking-normal text-rpm-muted">
+                      {vehicle.generationLabel}
+                    </span>
+                  </>
+                ) : vehicle.bodyType ? (
+                  <>
+                    <span aria-hidden="true" className="text-rpm-muted">
+                      ·
+                    </span>
+                    <span className="normal-case tracking-normal text-rpm-muted">
+                      {vehicle.bodyType}
+                    </span>
+                  </>
+                ) : null}
+                {eligible3dAsset ? (
+                  <span
+                    title="Modelo 3D homologado disponível na ficha"
+                    className="inline-flex items-center gap-1 rounded-full border border-rpm-ruby-light/35 bg-rpm-ruby/20 px-2 py-0.5 font-mono text-[11px] font-semibold tracking-normal text-rpm-ruby-soft"
+                  >
+                    <Box className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>3D</span>
+                  </span>
+                ) : null}
+              </div>
 
-      {/* Level 5: Progressive Disclosure Variant Selectors (Year / Transmission / Powertrain) */}
-      {hasSelectors && activeVariant ? (
-        <div
-          className="space-y-2.5 border-t rpm-hairline pt-3"
-          aria-label={`Configurar ${vehicle.manufacturer} ${displayModelTitle}`}
-        >
-          {yearOptions.length > 1 ? (
-            <div className="flex items-center justify-between gap-2.5">
-              <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.09em] text-rpm-muted">
-                Ano
-              </span>
-              {yearOptions.length <= 5 ? (
-                <div
-                  role="group"
-                  aria-label={`Selecionar ano de ${displayModelTitle}`}
-                  className="flex flex-wrap justify-end gap-1.5"
-                >
-                  {yearOptions.map((opt) => {
-                    const isActive = activeYearKey === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          const next = selectMatchingVariant(variants, activeVariant, {
-                            yearKey: opt.key,
-                          });
-                          setSelectedVariantId(next.id);
-                        }}
-                        className={cn(
-                          'min-h-[36px] sm:min-h-[32px] rounded-[8px] border px-2.5 font-mono text-xs tabular-nums transition-colors duration-[140ms] cursor-pointer',
-                          isActive
-                            ? 'border-rpm-ruby-light/65 bg-rpm-ruby/30 text-rpm-ruby-soft font-semibold'
-                            : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <select
-                  aria-label={`Selecionar ano de ${displayModelTitle}`}
-                  value={activeYearKey ?? ''}
-                  onChange={(event) => {
-                    const next = selectMatchingVariant(variants, activeVariant, {
-                      yearKey: event.target.value,
-                    });
-                    setSelectedVariantId(next.id);
-                  }}
-                  className="min-h-[36px] sm:min-h-[32px] rounded-[8px] border border-white/[0.12] bg-rpm-input px-2.5 font-mono text-xs text-rpm-text focus:border-rpm-ruby-text/70 focus:outline-none cursor-pointer"
-                >
-                  {yearOptions.map((opt) => (
-                    <option key={opt.key} value={opt.key} className="bg-rpm-surface">
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+              <div className="flex items-baseline gap-2">
+                <h3 className="min-w-0 truncate font-[family-name:var(--font-display)] text-[19px] font-medium tracking-[-0.025em] text-rpm-text leading-snug">
+                  {onSelectDetail ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectDetail(activeId)}
+                      className="text-left transition-colors duration-[150ms] hover:text-rpm-ruby-text cursor-pointer"
+                    >
+                      {displayModelTitle}
+                    </button>
+                  ) : (
+                    <Link
+                      href={resolvedDetailHref}
+                      className="transition-colors duration-[150ms] hover:text-rpm-ruby-text"
+                    >
+                      {displayModelTitle}
+                    </Link>
+                  )}
+                </h3>
+                {displayTrimBadge ? (
+                  <span className="shrink-0 rounded-[7px] border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-rpm-label">
+                    {displayTrimBadge}
+                  </span>
+                ) : null}
+              </div>
+
+              <p
+                className="line-clamp-2 text-xs leading-relaxed text-rpm-secondary"
+                title={activeVersionLabel}
+              >
+                {activeVersionLabel}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={isTogglingFavorite}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (onToggleFavorite) {
+                  onToggleFavorite(activeId);
+                } else {
+                  void toggleFavorite(activeId);
+                }
+              }}
+              aria-label={resolvedIsFavorite ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+              title={resolvedIsFavorite ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
+              aria-pressed={resolvedIsFavorite}
+              className={cn(
+                'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border cursor-pointer',
+                'transition-[background-color,border-color,color,transform,opacity] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+                'active:scale-[0.9] active:duration-[120ms] disabled:opacity-55 disabled:cursor-wait',
+                resolvedIsFavorite
+                  ? 'border-rpm-ruby-text/60 bg-rpm-ruby/22 text-rpm-ruby-text'
+                  : 'border-white/[0.1] bg-rpm-inset/75 text-rpm-secondary hover:border-rpm-ruby-text/50 hover:bg-rpm-elevated hover:text-rpm-text',
               )}
-            </div>
-          ) : null}
+            >
+              <Heart
+                className={cn(
+                  'h-[18px] w-[18px] transition-transform duration-[220ms] ease-[cubic-bezier(0.34,1.36,0.64,1)]',
+                  resolvedIsFavorite && 'fill-rpm-ruby-text text-rpm-ruby-text scale-[1.08]',
+                )}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
 
-          {transmissionOptions.length > 1 ? (
-            <div className="flex items-center justify-between gap-2.5">
-              <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.09em] text-rpm-muted">
-                Câmbio
-              </span>
-              <div
-                role="group"
-                aria-label={`Selecionar câmbio de ${displayModelTitle}`}
-                className="flex flex-wrap justify-end gap-1.5"
-              >
-                {transmissionOptions.map((opt) => {
-                  const isActive = activeVariant.transmissionCategory === opt.category;
-                  return (
-                    <button
-                      key={opt.category}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => {
+          {/* Level 3: Calm Editorial Specification Rows (.rpm-spec-row) */}
+          <div className="border-t border-white/[0.07] pt-1">
+            {yearBadgeText ? (
+              <div className="rpm-spec-row text-xs">
+                <span className="text-rpm-secondary">
+                  Ano{vehicle.bodyType && vehicle.generationLabel ? ` · ${vehicle.bodyType}` : ''}
+                </span>
+                <span
+                  className={cn(
+                    'font-mono font-medium tabular-nums',
+                    activeIsZeroKm ? 'text-rpm-ruby-soft font-semibold' : 'text-rpm-text',
+                  )}
+                >
+                  {yearBadgeText}
+                </span>
+              </div>
+            ) : null}
+
+            {hasPbev ? (
+              <div className="rpm-spec-row text-xs">
+                <span className="text-rpm-secondary">
+                  Consumo PBEV{activePbevFuelLabel ? ` · ${activePbevFuelLabel}` : ''}
+                </span>
+                <span className="text-right font-mono font-medium text-rpm-text tabular-nums">
+                  {hasPbevKm ? (
+                    <>
+                      {activePbevUrban ? `Urb. ${formatKmL(activePbevUrban)}` : ''}
+                      {activePbevUrban && activePbevHighway ? ' · ' : ''}
+                      {activePbevHighway ? `Rod. ${formatKmL(activePbevHighway)}` : ''}
+                      {` ${pbevUnit}`}
+                    </>
+                  ) : activePbevEnergy ? (
+                    `${formatKmL(activePbevEnergy)} MJ/km`
+                  ) : null}
+                </span>
+              </div>
+            ) : essentialPowertrain ? (
+              <div className="rpm-spec-row text-xs">
+                <span className="text-rpm-secondary">Combustível</span>
+                <span className="truncate text-right font-medium text-rpm-label">
+                  {essentialPowertrain}
+                </span>
+              </div>
+            ) : null}
+
+            {coverageMeta || vehicle.specCoverageStatus || vehicle.evidence ? (
+              <div className="rpm-spec-row items-center text-xs">
+                <span className="text-rpm-secondary">Cobertura</span>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {coverageMeta && CoverageIcon ? (
+                    <Badge variant={coverageMeta.variant}>
+                      <CoverageIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{coverageMeta.label}</span>
+                    </Badge>
+                  ) : null}
+                  {vehicle.specCoverageStatus ? (
+                    <StatusPill status={vehicle.specCoverageStatus} />
+                  ) : null}
+                  {vehicle.evidence ? (
+                    <ProvenancePopover
+                      evidence={vehicle.evidence}
+                      status={vehicle.specCoverageStatus ?? activeFipeStatus}
+                      triggerLabel={`Origem dos dados de ${vehicle.manufacturer} ${vehicle.model}`}
+                    />
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Level 4: Dynamic Variant Selectors (Year / Transmission / Powertrain) */}
+          {hasSelectors && activeVariant ? (
+            <div
+              className="space-y-2.5 border-t border-white/[0.07] pt-3"
+              aria-label={`Configurar ${vehicle.manufacturer} ${displayModelTitle}`}
+            >
+              {yearOptions.length > 1 ? (
+                <div className="flex items-center justify-between gap-2.5">
+                  <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-rpm-muted">
+                    Ano
+                  </span>
+                  {yearOptions.length <= 5 ? (
+                    <div
+                      role="group"
+                      aria-label={`Selecionar ano de ${displayModelTitle}`}
+                      className="flex flex-wrap justify-end gap-1.5"
+                    >
+                      {yearOptions.map((opt) => {
+                        const isActive = activeYearKey === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => {
+                              const next = selectMatchingVariant(variants, activeVariant, {
+                                yearKey: opt.key,
+                              });
+                              setSelectedVariantId(next.id);
+                            }}
+                            className={cn(
+                              'min-h-[36px] sm:min-h-[32px] rounded-[8px] border px-2.5 font-mono text-xs tabular-nums transition-colors duration-[150ms] cursor-pointer',
+                              isActive
+                                ? 'border-rpm-ruby-light/65 bg-rpm-ruby/28 text-rpm-ruby-soft font-semibold'
+                                : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <select
+                      aria-label={`Selecionar ano de ${displayModelTitle}`}
+                      value={activeYearKey ?? ''}
+                      onChange={(event) => {
                         const next = selectMatchingVariant(variants, activeVariant, {
-                          transmissionCategory: opt.category,
+                          yearKey: event.target.value,
                         });
                         setSelectedVariantId(next.id);
                       }}
-                      className={cn(
-                        'min-h-[36px] sm:min-h-[32px] rounded-[8px] border px-2.5 text-xs transition-colors duration-[140ms] cursor-pointer',
-                        isActive
-                          ? 'border-rpm-ruby-light/65 bg-rpm-ruby/30 text-rpm-ruby-soft font-medium'
-                          : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
-                      )}
+                      className="min-h-[36px] sm:min-h-[32px] rounded-[8px] border border-white/[0.12] bg-rpm-input px-2.5 font-mono text-xs text-rpm-text focus:border-rpm-ruby-text/70 focus:outline-none cursor-pointer"
                     >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+                      {yearOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key} className="bg-rpm-surface">
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ) : null}
+
+              {transmissionOptions.length > 1 ? (
+                <div className="flex items-center justify-between gap-2.5">
+                  <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-rpm-muted">
+                    Câmbio
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={`Selecionar câmbio de ${displayModelTitle}`}
+                    className="flex flex-wrap justify-end gap-1.5"
+                  >
+                    {transmissionOptions.map((opt) => {
+                      const isActive = activeVariant.transmissionCategory === opt.category;
+                      return (
+                        <button
+                          key={opt.category}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            const next = selectMatchingVariant(variants, activeVariant, {
+                              transmissionCategory: opt.category,
+                            });
+                            setSelectedVariantId(next.id);
+                          }}
+                          className={cn(
+                            'min-h-[36px] sm:min-h-[32px] rounded-[8px] border px-2.5 text-xs transition-colors duration-[150ms] cursor-pointer',
+                            isActive
+                              ? 'border-rpm-ruby-light/65 bg-rpm-ruby/28 text-rpm-ruby-soft font-medium'
+                              : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {powertrainOptions.length > 1 ? (
+                <div className="flex items-center justify-between gap-2.5">
+                  <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.1em] text-rpm-muted">
+                    Motor
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={`Selecionar motorização de ${displayModelTitle}`}
+                    className="flex flex-wrap justify-end gap-1.5"
+                  >
+                    {powertrainOptions.map((label) => {
+                      const isActive = activeVariant.powertrainLabel === label;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            const next = selectMatchingVariant(variants, activeVariant, {
+                              powertrainLabel: label,
+                            });
+                            setSelectedVariantId(next.id);
+                          }}
+                          className={cn(
+                            'min-h-[36px] sm:min-h-[32px] rounded-[8px] border px-2.5 text-xs transition-colors duration-[150ms] cursor-pointer',
+                            isActive
+                              ? 'border-rpm-ruby-light/65 bg-rpm-ruby/28 text-rpm-ruby-soft font-medium'
+                              : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
-          {powertrainOptions.length > 1 ? (
-            <div className="flex items-center justify-between gap-2.5">
-              <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.09em] text-rpm-muted">
-                Motor
-              </span>
-              <div
-                role="group"
-                aria-label={`Selecionar motorização de ${displayModelTitle}`}
-                className="flex flex-wrap justify-end gap-1.5"
+          {/* Level 5: Clean Footer — Protagonist FIPE Quotation + Semantic Actions */}
+          <div className="mt-auto space-y-3 border-t border-white/[0.08] pt-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] text-rpm-muted">
+                  Referência FIPE
+                  {activeFipeRefMonth ? ` · ${activeFipeRefMonth}` : ''}
+                </div>
+                <div
+                  className={cn(
+                    'mt-0.5 font-mono tracking-[-0.03em] tabular-nums leading-tight',
+                    formattedPrice
+                      ? 'text-[20px] font-semibold text-rpm-text'
+                      : 'text-sm font-medium text-rpm-muted',
+                  )}
+                  aria-label={
+                    formattedPrice ? `FIPE ${formattedPrice}` : 'Sem cotação FIPE registrada'
+                  }
+                >
+                  {formattedPrice ?? 'Sem cotação FIPE'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {onSelectDetail ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => onSelectDetail(activeId)}
+                >
+                  Ver ficha
+                </Button>
+              ) : (
+                <ButtonLink href={resolvedDetailHref} variant="primary" size="sm" className="flex-1">
+                  Ver ficha
+                </ButtonLink>
+              )}
+
+              {onAddCompare ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Comparar ${vehicle.manufacturer} ${displayModelTitle}`}
+                  onClick={() => onAddCompare(activeId)}
+                >
+                  <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Comparar</span>
+                </Button>
+              ) : (
+                <ButtonLink
+                  href={resolvedCompareHref}
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Comparar ${vehicle.manufacturer} ${displayModelTitle}`}
+                  title="Abrir no Comparador"
+                >
+                  <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Comparar</span>
+                </ButtonLink>
+              )}
+
+              <ButtonLink
+                href={resolvedMarketHref}
+                variant="ghost"
+                size="icon"
+                className="h-10 w-10 sm:h-9 sm:w-9 shrink-0 text-rpm-secondary hover:text-rpm-text"
+                aria-label={`Ver histórico FIPE de ${vehicle.manufacturer} ${displayModelTitle}`}
+                title="Histórico FIPE"
               >
-                {powertrainOptions.map((label) => {
-                  const isActive = activeVariant.powertrainLabel === label;
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => {
-                        const next = selectMatchingVariant(variants, activeVariant, {
-                          powertrainLabel: label,
-                        });
-                        setSelectedVariantId(next.id);
-                      }}
-                      className={cn(
-                        'min-h-[36px] sm:min-h-[32px] rounded-[8px] border px-2.5 text-xs transition-colors duration-[140ms] cursor-pointer',
-                        isActive
-                          ? 'border-rpm-ruby-light/65 bg-rpm-ruby/30 text-rpm-ruby-soft font-medium'
-                          : 'border-white/[0.1] bg-rpm-input text-rpm-secondary hover:border-white/[0.22] hover:text-rpm-text',
-                      )}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+                <LineChart className="h-4 w-4" aria-hidden="true" />
+              </ButtonLink>
             </div>
-          ) : null}
+
+            {hiddenModelGroups > 0 && onShowAllModelVersions ? (
+              <button
+                type="button"
+                onClick={() => onShowAllModelVersions(vehicle.manufacturer, vehicle.model)}
+                className="inline-flex min-h-[36px] sm:min-h-[32px] w-full items-center justify-center gap-1.5 rounded-[9px] text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.04] hover:text-rpm-ruby-text cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  Ver todas as versões de {vehicle.model} (+{hiddenModelGroups})
+                </span>
+              </button>
+            ) : null}
+          </div>
         </div>
-      ) : null}
-
-      {/* Level 6: Semantic & Aligned Actions — 100% ButtonLink / Button */}
-      <div className="mt-auto space-y-2 border-t rpm-hairline pt-3.5">
-        <div className="flex items-center gap-2">
-          {onSelectDetail ? (
-            <Button
-              variant="primary"
-              size="sm"
-              className="flex-1"
-              onClick={() => onSelectDetail(activeId)}
-            >
-              Ver ficha
-            </Button>
-          ) : (
-            <ButtonLink href={resolvedDetailHref} variant="primary" size="sm" className="flex-1">
-              Ver ficha
-            </ButtonLink>
-          )}
-
-          {onAddCompare ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-label={`Comparar ${vehicle.manufacturer} ${displayModelTitle}`}
-              onClick={() => onAddCompare(activeId)}
-            >
-              <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Comparar</span>
-            </Button>
-          ) : (
-            <ButtonLink
-              href={resolvedCompareHref}
-              variant="secondary"
-              size="sm"
-              aria-label={`Comparar ${vehicle.manufacturer} ${displayModelTitle}`}
-              title="Abrir no Comparador"
-            >
-              <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Comparar</span>
-            </ButtonLink>
-          )}
-
-          <ButtonLink
-            href={resolvedMarketHref}
-            variant="ghost"
-            size="icon"
-            className="h-10 w-10 sm:h-9 sm:w-9 shrink-0 text-rpm-secondary hover:text-rpm-text"
-            aria-label={`Ver histórico FIPE de ${vehicle.manufacturer} ${displayModelTitle}`}
-            title="Histórico FIPE"
-          >
-            <LineChart className="h-4 w-4" aria-hidden="true" />
-          </ButtonLink>
-        </div>
-
-        {hiddenModelGroups > 0 && onShowAllModelVersions ? (
-          <button
-            type="button"
-            onClick={() => onShowAllModelVersions(vehicle.manufacturer, vehicle.model)}
-            className="inline-flex min-h-[36px] sm:min-h-[32px] w-full items-center justify-center gap-1.5 rounded-[9px] text-xs font-medium text-rpm-secondary transition-colors duration-[150ms] hover:bg-white/[0.04] hover:text-rpm-ruby-text cursor-pointer"
-          >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              Ver todas as versões de {vehicle.model} (+{hiddenModelGroups})
-            </span>
-          </button>
-        ) : null}
-      </div>
-    </Card>
+      </Card>
+    </div>
   );
 }

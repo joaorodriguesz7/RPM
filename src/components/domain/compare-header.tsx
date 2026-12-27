@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
-  CameraOff,
   Check,
   CheckCircle2,
   Gauge,
@@ -27,6 +26,7 @@ import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/components/ui/cn';
+import { AutomotivePhotoFrame } from './automotive-stage';
 
 /**
  * Distinct per-slot visual identity for up to 4 compared vehicles
@@ -188,17 +188,17 @@ function CompareSlotCard({
     <div
       ref={containerRef}
       className={cn(
-        'relative flex flex-col gap-3.5 rounded-[16px] border bg-rpm-raised/90 p-4 pt-4.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-[border-color,background-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
-        pickerOpen ? accent.borderActiveClass : 'border-white/[0.09] hover:border-white/[0.15]',
+        'group relative flex flex-col gap-3.5 rounded-[16px] border bg-rpm-surface/85 p-4 pt-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition-[border-color,background-color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)]',
+        pickerOpen ? accent.borderActiveClass : 'border-white/[0.07] hover:border-white/[0.14]',
       )}
     >
-      {/* Discrete per-slot top identity accent bar */}
+      {/* Discrete per-slot top identity hairline (never declares a global winner) */}
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-x-4 top-0 h-[2.5px] rounded-b-full transition-opacity duration-[170ms]',
+          'pointer-events-none absolute inset-x-5 top-0 h-[2px] rounded-b-full transition-opacity duration-[170ms]',
           accent.barClass,
-          populated ? 'opacity-95' : 'opacity-45',
+          populated ? 'opacity-90' : 'opacity-35',
         )}
       />
 
@@ -210,7 +210,7 @@ function CompareSlotCard({
               'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap',
               populated
                 ? accent.badgeClass
-                : 'border-white/[0.14] bg-transparent text-rpm-secondary',
+                : 'border-white/[0.12] bg-transparent text-rpm-secondary',
             )}
           >
             <span
@@ -236,7 +236,7 @@ function CompareSlotCard({
                 ? `Remover ${slot.manufacturer} ${slot.model} do slot ${slot.slotIndex + 1}`
                 : `Remover slot ${slot.slotIndex + 1}`
             }
-            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] border border-transparent text-rpm-secondary transition-colors duration-[150ms] hover:border-white/[0.1] hover:bg-white/[0.07] hover:text-rpm-text cursor-pointer"
+            className="inline-flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] border border-transparent text-rpm-secondary transition-colors duration-[150ms] hover:border-white/[0.1] hover:bg-white/[0.06] hover:text-rpm-text cursor-pointer"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -246,57 +246,49 @@ function CompareSlotCard({
       {/* Slot body */}
       {hasIdLoading ? (
         <div
-          className="space-y-2.5 py-1"
+          className="flex-1 space-y-2.5 py-1"
           role="status"
           aria-label={`Carregando veículo ${slot.slotIndex + 1}`}
         >
-          <Skeleton className="aspect-[16/10] w-full rounded-[11px]" />
+          <Skeleton className="aspect-[16/10] w-full rounded-[14px]" />
           <Skeleton className="h-3.5 w-24" />
           <Skeleton className="h-5 w-40" />
           <Skeleton className="h-5 w-32" />
         </div>
       ) : populated ? (
-        <div className="space-y-3">
-          {/* Refined 16:10 studio photography frame with bottom vignette & discrete credit */}
-          <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-[11px] border border-white/[0.08] bg-rpm-inset">
-            {showPhoto && slot.photoUrl ? (
-              <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={slot.photoUrl}
-                  alt={`${slot.manufacturer} ${slot.model} ${slot.versionLabel ?? ''}`}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={() => setFailedPhotoUrl(slot.photoUrl ?? null)}
-                  className="h-full w-full object-cover"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-rpm-bg/90 via-rpm-bg/35 to-transparent"
-                />
-                {slot.photoAttribution ? (
+        <div className="flex flex-1 flex-col gap-3.5">
+          {/* Studio-calibrated 16:10 photographic stage with floor contact shadow & honest editorial fallback */}
+          <div className="relative">
+            <AutomotivePhotoFrame
+              src={slot.photoUrl}
+              alt={`${slot.manufacturer} ${slot.model} ${slot.versionLabel ?? ''}`}
+              manufacturer={slot.manufacturer ?? 'RPM'}
+              aspect="16/10"
+              priority={false}
+              onImageError={() => setFailedPhotoUrl(slot.photoUrl ?? null)}
+              bottomOverlaySlot={
+                showPhoto && slot.photoAttribution ? (
                   <p
-                    className="pointer-events-none absolute inset-x-2.5 bottom-1.5 truncate text-[11px] text-rpm-label/90"
+                    className="pointer-events-none truncate text-[11px] text-rpm-label/90"
                     title={slot.photoAttribution}
                   >
                     Foto: {slot.photoAttribution}
                   </p>
-                ) : null}
-              </>
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-1.5 px-3 text-center">
-                <CameraOff className="h-4 w-4 text-rpm-muted" aria-hidden="true" />
-                <span className="text-[11px] text-rpm-muted">Foto licenciada indisponível</span>
-              </div>
-            )}
+                ) : undefined
+              }
+            />
+            <div
+              aria-hidden="true"
+              className="rpm-contact-shadow mx-auto -mt-1.5 h-3.5 w-[86%] rounded-full opacity-75"
+            />
           </div>
 
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-medium uppercase tracking-[0.09em] text-rpm-secondary">
+          <div className="flex flex-1 flex-col space-y-1.5">
+            <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-rpm-secondary">
               {slot.manufacturer}
               {yearTag ? ` · ${yearTag}` : ''}
             </div>
-            <h2 className="font-[family-name:var(--font-display)] text-[17px] font-semibold tracking-[-0.02em] text-rpm-text leading-snug">
+            <h2 className="font-[family-name:var(--font-display)] text-[18px] font-medium tracking-[-0.025em] text-rpm-text leading-snug">
               {slot.vehicleId ? (
                 <Link
                   href={`/explorar/${encodeURIComponent(slot.vehicleId)}`}
@@ -312,9 +304,9 @@ function CompareSlotCard({
               {slot.versionLabel}
             </p>
 
-            {/* Tabular FIPE Price Highlight */}
-            <div className="pt-1.5 flex items-baseline justify-between gap-2 border-t border-white/[0.07]">
-              <span className="font-mono text-base font-semibold tracking-[-0.02em] text-rpm-text tabular-nums">
+            {/* Calm Editorial Tabular FIPE Price Highlight */}
+            <div className="mt-auto pt-2.5 flex items-baseline justify-between gap-2 border-t border-white/[0.06]">
+              <span className="font-mono text-[17px] font-medium tracking-[-0.025em] text-rpm-text tabular-nums">
                 {slot.fipePriceBrl ? formatBrlDisplay(slot.fipePriceBrl) : 'FIPE indisponível'}
               </span>
               {slot.fipeReferenceMonth ? (
@@ -325,7 +317,7 @@ function CompareSlotCard({
             </div>
 
             {slot.siblingVariants && slot.siblingVariants.length > 1 && onPickVehicle ? (
-              <div className="pt-1">
+              <div className="pt-1.5">
                 <label className="sr-only" htmlFor={`compare-slot-variant-${slot.slotIndex}`}>
                   Trocar ano ou configuração de {slot.manufacturer} {slot.model}
                 </label>
@@ -361,7 +353,7 @@ function CompareSlotCard({
                       photoAttribution: chosen.photoAttribution,
                     });
                   }}
-                  className="min-h-[40px] sm:min-h-[36px] w-full rounded-[9px] border border-white/[0.11] bg-rpm-input px-2.5 font-mono text-[11px] text-rpm-text transition-colors duration-[150ms] hover:border-white/[0.2] focus:border-rpm-ruby-text/70 focus:outline-none cursor-pointer"
+                  className="min-h-[40px] sm:min-h-[36px] w-full rounded-[9px] border border-white/[0.1] bg-rpm-inset/90 px-2.5 font-mono text-[11px] text-rpm-text transition-colors duration-[150ms] hover:border-white/[0.22] focus:border-rpm-ruby-text/70 focus:outline-none cursor-pointer"
                 >
                   {slot.siblingVariants.map((v) => {
                     const yLabel = v.isZeroKm ? '0 km' : v.modelYear ? String(v.modelYear) : 'N/D';
@@ -389,7 +381,7 @@ function CompareSlotCard({
           </div>
         </div>
       ) : (
-        <div className="space-y-2 py-2.5">
+        <div className="flex flex-1 flex-col justify-center space-y-2 py-5">
           <div className="flex items-center gap-2 text-rpm-secondary">
             <Scale className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
             <span className="text-xs font-medium text-rpm-text">Escolha um veículo real</span>
@@ -604,9 +596,9 @@ export function CompareHeader({
             type="button"
             disabled={!onAddSlot}
             onClick={() => onAddSlot?.()}
-            className="group flex min-h-[180px] flex-col items-center justify-center gap-2.5 rounded-[16px] border border-dashed border-white/[0.14] bg-rpm-inset/60 p-4 text-center text-xs text-rpm-secondary transition-[border-color,background-color,color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-rpm-ruby-light/45 hover:bg-rpm-surface/90 hover:text-rpm-text disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="group flex min-h-[180px] flex-col items-center justify-center gap-2.5 rounded-[16px] border border-dashed border-white/[0.12] bg-rpm-surface/35 p-4 text-center text-xs text-rpm-secondary transition-[border-color,background-color,color] duration-[170ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-rpm-ruby-light/45 hover:bg-rpm-surface/80 hover:text-rpm-text disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.1] bg-rpm-raised transition-colors duration-[170ms] group-hover:border-rpm-ruby-light/45 group-hover:bg-rpm-ruby/20">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.09] bg-rpm-inset/90 transition-colors duration-[170ms] group-hover:border-rpm-ruby-light/45 group-hover:bg-rpm-ruby/20">
               <Plus className="h-4 w-4 text-rpm-ruby-text" aria-hidden="true" />
             </span>
             <span className="font-medium text-rpm-text">+ Adicionar veículo</span>
